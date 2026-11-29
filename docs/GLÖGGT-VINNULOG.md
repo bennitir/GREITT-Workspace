@@ -6640,3 +6640,39 @@ Engin ný Production-útgáfa er virkjuð með þessari vinnu.
 - Vinna niður óloknar bankafærslur.
 - Ljúka bílalánum og fjölskylduuppgjöri.
 - Halda áfram í C:\GLÖGGT án nýrra prufusíðna.
+
+## 29.11.2026 – Lokastaða Git-tiltektar
+
+- Upphaflega voru 19 Git-vinnumöppur.
+- 13 aukavinnumöppur fjarlægðar án þvingunar.
+- 5 vinnumöppur með óinnleiddum breytingum færðar í varðveislusafn.
+- Allar 13 eftirstandandi aukavinnumöppur afritaðar og SHA256-sannreyndar áður en þær voru fjarlægðar eða færðar.
+- 13 staðbundnar varðveislugreinar undir archive/20261129/.
+- Git-bundle með 102 tilvísunum og heildstæðri sögu.
+- Sjálfstæð endurheimt Git-bundle staðfest.
+- Git fsck staðfest: 5430 Git-hlutir.
+- Staged og unstaged patch-skrár varðveittar.
+- Eldri stash varðveitt.
+- Engin sameining eldri þróunargreina framkvæmd.
+- Engar breytingar á Production eða gagnagrunni.
+
+### Varðveislusafn
+
+%LOCALAPPDATA%\GLOGGT\worktree-archive\20261129-212837
+
+Inniheldur sannreynd skráaafrit, Git-bundle,
+endurheimt Git-safn og original-worktrees.
+
+Varðveislusafnið getur innihaldið viðkvæmar stillingar.
+Ekki senda það á GitHub.
+
+### Vinnureglur framvegis
+
+- C:\GLÖGGT er eina virka þróunarmappan.
+- Main er grunnur áframhaldandi þróunar.
+- Eldri þróunarvinna sótt eftir þörfum úr varðveislusafni.
+- Ekki sameina gamlar greinar í heilu lagi.
+- Fimm varðveittar vinnumöppur eru enn skráðar í Git.
+- Ekki endurtaka tiltekt eða endurheimtarprófanir að óþörfu.
+- Næst: afstemming, bílalán og fjölskylduuppgjör.
+- Bókarinn ræður og ber ábyrgð. GLÖGGT aðstoðar.
