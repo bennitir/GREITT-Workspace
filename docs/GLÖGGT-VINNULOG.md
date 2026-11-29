@@ -6614,3 +6614,29 @@ Git-grunnur afhendingarinnar er `088b3ab` á main. Kóði, próf og þessi skrá
 eru ein afmörkuð afhending: `feat(bank): complete general own-transfer review and correction`.
 Engin ný Production-útgáfa er virkjuð með þessari vinnu.
 
+
+## 29.11.2026 – Production-afhending og lokastaða
+
+- Commit d0305f8 afhent á GitHub og virkjað á gloggt.is.
+- Eigin millifærslur orðnar almenn grunnvirkni GLÖGGT.
+- 150 próf stóðust samkvæmt skýrslu Codex.
+- TypeScript, Preview og Production byggingar stóðust.
+- Innskráning í Preview og Production staðfest.
+- Raunveruleg pörun #330 og #1801, 20.000 kr., staðfest í viðmóti.
+- Óloknum færslum fækkaði úr 412 í 411 eftir endurhleðslu.
+- Staða mótfærslu og afturköllun í Production ekki sérstaklega sannreynd.
+- Gagnagrunnssamningur staðfestur.
+- Bókarinn ræður og ber ábyrgð. GLÖGGT aðstoðar.
+- Main og origin/main samræmd fyrir þessa dagbókarfærslu.
+- Eldri stash varðveitt.
+- 19 worktrees: ein aðalmappa, 9 hreinar samþættar,
+  4 hreinar ósamþættar og 5 með breytingum.
+- Samtals 210 breytingafærslur í aukavinnumöppum.
+- Engum vinnumöppum eytt.
+
+### Næstu verkefni
+
+- Varðveita og hreinsa eldri Git-vinnumöppur.
+- Vinna niður óloknar bankafærslur.
+- Ljúka bílalánum og fjölskylduuppgjöri.
+- Halda áfram í C:\GLÖGGT án nýrra prufusíðna.
