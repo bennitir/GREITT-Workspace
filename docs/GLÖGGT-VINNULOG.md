@@ -6501,3 +6501,43 @@ Næsti morgunpunktur er mjög skýr:
 Staðfesta 22:35 eftir refresh → taka Git-checkpoint → síðan færa Verk milli starfsmanna.
 
 GPS helst fryst fram yfir Reykjavíkurprófið.
+## 29.11.2026 – Samræming Git og Production
+
+- Production staðfest Ready / Current í Vercel.
+- Deployment: GzrvRCAFs.
+- Production commit: 24197b9.
+- Git bundle með 92 tilvísunum varðveitt.
+- 3454 skrár afritaðar og sannreyndar með SHA256.
+- 27 breyttar og 361 óskráð skrá varðveitt í stash.
+- Aðalmappa C:\GLÖGGT færð yfir á main.
+- Staðbundið main og GitHub main samræmd 24197b9.
+- Production óbreytt eftir GitHub push.
+- Afhendingarskýrsla 28.11.2026 endurheimt og SHA256 staðfest.
+
+### Varðveisla
+
+Afrit:
+%LOCALAPPDATA%\GLOGGT\git-backups\20261129-115516
+
+Stash:
+GLÖGGT - Vardveisla fyrir samraemingu 2026-11-29
+
+### Ólokið
+
+- Endurheimta eldri viðbætur við vinnudagbók án tvítekningar.
+- Varðveita og samþætta óafhenta virkni markvisst.
+- Hin 18 vinnueintökin eru ósnert.
+- Vercel notar enn eldri sjálfvirka Production-grein.
+- Klára afstemmingu og fjölskylduuppgjör.
+
+### Vinnustefna
+
+Ein aðalmappa og main sem meginþróunarlína.
+Gögn fyrst, AI síðan.
+Engin sjálfvirk bókun.
+Engar nýjar sjálfstæðar prufusíður.
+Endurnýta varðveitta vinnu áður en ný virkni er smíðuð.
+
+Sjá einnig:
+docs/afhending/GLOGGT-AFHENDING-2026-11-28.md
+
