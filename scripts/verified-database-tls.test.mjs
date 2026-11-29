@@ -50,11 +50,19 @@ test('valid CA: adapter-only URL is stripped of sslmode; TLS identity validation
   });
 });
 
-test('rejects duplicated or weaker sslmode with CA enabled', () => {
-  for (const suffix of ['?sslmode=require', '?sslmode=verify-ca',
+test('rejects duplicated or unsupported sslmode with CA enabled', () => {
+  for (const suffix of ['?sslmode=verify-ca',
     '?sslmode=disable', '?sslmode=verify-full&sslmode=verify-full']) {
     assert.throws(() => prismaPgConnectionOptions(secureEnv(BASE + suffix)), /GLOGGT_PG_TLS_URL_INVALID/);
   }
+});
+
+test('require with an explicit CA still enforces certificate and hostname validation', () => {
+  const env = secureEnv(`${BASE}?sslmode=require`);
+  const config = prismaPgConnectionOptions(env);
+  assert.equal(new URL(config.connectionString).searchParams.has('sslmode'), false);
+  assert.deepEqual(config.ssl, { ca: TEST_CA, rejectUnauthorized: true, servername: new URL(BASE).hostname });
+  assert.equal(env.DATABASE_URL, `${BASE}?sslmode=require`);
 });
 
 test('rejects ssl settings which could replace the explicitly configured CA', () => {
@@ -81,7 +89,7 @@ test('rejects empty, malformed and non-CA trust material', () => {
 
 test('does not expose credential or CA text in errors', () => {
   const marker = 'TOPSECRET-TEST-ONLY';
-  const badUrl = `${BASE.replace('example-password', marker)}?sslmode=require`;
+  const badUrl = `${BASE.replace('example-password', marker)}?sslmode=disable`;
   assert.throws(() => prismaPgConnectionOptions(secureEnv(badUrl)), error => {
     assert.equal(error.message, 'GLOGGT_PG_TLS_URL_INVALID');
     assert.ok(!error.message.includes(marker));
@@ -133,11 +141,11 @@ test('production storage state requires approved identity, scope and CA-backed T
   const js = ts.transpileModule(source.slice(begin, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  const module = { exports: {} };
+  const isolatedModule = { exports: {} };
   new Function('module', 'exports', 'URL', 'hasVerifiedCaTlsConfigWithoutUrlMode', js)(
-    module, module.exports, URL, hasVerifiedCaTlsConfigWithoutUrlMode,
+    isolatedModule, isolatedModule.exports, URL, hasVerifiedCaTlsConfigWithoutUrlMode,
   );
-  const storageState = module.exports.documentSetStorageState;
+  const storageState = isolatedModule.exports.documentSetStorageState;
   const prodUrl = 'postgresql://postgres.wjobcdjhqjirgyfbeuze:example-password@aws-0-eu-central-1.pooler.supabase.com:5432/postgres';
   const env = {
     DATABASE_URL: prodUrl,

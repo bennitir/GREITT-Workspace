@@ -46,7 +46,7 @@ test('UI requires successful registered-owner review AND an explicit confirmatio
   assert.match(ui, /!review\.ok/);
   assert.match(ui, /review\?\.ok && review\.sameOwner/);
   assert.match(ui, /Pörun er læst|Pairing is locked/);
-  assert.match(flow, /if \(!confirmEnabled \|\| !chosenId \|\| !accountOwnersMatch \|\| saved\) return/);
+  assert.match(flow, /if \(!confirmEnabled \|\| !chosenId \|\| !accountOwnersMatch \|\| saved \|\| pending\) return/);
   assert.match(flow, /<button type="button" onClick=\{confirmSelected\} disabled=\{!accountOwnersMatch \|\| !confirmEnabled \|\| pending\}/);
   assert.match(flow, /await confirmAction\(bankAccountId, bankTransactionId, chosenId\)/);
   assert.doesNotMatch(ui, /revokeAction|confirmBankAccountOwnerAction/);

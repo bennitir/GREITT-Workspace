@@ -1,3 +1,28 @@
+# GLÖGGT
+
+## Grundvallarregla eiganda – 29.11.2026
+
+**Bókarinn ber ábyrgð á bókhaldslegum ákvörðunum. GLÖGGT er verkfæri bókarans, ekki dagmamma hans.**
+
+Þessi regla gildir um allt kerfið.
+
+- Viðvaranir eiga að upplýsa bókarann, ekki taka ákvarðanir af honum.
+- Bókari með viðeigandi heimildir skal geta staðfest, hafnað, leiðrétt og afturkallað færslur.
+- GLÖGGT skal varðveita rekjanleika ákvarðana og frumgagna.
+- Tæknilegar varnir gegn gagnatapi, óheimilum aðgangi og tvítalningu skulu áfram gilda.
+- Venjuleg bókhaldsvinna skal ekki krefjast sérstakra Vercel-stillinga eða aðkomu forritara.
+- Engin sjálfvirk bókun án staðfestingar.
+
+Eigin millifærslur tilheyra almennri bankafstemmingu. Bókari yfirfer báðar
+bankahreyfingar og staðfestir pörun sérstaklega. Röng pörun er afturkölluð með
+ástæðu og rétt par staðfest að nýju; fyrri ákvörðun og frumgögn varðveitast.
+Fyrirtæki eða einstök pör þurfa ekki sérstaka virkjun í Vercel. Heimildir,
+fyrirtækjaaðgreining, örugg gagnagrunnstenging og varnir gegn tvípörun gilda áfram.
+
+Sjá [hönnun fjármálaafstemmingar](docs/LESTU-FJARMALAAFSTEMMINGAR-STADA-20260928.txt)
+og [vinnulog](docs/GLÖGGT-VINNULOG.md). Vinna fer fram í `C:\GLÖGGT`.
+Production-gögnum og virkri Production-útgáfu má ekki breyta án samþykkis eiganda.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

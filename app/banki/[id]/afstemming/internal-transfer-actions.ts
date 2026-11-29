@@ -9,8 +9,10 @@ import { isPossibleInternalTransfer, oppositeBankAmount, possibleTransferWindow,
 export async function inspectPossibleInternalTransfer(
   bankAccountId: number,
   transactionId: number,
+  targetTransactionId?: number,
 ): Promise<InternalTransferReviewResult> {
-  if (![bankAccountId, transactionId].every(value => Number.isSafeInteger(value) && value > 0)) {
+  if (![bankAccountId, transactionId, ...(targetTransactionId === undefined ? [] : [targetTransactionId])]
+      .every(value => Number.isSafeInteger(value) && value > 0) || targetTransactionId === transactionId) {
     return { ok: false, code: 'NOT_FOUND' };
   }
   const { companyId, access } = await requireActiveCompanyReadAccess();
@@ -37,7 +39,9 @@ export async function inspectPossibleInternalTransfer(
       where: {
         bankAccountId: { not: bankAccountId },
         bankAccount: { companyId, isActive: true },
-        date: { gte: window.from, lt: window.toExclusive },
+        ...(targetTransactionId === undefined
+          ? { date: { gte: window.from, lt: window.toExclusive } }
+          : { id: targetTransactionId }),
         amount: opposite,
       },
       select: {
@@ -47,7 +51,7 @@ export async function inspectPossibleInternalTransfer(
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
       take: 9,
     });
-    const matches = rows.filter(row => isPossibleInternalTransfer(
+    const matches = rows.filter(row => targetTransactionId !== undefined || isPossibleInternalTransfer(
       { bankAccountId, date: source.date, amount: sourceAmount },
       { bankAccountId: row.bankAccountId, date: row.date, amount: String(row.amount) },
     )).slice(0, 8).map(row => ({
@@ -60,7 +64,20 @@ export async function inspectPossibleInternalTransfer(
       text: row.text,
       status: row.status,
     }));
-    return { ok: true, originId: transactionId, oppositeAmount: opposite, matches, truncated: rows.length > 8 };
+    // Keep the bookkeeper's previous decision visible without hiding evidence or
+    // preventing a deliberate later correction of that decision.
+    const rejections = matches.length ? await prisma.auditEvent.findMany({
+      where: {
+        companyId, entityType: 'BankTransaction', entityId: transactionId,
+        action: 'REJECT_BANK_TO_BANK_OWN_TRANSFER', parentEntityType: 'BankTransaction',
+        parentEntityId: { in: matches.map(row => row.transactionId) },
+      },
+      select: { parentEntityId: true },
+    }) : [];
+    const rejectedIds = new Set(rejections.map(event => event.parentEntityId));
+    return { ok: true, originId: transactionId, oppositeAmount: opposite,
+      matches: matches.map(row => ({ ...row, previouslyRejected: rejectedIds.has(row.transactionId) })),
+      truncated: rows.length > 8 };
   } catch {
     // Do not leak database connection metadata or account contents on failure.
     return { ok: false, code: 'UNAVAILABLE' };
@@ -107,6 +124,9 @@ function refreshOwnTransfer(bankAccountId: number) {
   revalidatePath(`/banki/${bankAccountId}/afstemming`);
   revalidatePath(`/banki/${bankAccountId}`);
   revalidatePath('/banki');
+  // A transfer affects both account views, including a previously visited opposite side.
+  revalidatePath('/banki/[id]/afstemming', 'page');
+  revalidatePath('/banki/[id]', 'page');
 }
 
 export async function confirmOwnTransferAction(
@@ -136,6 +156,44 @@ export async function voidOwnTransferAction(
   try {
     const result = await voidOwnAccountTransfer({ ...auth, bankAccountId, reconciliationId, reason });
     refreshOwnTransfer(bankAccountId);
+    return { ok: true, id: result.id };
+  } catch (error) { return safeOwnTransferFailure(error); }
+}
+
+/** Reject a suggestion without booking, claiming, or changing either source movement. */
+export async function rejectOwnTransferAction(
+  bankAccountId: number, sourceId: number, targetId: number,
+): Promise<OwnTransferActionResult> {
+  const auth = await authorizedOwnTransferWrite();
+  if (!auth) return { ok: false, code: 'NOT_AUTHORIZED' };
+  if (![bankAccountId, sourceId, targetId].every(value => Number.isSafeInteger(value) && value > 0) || sourceId === targetId) {
+    return { ok: false, code: 'INVALID_SELECTION' };
+  }
+  if (!ownTransferScopedStorageEnabled(process.env, { companyId: auth.companyId, bankAccountId, sourceId, targetId })) {
+    return { ok: false, code: 'STORAGE_DISABLED' };
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const rows = await tx.bankTransaction.findMany({
+        where: { id: { in: [sourceId, targetId] }, bankAccount: { companyId: auth.companyId, isActive: true } },
+        select: { id: true, bankAccountId: true, status: true },
+      });
+      const source = rows.find(row => row.id === sourceId);
+      const target = rows.find(row => row.id === targetId);
+      if (!source || !target || source.bankAccountId !== bankAccountId) throw new Error('NOT_FOUND');
+      if (source.bankAccountId === target.bankAccountId) throw new Error('ACCOUNT_NOT_DISTINCT');
+      if (source.status !== 'UNRECONCILED' || target.status !== 'UNRECONCILED') throw new Error('ALREADY_RECONCILED');
+      return tx.auditEvent.create({
+        data: {
+          companyId: auth.companyId, userId: auth.userId,
+          entityType: 'BankTransaction', entityId: sourceId,
+          action: 'REJECT_BANK_TO_BANK_OWN_TRANSFER', source: 'USER',
+          parentEntityType: 'BankTransaction', parentEntityId: targetId,
+          afterData: { decision: 'REJECTED', bankTransactionIds: [sourceId, targetId] },
+          metadata: { version: 'bank-own-transfer-v1', bookingChanged: false },
+        }, select: { id: true },
+      });
+    });
     return { ok: true, id: result.id };
   } catch (error) { return safeOwnTransferFailure(error); }
 }

@@ -12,12 +12,16 @@ export type InternalTransferCandidate = {
   amount: string;
   text: string;
   status: string;
+  previouslyRejected?: boolean;
 };
 
 function minorUnits(value: string): bigint | null {
-  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (value.length > 100) return null;
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return null;
-  const minor = BigInt(match[2]) * BigInt(100) + BigInt((match[3] ?? '').padEnd(2, '0') || '0');
+  const fraction = (match[3] ?? '').replace(/0+$/, '');
+  if (fraction.length > 2) return null;
+  const minor = BigInt(match[2]) * BigInt(100) + BigInt(fraction.padEnd(2, '0') || '0');
   return match[1] === '-' ? -minor : minor;
 }
 

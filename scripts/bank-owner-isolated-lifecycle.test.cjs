@@ -82,6 +82,7 @@ function initialState() {
     auditEvents: [],
     reconciliations: [],
     claims: [],
+    claimHistory: [],
     classifications: [],
     payments: [],
     nextAuditId: 1,
@@ -90,14 +91,14 @@ function initialState() {
   };
 }
 
-function fixture({ failSecondStatusUpdate = false } = {}) {
+function fixture({ failSecondStatusUpdate = false, failSecondVoidUpdate = false, stickyClaims = false } = {}) {
   let state = initialState();
   const observations = { isolationLevels: [], locks: [], queries: [] };
   function findAccount(id) { return state.accounts.find(a => a.id === id); }
-  function selectTransaction(id, companyId) {
+  function selectTransaction(id, companyId, activeOnly) {
     const t = state.transactions.find(t => t.id === id);
     const account = t && findAccount(t.bankAccountId);
-    if (!t || !account || account.companyId !== companyId || !account.isActive) return null;
+    if (!t || !account || account.companyId !== companyId || (activeOnly && !account.isActive)) return null;
     return { ...t, amount: new Amount(t.amount) };
   }
   function txFactory() {
@@ -150,11 +151,14 @@ function fixture({ failSecondStatusUpdate = false } = {}) {
       },
       bankTransaction: {
         async findMany({ where }) {
-          return where.id.in.map(id => selectTransaction(id, where.bankAccount.companyId))
+          return where.id.in.map(id => selectTransaction(id, where.bankAccount.companyId, where.bankAccount.isActive))
             .filter(Boolean);
         },
         async updateMany({ where, data }) {
           if (failSecondStatusUpdate && where.id === 44002 && data.status === 'RECONCILED') {
+            return { count: 0 };
+          }
+          if (failSecondVoidUpdate && where.id === 44002 && data.status === 'UNRECONCILED') {
             return { count: 0 };
           }
           const t = state.transactions.find(t => t.id === where.id &&
@@ -176,7 +180,8 @@ function fixture({ failSecondStatusUpdate = false } = {}) {
       },
       financialEventPayment: {
         async findFirst({ where }) {
-          return state.payments.find(p => where.bankTransactionId.in.includes(p.bankTransactionId)) ?? null;
+          return state.payments.find(p => where.bankTransactionId.in.includes(p.bankTransactionId) &&
+            (!where.status?.not || p.status !== where.status.not)) ?? null;
         },
       },
       financialSourceClassification: {
@@ -189,8 +194,19 @@ function fixture({ failSecondStatusUpdate = false } = {}) {
         async create({ data }) {
           const row = { ...data, id: state.nextReconciliationId++, participants: data.participants.create };
           state.reconciliations.push(row);
-          // Simulate the V3 trigger's sticky ORDINARY claims for the VOID path.
-          for (const p of row.participants) state.claims.push({ bankTransactionId: Number(p.sourceKey), kind: 'ORDINARY' });
+          // Model the existing V3 DB trigger: unique bank line, RELEASED reuse,
+          // and append-only claim history. The application never edits claims.
+          for (const p of row.participants) {
+            const bankTransactionId = Number(p.sourceKey);
+            const previous = state.claims.find(c => c.bankTransactionId === bankTransactionId);
+            if (previous && previous.state !== 'RELEASED') throw Error('ALREADY_RECONCILED');
+            const next = { bankTransactionId, companyId: row.companyId, kind: 'ORDINARY',
+              ownerFamily: 'RECONCILIATION', ownerKey: String(row.id), state: 'ACTIVE', releasedAt: null };
+            state.claimHistory.push({ ...next, action: previous ? 'REASSIGN' : 'TAKE',
+              previousOwnerKey: previous?.ownerKey ?? null });
+            if (previous) Object.assign(previous, next);
+            else state.claims.push(next);
+          }
           return { id: row.id };
         },
         async findFirst({ where }) {
@@ -203,6 +219,14 @@ function fixture({ failSecondStatusUpdate = false } = {}) {
             rec.companyId === where.companyId && rec.status === where.status);
           if (!rec) return { count: 0 };
           Object.assign(rec, data);
+          if (data.status === 'VOID' && !stickyClaims) {
+            for (const claim of state.claims.filter(c => c.companyId === rec.companyId &&
+              c.ownerFamily === 'RECONCILIATION' && c.ownerKey === String(rec.id))) {
+              claim.state = 'RELEASED';
+              claim.releasedAt = new Date();
+              state.claimHistory.push({ ...claim, action: 'RELEASE' });
+            }
+          }
           return { count: 1 };
         },
       },
@@ -339,7 +363,7 @@ test('vantar heimild, staðfestingu eða rök: hvorki eigandaskrá né afstemmin
   assert.deepEqual(f.state.transactions.map(t => t.status), ['UNRECONCILED', 'UNRECONCILED']);
 });
 
-test('afstemming afturkölluð: báðar hreyfingar endurstilltar og V3-tilkall helst', async () => {
+test('afstemming afturkölluð og endurpöruð: saga helst og V3-tilkall endurnýtist', async () => {
   const f = fixture();
   await f.ownerService.confirmBankAccountOwner(f.accountOwner(1201));
   await f.ownerService.confirmBankAccountOwner(f.accountOwner(1301));
@@ -349,9 +373,15 @@ test('afstemming afturkölluð: báðar hreyfingar endurstilltar og V3-tilkall h
   assert.deepEqual(f.state.transactions.map(t => t.status), ['UNRECONCILED', 'UNRECONCILED']);
   assert.equal(f.state.reconciliations[0].status, 'VOID');
   assert.equal(f.state.auditEvents.filter(e => e.action === 'VOID_BANK_TO_BANK_OWN_TRANSFER').length, 1);
-  assert.equal(f.state.claims.length, 2, 'sticky claims remain after VOID');
-  await assert.rejects(f.transferService.confirmOwnAccountTransfer(f.transfer()), errorCode('ALREADY_RECONCILED'));
-  assert.equal(f.state.reconciliations.length, 1);
+  assert.equal(f.state.claims.length, 2, 'claim rows are preserved after VOID');
+  assert.ok(f.state.claims.every(c => c.state === 'RELEASED'));
+  const corrected = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  assert.notEqual(corrected.id, created.id);
+  assert.deepEqual(f.state.reconciliations.map(r => r.status), ['VOID', 'CONFIRMED']);
+  assert.ok(f.state.claims.every(c => c.state === 'ACTIVE' && c.ownerKey === String(corrected.id)));
+  assert.deepEqual(f.state.claimHistory.map(h => h.action), ['TAKE', 'TAKE', 'RELEASE', 'RELEASE', 'REASSIGN', 'REASSIGN']);
+  assert.deepEqual(f.state.auditEvents.filter(e => e.entityType === 'FinancialReconciliation').map(e => e.action),
+    ['CONFIRM_BANK_TO_BANK_OWN_TRANSFER', 'VOID_BANK_TO_BANK_OWN_TRANSFER', 'CONFIRM_BANK_TO_BANK_OWN_TRANSFER']);
 });
 
 
@@ -379,4 +409,101 @@ test('SERIALIZABLE afturkallar hlutaskrif ef seinni bankahreyfing bilar', async 
   assert.equal(f.state.claims.length, 0);
   assert.deepEqual(f.state.transactions.map(t => t.status), ['UNRECONCILED', 'UNRECONCILED']);
   assert.equal(f.state.auditEvents.length, 2);
+});
+
+test('leiðrétting velur aðra mótfærslu með nýrri staðfestingu og varðveitir þá fyrri', async () => {
+  const f = fixture();
+  f.state.transactions.push({ id: 44003, bankAccountId: 1301,
+    date: new Date('2026-01-12T12:00:00Z'), amount: 20000, status: 'UNRECONCILED' });
+  const original = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  // Undo from the OTHER account is equally supported.
+  await f.transferService.voidOwnAccountTransfer({ companyId: 801, userId: 78, bankAccountId: 1301,
+    reconciliationId: original.id, reason: 'Röng mótfærsla valin; velja rétta hreyfingu.' });
+  const replacement = await f.transferService.confirmOwnAccountTransfer({ ...f.transfer(), targetId: 44003 });
+  assert.deepEqual(f.state.transactions.map(t => t.status), ['RECONCILED', 'UNRECONCILED', 'RECONCILED']);
+  assert.deepEqual(f.state.reconciliations[0].participants.map(p => p.sourceKey), ['44001', '44002']);
+  assert.deepEqual(f.state.reconciliations[1].participants.map(p => p.sourceKey), ['44001', '44003']);
+  assert.equal(f.state.claims.find(c => c.bankTransactionId === 44001).ownerKey, String(replacement.id));
+  assert.equal(f.state.claims.find(c => c.bankTransactionId === 44002).state, 'RELEASED');
+  assert.equal(f.state.auditEvents[1].userId, 78);
+  assert.match(f.state.auditEvents[1].description, /Röng mótfærsla/);
+  assert.equal(f.state.ledgerWrites, 0);
+});
+
+test('afturköllun hafnar tilkalli annars eiganda, fyrirtækis eða flokks', async () => {
+  for (const patch of [{ ownerKey: '9999' }, { ownerFamily: 'EVENT_PAYMENT_LEDGER' },
+    { companyId: 999 }, { kind: 'FAMILY' }, { state: 'RELEASED' }]) {
+    const f = fixture();
+    const created = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+    Object.assign(f.state.claims[0], patch);
+    const before = structuredClone(f.state);
+    await assert.rejects(f.transferService.voidOwnAccountTransfer({ companyId: 801, userId: 77,
+      bankAccountId: 1201, reconciliationId: created.id, reason: 'Röng pörun leiðrétt handvirkt.' }));
+    assert.deepEqual(f.state, before, JSON.stringify(patch));
+  }
+});
+
+test('gömul vörnun sem losar ekki claim getur ekki skilað falskri afturköllun', async () => {
+  const f = fixture({ stickyClaims: true });
+  const created = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  const before = structuredClone(f.state);
+  await assert.rejects(f.transferService.voidOwnAccountTransfer({ companyId: 801, userId: 77,
+    bankAccountId: 1201, reconciliationId: created.id, reason: 'Röng pörun leiðrétt handvirkt.' }));
+  assert.deepEqual(f.state, before);
+});
+
+test('bilun í seinni afturköllun varðveitir alla fyrri stöðu og audit', async () => {
+  const f = fixture({ failSecondVoidUpdate: true });
+  const created = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  const before = structuredClone(f.state);
+  await assert.rejects(f.transferService.voidOwnAccountTransfer({ companyId: 801, userId: 77,
+    bankAccountId: 1201, reconciliationId: created.id, reason: 'Röng pörun leiðrétt handvirkt.' }),
+    errorCode('ALREADY_RECONCILED'));
+  assert.deepEqual(f.state, before);
+});
+
+test('staðfesting yfir fyrirtæki eða með óvirkum reikningi breytir engu', async () => {
+  for (const patch of [{ companyId: 999 }, { isActive: false }]) {
+    const f = fixture();
+    Object.assign(f.state.accounts.find(a => a.id === 1301), patch);
+    const before = structuredClone(f.state);
+    await assert.rejects(f.transferService.confirmOwnAccountTransfer(f.transfer()), errorCode('NOT_FOUND'));
+    assert.deepEqual(f.state, before);
+  }
+});
+
+test('samþykkt frátekning, greiðsla og hafnaðri staðfestingu er ekki framhjá farið', async () => {
+  const proposed = fixture();
+  proposed.state.reconciliations.push({ id: 90, companyId: 801, status: 'PROPOSED',
+    participants: [{ sourceType: 'BANK_TRANSACTION', sourceKey: '44002' }] });
+  await assert.rejects(proposed.transferService.confirmOwnAccountTransfer(proposed.transfer()), errorCode('ALREADY_RECONCILED'));
+  const paid = fixture();
+  paid.state.payments.push({ id: 91, bankTransactionId: 44002, status: 'CONFIRMED' });
+  await assert.rejects(paid.transferService.confirmOwnAccountTransfer(paid.transfer()), errorCode('ALREADY_RECONCILED'));
+  const unconfirmed = fixture();
+  await assert.rejects(unconfirmed.transferService.confirmOwnAccountTransfer({ ...unconfirmed.transfer(), ownershipAttested: false }),
+    errorCode('OWNERSHIP_NOT_ATTESTED'));
+  assert.equal(unconfirmed.state.auditEvents.length, 0);
+});
+
+test('ný flokkun og óvirkur mótreikningur hindra ekki rekjanlega afturköllun', async () => {
+  const f = fixture();
+  const created = await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  f.state.classifications.push({ companyId: 801, sourceType: 'BANK_TRANSACTION',
+    sourceKey: '44002', classification: 'LOAN' });
+  f.state.accounts.find(a => a.id === 1301).isActive = false;
+  await f.transferService.voidOwnAccountTransfer({ companyId: 801, userId: 77,
+    bankAccountId: 1201, reconciliationId: created.id, reason: 'Röng pörun leiðrétt handvirkt.' });
+  assert.equal(f.state.reconciliations[0].status, 'VOID');
+  assert.ok(f.state.claims.every(c => c.state === 'RELEASED'));
+  assert.equal(f.state.classifications[0].classification, 'LOAN');
+  await assert.rejects(f.transferService.confirmOwnAccountTransfer(f.transfer()), errorCode('NOT_FOUND'));
+});
+
+test('afturkölluð greiðslusaga hindrar ekki nýja handvirka staðfestingu', async () => {
+  const f = fixture();
+  f.state.payments.push({ id: 91, bankTransactionId: 44002, status: 'VOID' });
+  await f.transferService.confirmOwnAccountTransfer(f.transfer());
+  assert.equal(f.state.reconciliations.length, 1);
+  assert.equal(f.state.payments[0].status, 'VOID');
 });

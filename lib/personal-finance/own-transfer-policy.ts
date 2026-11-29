@@ -31,22 +31,21 @@ export function ownTransferSelectionStatus(input: {
   const left = units(input.sourceAmount), right = units(input.targetAmount);
   if (left === null || right === null || left === BigInt(0) || left + right !== BigInt(0)) return 'AMOUNT_OR_DATE_MISMATCH';
   if (!Number.isFinite(input.sourceDate.getTime()) || !Number.isFinite(input.targetDate.getTime())) return 'AMOUNT_OR_DATE_MISMATCH';
-  const day = (v: Date) => Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate());
-  if (Math.abs(day(input.sourceDate) - day(input.targetDate)) > 3 * 86400000) return 'AMOUNT_OR_DATE_MISMATCH';
+  // Date proximity is a search hint, not a bookkeeping decision. The operator
+  // can explicitly pair valid movements outside the suggested three-day window.
   return null;
 }
 
-/** Deliberately OFF by default; NEVER enabled for Supabase/Production.
- * Local-only runtime is a code-development write gate, not proof of user ownership.
+/** Isolated test runtime only, NEVER Supabase/Production.
+ * This permits the existing local fixture TLS/contract exception; do not
+ * broaden it to mean general application write availability.
  */
 export function ownTransferStorageEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return env.GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED === 'true' &&
     (approvedIsolatedV03(env) || approvedIsolatedLocalFixture(env) !== null);
 }
 
-/** The ONE approved bank-account and bank-movement pair. This metadata is not secret.
- * IMPORTANT: merely installing the code does not grant permission to write.
- */
+/** Tenant/account/line scope, independently rechecked against stored records. */
 export type OwnTransferScope = {
   companyId: number;
   bankAccountId: number;
@@ -126,35 +125,8 @@ function approvedIsolatedLocalFixture(
   return { companyId, bankAccountId, firstId, secondId };
 }
 
-const APPROVAL = 'reviewed-single-own-transfer-v1';
-// Separate company-wide approval: no hardcoded individual transaction IDs.
-// This is an interim rollout gate; the long-term control belongs on the
-// company configuration in GLÖGGT, not in Vercel environment variables.
-const COMPANY_APPROVAL = 'reviewed-company-own-transfer-v1';
-const LOCAL_PRODUCTION_APPROVAL = 'reviewed-local-production-single-pair-v1';
 const PRODUCTION_REF = 'wjobcdjhqjirgyfbeuze';
 const SHARED_POOLER = /^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
-
-type Approval = { companyId: number; bankAccountId: number; firstId: number; secondId: number };
-type CompanyApproval = { mode: 'COMPANY'; companyId: number };
-
-function approvedPair(env: Readonly<Record<string, string | undefined>>): Approval | null {
-  if (env.GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL !== APPROVAL) return null;
-  const parts = (env.GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE || '').split(':');
-  if (parts.length !== 4 || parts.some(s => !/^[1-9]\d*$/.test(s))) return null;
-  const [companyId, bankAccountId, firstId, secondId] = parts.map(Number);
-  if ([companyId, bankAccountId, firstId, secondId].some(n => !Number.isSafeInteger(n)) || firstId === secondId) return null;
-  return { companyId, bankAccountId, firstId, secondId };
-}
-
-/** One explicit company, rather than one particular transaction pair. */
-function approvedCompany(env: Readonly<Record<string, string | undefined>>): CompanyApproval | null {
-  if (env.GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL !== COMPANY_APPROVAL) return null;
-  const raw = env.GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE || '';
-  if (!/^[1-9]\d*$/.test(raw)) return null;
-  const companyId = Number(raw);
-  return Number.isSafeInteger(companyId) && companyId > 0 ? { mode: 'COMPANY', companyId } : null;
-}
 
 function verifiedProdUrl(raw: string | undefined, env: Readonly<Record<string, string | undefined>>): boolean {
   if (!raw) return false;
@@ -162,11 +134,11 @@ function verifiedProdUrl(raw: string | undefined, env: Readonly<Record<string, s
     const url = new URL(raw);
     if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.password ||
         !url.username || url.hash ||
-        ['host', 'hostaddr', 'service', 'options', 'ssl', 'sslrootcert', 'sslcert', 'sslkey']
+        ['host', 'hostaddr', 'service', 'options', 'ssl', 'sslrootcert', 'sslcert', 'sslkey', 'uselibpqcompat']
           .some(k => url.searchParams.has(k)) ||
         url.searchParams.getAll('sslmode').length > 1 ||
         !(url.searchParams.get('sslmode') === 'verify-full' ||
-          (!url.searchParams.has('sslmode') && plausibleVerifiedCa(env))) ||
+          ((!url.searchParams.has('sslmode') || url.searchParams.get('sslmode') === 'require') && plausibleVerifiedCa(env))) ||
         decodeURIComponent(url.pathname.slice(1)) !== 'postgres') return false;
     const host = url.hostname.toLowerCase();
     const user = decodeURIComponent(url.username);
@@ -194,72 +166,53 @@ function plausibleVerifiedCa(env: Readonly<Record<string, string | undefined>>):
   } catch { return false; }
 }
 
-/** Explicit, fail-closed Production approval.
- * Legacy one-pair approval remains available and unchanged. A separate
- * company approval permits ANY human-reviewed pair of active bank accounts
- * in that same company, not a specific transaction ID.
- * Production server actions and DB transactions independently enforce
- * owner/admin access, operator attestation, status/amount/date, V3 claims,
- * TLS and auditability. This gate alone never proves account ownership.
- * General company approval is forbidden for local runs against Production.
+/** Technical deployment boundary shared by every company and account.
+ * Normal bookkeeping requires no transfer-specific Vercel flags or approval
+ * tokens. The server action enforces user permissions and tenant access;
+ * DB constraints, verified TLS and audit records remain mandatory.
+ * Local/preview processes must not write to the Production database.
  */
-function approvedProdAccount(
+function verifiedDeployedRuntime(
   env: Readonly<Record<string, string | undefined>>,
-  scope: OwnTransferAccountScope,
-): Approval | CompanyApproval | null {
-  const verifiedVercel = env.VERCEL_ENV === 'production' && env.VERCEL === '1';
-  // The old isolated local acceptance route remains limited to an exact pair.
-  const verifiedLocal = env.VERCEL_ENV === undefined && env.VERCEL === undefined &&
-    env.NODE_ENV === 'development' &&
-    env.GLOGGT_OWN_TRANSFER_LOCAL_PRODUCTION_APPROVAL === LOCAL_PRODUCTION_APPROVAL;
-  if (!verifiedVercel && !verifiedLocal) return null;
-  if (!verifiedProdUrl(env.DATABASE_URL, env) ||
-      (env.DIRECT_URL !== undefined && !verifiedProdUrl(env.DIRECT_URL, env)) ||
-      env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') !== `https://${PRODUCTION_REF}.supabase.co`) return null;
-  if (!Number.isSafeInteger(scope.companyId) || scope.companyId <= 0 ||
-      !Number.isSafeInteger(scope.bankAccountId) || scope.bankAccountId <= 0) return null;
-
-  const pair = approvedPair(env);
-  if (pair && scope.companyId === pair.companyId &&
-      scope.bankAccountId === pair.bankAccountId) return pair;
-  if (!verifiedVercel) return null; // no company-wide local Production writes
-
-  const company = approvedCompany(env);
-  return company && company.companyId === scope.companyId ? company : null;
+): boolean {
+  if (env.VERCEL_ENV !== 'production' || env.VERCEL !== '1') return false;
+  return verifiedProdUrl(env.DATABASE_URL, env) &&
+    (env.DIRECT_URL === undefined || verifiedProdUrl(env.DIRECT_URL, env)) &&
+    env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') === 'https://' + PRODUCTION_REF + '.supabase.co';
 }
 
-/** Account view is enabled only after explicit, valid runtime approval. */
+function validAccountScope(scope: OwnTransferAccountScope | undefined): scope is OwnTransferAccountScope {
+  return !!scope && [scope.companyId, scope.bankAccountId]
+    .every(value => Number.isSafeInteger(value) && value > 0);
+}
+
+/** Availability is separate from user authorization and account ownership. */
 export function ownTransferAccountReady(
   env: Readonly<Record<string, string | undefined>> = process.env,
   scope?: OwnTransferAccountScope,
 ): boolean {
-  if (env.GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED !== 'true') return false;
-  if (approvedIsolatedV03(env)) return true;
+  if (scope && !validAccountScope(scope)) return false;
+  if (env.GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED === 'true' && approvedIsolatedV03(env)) return true;
   const local = approvedIsolatedLocalFixture(env);
   if (local && scope?.companyId === local.companyId &&
       scope.bankAccountId === local.bankAccountId) return true;
-  return !!scope && approvedProdAccount(env, scope) !== null;
+  return validAccountScope(scope) && verifiedDeployedRuntime(env);
 }
 
-/** Required on EVERY write path. Pair order may be reversed for a matching bank view. */
+/** Required on EVERY write path; stored tenant/account membership is rechecked in the service. */
 export function ownTransferScopedStorageEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
   scope?: OwnTransferScope,
 ): boolean {
-  if (env.GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED !== 'true') return false;
-  if (approvedIsolatedV03(env)) return true;
-  if (!scope) return false;
+  if (!scope || !validAccountScope(scope) ||
+      ![scope.sourceId, scope.targetId].every(value => Number.isSafeInteger(value) && value > 0) ||
+      scope.sourceId === scope.targetId) return false;
+  if (env.GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED === 'true' && approvedIsolatedV03(env)) return true;
   const local = approvedIsolatedLocalFixture(env);
   if (local && scope.companyId === local.companyId &&
       scope.bankAccountId === local.bankAccountId) {
     return (scope.sourceId === local.firstId && scope.targetId === local.secondId) ||
       (scope.sourceId === local.secondId && scope.targetId === local.firstId);
   }
-  const approved = approvedProdAccount(env, scope);
-  if (!approved || !Number.isSafeInteger(scope.sourceId) || scope.sourceId <= 0 ||
-      !Number.isSafeInteger(scope.targetId) || scope.targetId <= 0 ||
-      scope.sourceId === scope.targetId) return false;
-  if ('mode' in approved) return approved.mode === 'COMPANY';
-  return (scope.sourceId === approved.firstId && scope.targetId === approved.secondId) ||
-    (scope.sourceId === approved.secondId && scope.targetId === approved.firstId);
+  return verifiedDeployedRuntime(env);
 }

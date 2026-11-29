@@ -49,11 +49,12 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
   transferReview?: {
     bankAccountName: string;
     bankAccountNumber: string | null;
-    inspectAction: (bankAccountId: number, transactionId: number) => Promise<InternalTransferReviewResult>;
+    inspectAction: (bankAccountId: number, transactionId: number, targetTransactionId?: number) => Promise<InternalTransferReviewResult>;
     confirmEnabled: boolean;
     saved: SavedOwnTransfer[];
     confirmAction: (bankAccountId: number, sourceId: number, targetId: number) => Promise<OwnTransferActionResult>;
     voidAction: (bankAccountId: number, reconciliationId: number, reason: string) => Promise<OwnTransferActionResult>;
+    rejectAction: (bankAccountId: number, sourceId: number, targetId: number) => Promise<OwnTransferActionResult>;
     ownerReviewAction: (sourceId: number, targetId: number) => Promise<BankAccountOwnerReviewResult>;
   };
   family?: {
@@ -507,7 +508,10 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t.title}</h1>
       <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm">
-        {documentSetCanConfirm ? t.groupStorageReady : family?.enabled && family.storageEnabled ? t.familyEnabled : t.readonly}
+        {documentSetCanConfirm ? t.groupStorageReady : transferReview?.confirmEnabled
+          ? ({ is: 'Staðfesting eigin millifærslna virk', en: 'Own-transfer confirmation enabled',
+              pl: 'Potwierdzanie przelewów własnych aktywne', sr: 'Потврда сопствених преноса је активна' }[language] ?? 'Own-transfer confirmation enabled')
+          : family?.enabled && family.storageEnabled ? t.familyEnabled : t.readonly}
       </span>
     </header>
     <p className="my-3 text-sm">{family?.enabled ? t.familyNotice : t.notice}</p>
@@ -607,6 +611,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
             saved={transferReview.saved.find(link => link.bankTransactionId === selected.id)}
             confirmEnabled={transferReview.confirmEnabled}
             confirmAction={transferReview.confirmAction} voidAction={transferReview.voidAction}
+            rejectAction={transferReview.rejectAction}
             ownerReviewAction={transferReview.ownerReviewAction}
             onBeginOwnTransferReview={() => {
               // Keep a manually chosen document, but close a mere automatic suggestion:

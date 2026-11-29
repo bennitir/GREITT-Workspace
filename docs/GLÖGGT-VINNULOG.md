@@ -6541,3 +6541,76 @@ Endurnýta varðveitta vinnu áður en ný virkni er smíðuð.
 Sjá einnig:
 docs/afhending/GLOGGT-AFHENDING-2026-11-28.md
 
+## 29.11.2026 – Grundvallarregla eiganda og almennar eigin millifærslur
+
+**Bókarinn ber ábyrgð á bókhaldslegum ákvörðunum. GLÖGGT er verkfæri bókarans, ekki dagmamma hans.**
+
+Þessi regla gildir um allt kerfið.
+
+- Viðvaranir eiga að upplýsa bókarann, ekki taka ákvarðanir af honum.
+- Bókari með viðeigandi heimildir skal geta staðfest, hafnað, leiðrétt og afturkallað færslur.
+- GLÖGGT skal varðveita rekjanleika ákvarðana og frumgagna.
+- Tæknilegar varnir gegn gagnatapi, óheimilum aðgangi og tvítalningu skulu áfram gilda.
+- Venjuleg bókhaldsvinna skal ekki krefjast sérstakra Vercel-stillinga eða aðkomu forritara.
+- Engin sjálfvirk bókun án staðfestingar.
+
+Reglan er jafnframt skráð í README.md, hönnun fjármálaafstemmingar og
+fyrirtækjastefnu afstemmingar. Hún kemur í stað eldri hugmynda um sjálfvirka
+staðfestingu og tímabundnar virkjunarhindranir fyrir einstök fyrirtæki eða pör.
+
+Almenn eigin millifærsla notar núverandi bankafstemmingu: bókari velur og
+yfirfer báðar hreyfingar og staðfestir tengingu. Afturköllun varðveitir fyrri
+ákvörðun sem VOID með ástæðu og aðgerðasögu. Leiðrétting felst í að afturkalla
+ranga pörun og staðfesta rétt par sérstaklega. Frumgögn og eldri ákvarðanir
+varðveitast; engin sjálfvirk bókun er hluti af þessari pörun.
+
+Heimildir, fyrirtækjaaðgreining, örugg gagnagrunnstenging, læsingar og varnir
+gegn tvípörun gilda áfram. Venjuleg notkun krefst ekki fyrirtækjasértækrar
+virkjunar í Vercel. Þróunar- og prófunarvinna veitir ekki heimild til að skrifa
+í Production eða virkja nýja Production-útgáfu án samþykkis eiganda.
+
+Unnið er í C:\GLÖGGT og núverandi kerfi. Engin ný prufusíða eða hliðarverkefni.
+Varðveitt stash og eldri vinnueintök haldast ósnert.
+
+### Framkvæmd og sannprófun
+
+- Fyrirtækis- og færslusértæk Production-virkjunarflögg eru fjarlægð úr
+  eigin millifærslum. Fyrirliggjandi TLS- og umhverfisaðgreining gildir áfram;
+  staðbundin þróun fær ekki skrifaðgang að Production.
+- Bókari getur staðfest, hafnað tillögu, afturkallað með ástæðu og valið nýtt
+  par til sérstakrar staðfestingar. Höfnun er skráð í AuditEvent og sýnd við
+  síðari yfirferð. Engin þessara aðgerða stofnar bókhaldsfærslu sjálfkrafa.
+- Handvirk leit eftir bankafærslunúmeri er óháð þriggja daga tillöguglugga.
+  Dagsetningarmunur er viðvörun; gildar dagsetningar og nákvæmlega gagnstæðar
+  fjárhæðir eru áfram skilyrði þessa tveggja færslna flæðis.
+- Reikningur án bókhaldslykils getur farið í eigin millifærslu í núverandi
+  afstemmingarviðmóti. Afstemming við bókanir krefst áfram bókhaldslykils.
+- Gagnagrunnurinn einn tekur og losar BankAllocationClaim. Þjónustan staðfestir
+  rétt fyrirtæki, eiganda og ACTIVE/RELEASED-stöðu í sömu SERIALIZABLE-færslu.
+  Röng eignun eða trigger sem losar ekki tilkall veldur fullri afturköllun
+  aðgerðarinnar. Fyrri pörun og claim-saga varðveitast við endurpörun.
+- 124 markpróf stóðust: policy, nákvæmar fjárhæðir, eignarhald, heimildir,
+  raunverulegar server actions og viðmótshandföng með einangruðum staðgenglum,
+  staðfesting → afturköllun → ný mótfærsla, árekstrar og afturköllun hlutaskrifa.
+  Að auki stóðust 26 próf á bókhaldsheimildum, fyrirtækjastefnu og flokkun.
+- TypeScript (`tsc --noEmit --incremental false`) stóðst. Eldri myndaðar
+  Next-gerðaskrár vísuðu í horfnar síður; þær voru varðveittar í .scratch og
+  leiðagerðir endurgerðar með uppsettum `next typegen`.
+- Heildarbygging (`prisma generate` og `next build`) stóðst, þar á meðal
+  TypeScript og síðugerð. Undirferlið notaði eingöngu gerviþjónustugildi og
+  óvirka staðbundna gagnagrunnsslóð. Engum .env-skrám var breytt. Fyrri tilraun
+  stöðvaðist við Google-letursókn vegna netlokunar sandkassans; endurkeyrsla
+  með veittum netaðgangi stóðst.
+- Markviss ESLint á breyttu millifærsluviðmóti, actions, policy, þjónustu og
+  viðkomandi mjs-prófum stóðst. VisualReconciliationWorkspace hefur áfram eldri
+  lint-frávik: setState í effect, innri a-hlekk, ónotaða breytu og effect-háð.
+  Þessi frávik eru fyrirliggjandi og ekki kynnt með millifærslubreytingunni.
+- Prófin opnuðu engan gagnagrunn. Þau herma núverandi V3-triggerasamning en
+  eru ekki nýtt PostgreSQL-samkeppnispróf eða raunpróf í Production. Engin
+  migration, gagnagrunnsvörn eða Production-gögn voru breytt. Vistun hafnar
+  áfram ef nauðsynlegur gagnagrunnssamningur stenst ekki við raunverulega notkun.
+
+Git-grunnur afhendingarinnar er `088b3ab` á main. Kóði, próf og þessi skráning
+eru ein afmörkuð afhending: `feat(bank): complete general own-transfer review and correction`.
+Engin ný Production-útgáfa er virkjuð með þessari vinnu.
+

@@ -1,6 +1,19 @@
 GLÖGGT – Company-context reconciliation policy v1
 Dagsetning: 5. október 2026
 
+VIÐBÓT EIGANDA – 29.11.2026
+---------------------------
+Bókarinn ber ábyrgð á bókhaldslegum ákvörðunum. GLÖGGT er verkfæri bókarans,
+ekki dagmamma hans. Heildarreglan er skráð í README.md og
+docs/LESTU-FJARMALAAFSTEMMINGAR-STADA-20260928.txt.
+
+Company-policy lýsir bókhaldslegu samhengi og gagnaþekju. Hún er ekki
+fyrirtækjasértæk virkjunarheimild fyrir almenna pörun eigin millifærslna.
+Bókari með viðeigandi heimildir á að geta staðfest, hafnað, afturkallað og
+leiðrétt pörun án sérstaks Vercel-flags eða aðkomu forritara. Viðvaranir
+upplýsa ákvörðun hans; notandinn staðfestir sjálfur. Fyrirtækjaaðgreining,
+aðgangsvarnir, gagnagrunnsvarnir gegn tvípörun og rekjanleiki haldast í gildi.
+
 MARKMIÐ
 ------
 FinancialReconciliation / Gagnaþekja á ekki lengur að vera INFORMATIONAL hjá

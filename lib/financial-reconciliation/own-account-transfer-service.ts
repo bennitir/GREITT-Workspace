@@ -43,7 +43,7 @@ function requireStorageForPair(companyId: number, bankAccountId: number, sourceI
  * Fail closed. No environment settings, SSL validation flags or DB state change.
  */
 async function requireProductionTls(tx: Prisma.TransactionClient) {
-  if (ownTransferStorageEnabled()) return; // isolated loopback V03 only
+  if (ownTransferStorageEnabled()) return; // explicitly isolated loopback fixtures only
   let url: URL;
   try { url = new URL(process.env.DATABASE_URL ?? ''); }
   catch { throw new Error('UNAVAILABLE'); }
@@ -78,7 +78,7 @@ async function requireProductionTls(tx: Prisma.TransactionClient) {
 export async function getSavedOwnTransfers(companyId: number, bankAccountId: number): Promise<SavedOwnTransfer[]> {
   positive(companyId); positive(bankAccountId);
   const ownRows = await prisma.bankTransaction.findMany({
-    where: { bankAccountId, bankAccount: { companyId, isActive: true } },
+    where: { bankAccountId, bankAccount: { companyId } },
     select: { id: true },
   });
   if (!ownRows.length) return [];
@@ -98,7 +98,7 @@ export async function getSavedOwnTransfers(companyId: number, bankAccountId: num
     .filter(p => p.sourceType === SOURCE && p.role === ROLE).map(p => Number(p.sourceKey))
     .filter(id => Number.isSafeInteger(id) && id > 0)))];
   const paired = await prisma.bankTransaction.findMany({
-    where: { id: { in: pairedIds }, bankAccount: { companyId, isActive: true } },
+    where: { id: { in: pairedIds }, bankAccount: { companyId } },
     select: { id: true, bankAccount: { select: { name: true, accountNumber: true } } },
   });
   const byId = new Map(paired.map(row => [row.id, row]));
@@ -123,6 +123,35 @@ export async function getSavedOwnTransfers(companyId: number, bankAccountId: num
   });
 }
 
+type BankClaim = {
+  companyId: number; bankTransactionId: number; kind: string;
+  ownerFamily: string; ownerKey: string; state: string;
+};
+
+async function pairClaims(tx: Prisma.TransactionClient, ids: number[]): Promise<BankClaim[]> {
+  return tx.$queryRaw<BankClaim[]>`
+    SELECT "companyId", "bankTransactionId", kind, "ownerFamily", "ownerKey", state
+    FROM public."BankAllocationClaim"
+    WHERE "bankTransactionId" IN (${ids[0]}, ${ids[1]})`;
+}
+
+/** The DB trigger, not application DELETE/UPDATE, takes and releases claims.
+ * Verify the exact postcondition in the same transaction, so a missing/sticky
+ * trigger rolls the entire action back instead of stranding the bank lines.
+ */
+async function requirePairClaimState(
+  tx: Prisma.TransactionClient, companyId: number, ids: number[], reconciliationId: number,
+  state: 'ACTIVE' | 'RELEASED',
+) {
+  const claims = await pairClaims(tx, ids);
+  if (claims.length !== 2 || ids.some(id => !claims.some(claim =>
+    claim.bankTransactionId === id && claim.companyId === companyId &&
+    claim.kind === 'ORDINARY' && claim.ownerFamily === 'RECONCILIATION' &&
+    claim.ownerKey === String(reconciliationId) && claim.state === state))) {
+    throw new Error('CLAIM_GUARD_UNVERIFIED');
+  }
+}
+
 /** Fail closed when another bookkeeping/family flow already owns EITHER movement. */
 async function requireNoOtherClaims(tx: Prisma.TransactionClient, companyId: number, ids: number[], excludeId?: number) {
   const prior = await tx.financialReconciliationParticipant.findFirst({
@@ -132,11 +161,11 @@ async function requireNoOtherClaims(tx: Prisma.TransactionClient, companyId: num
   });
   if (prior) throw new Error('ALREADY_RECONCILED');
   const payment = await tx.financialEventPayment.findFirst({
-    where: { bankTransactionId: { in: ids } }, select: { id: true },
+    where: { bankTransactionId: { in: ids }, status: { not: 'VOID' } }, select: { id: true },
   });
   if (payment) throw new Error('ALREADY_RECONCILED');
   // Central DB claim table alone is insufficient: Production must prove the
-  // versioned trigger/backfill contract before this single-pair write is allowed.
+  // versioned trigger/backfill contract before a write is allowed.
   // This stays fail-closed on the real Supabase DB; V03 is isolated.
   if (!ownTransferStorageEnabled()) await assertVerifiedBankAllocationContract(tx);
   const claimTable = await tx.$queryRaw<Array<{ present: boolean }>>`
@@ -149,22 +178,22 @@ async function requireNoOtherClaims(tx: Prisma.TransactionClient, companyId: num
     throw new Error('CLAIM_GUARD_MISSING');
   }
   if (claimTable[0].present) {
-    const claims = await tx.$queryRaw<Array<{ bankTransactionId: number; kind: string }>>`
-      SELECT "bankTransactionId", kind FROM public."BankAllocationClaim"
-      WHERE "bankTransactionId" IN (${ids[0]}, ${ids[1]})`;
-    // In V03 the ordinary-allocation trigger creates sticky ORDINARY claims
-    // when our own reconciliation is first confirmed. Undo can VOID that SAME
-    // reconciliation while preserving those claims; a later replacement remains
-    // intentionally blocked by the sticky claim. FAMILY is never permitted.
-    if (claims.some(row => !excludeId || row.kind !== 'ORDINARY')) throw new Error('ALREADY_RECONCILED');
+    const claims = await pairClaims(tx, ids);
+    // A previously VOIDed owner leaves a RELEASED claim with its history intact.
+    // A new explicit confirmation may reuse it; any active foreign owner blocks.
+    if (claims.some(row => row.companyId !== companyId || row.kind !== 'ORDINARY' ||
+      (excludeId
+        ? row.state !== 'ACTIVE' || row.ownerFamily !== 'RECONCILIATION' || row.ownerKey !== String(excludeId)
+        : row.state !== 'RELEASED'))) throw new Error('ALREADY_RECONCILED');
   }
   const classifications = await tx.financialSourceClassification.findMany({
     where: { companyId, sourceType: SOURCE, sourceKey: { in: ids.map(String) } },
     select: { classification: true },
   });
-  if (classifications.some(row => !['REVIEW', 'INTERNAL_TRANSFER'].includes(row.classification))) {
+  if (!excludeId && classifications.some(row => !['REVIEW', 'INTERNAL_TRANSFER'].includes(row.classification))) {
     throw new Error('CLASSIFICATION_CONFLICT');
   }
+  return claimTable[0].present;
 }
 
 /** Operator confirms the chosen pair; recorded owners and both movements are rechecked in SERIALIZABLE. */
@@ -209,7 +238,7 @@ export async function confirmOwnAccountTransfer(input: {
         const accountOwner = await assertCommonConfirmedBankAccountOwner(
           tx, input.companyId, source.bankAccountId, target.bankAccountId,
         );
-        await requireNoOtherClaims(tx, input.companyId, [low, high]);
+        const claimGuardPresent = await requireNoOtherClaims(tx, input.companyId, [low, high]);
 
         const now = new Date();
         const amount = source.amount.abs();
@@ -224,6 +253,7 @@ export async function confirmOwnAccountTransfer(input: {
                 ownerId: accountOwner.ownerId, basis: accountOwner.basis,
                 evidenceAuditIds: accountOwner.evidenceAuditIds },
               bankAmounts: [source.amount.toString(), target.amount.toString()],
+              bankDates: [source.date.toISOString(), target.date.toISOString()],
               note: 'Eigin millifærsla staðfest af bókara; hvorki gjald, tekjur, lán né gjöf.' },
             participants: { create: [source, target].map(row => ({
               sourceType: SOURCE, sourceKey: String(row.id), role: ROLE, matchedAmount: amount,
@@ -231,6 +261,7 @@ export async function confirmOwnAccountTransfer(input: {
             })) },
           }, select: { id: true },
         });
+        if (claimGuardPresent) await requirePairClaimState(tx, input.companyId, [low, high], created.id, 'ACTIVE');
         for (const row of [source, target]) {
           const updated = await tx.bankTransaction.updateMany({
             where: { id: row.id, bankAccountId: row.bankAccountId, status: 'UNRECONCILED' },
@@ -285,16 +316,18 @@ export async function voidOwnAccountTransfer(input: {
           WHERE "id" IN (${low}, ${high}) ORDER BY "id" FOR UPDATE`;
         if (locked.length !== 2) throw new Error('NOT_FOUND');
         const rows = await tx.bankTransaction.findMany({
-          where: { id: { in: ids }, bankAccount: { companyId: input.companyId, isActive: true } },
+          // Inactivating an account must not prevent undo of its historic pair.
+          where: { id: { in: ids }, bankAccount: { companyId: input.companyId } },
           select: { id: true, bankAccountId: true, status: true },
         });
         if (rows.length !== 2 || !rows.some(row => row.bankAccountId === input.bankAccountId) ||
             rows.some(row => row.status !== 'RECONCILED')) throw new Error('ALREADY_RECONCILED');
-        await requireNoOtherClaims(tx, input.companyId, ids, group.id);
+        const claimGuardPresent = await requireNoOtherClaims(tx, input.companyId, ids, group.id);
         const changed = await tx.financialReconciliation.updateMany({
           where: { id: group.id, companyId: input.companyId, status: 'CONFIRMED' }, data: { status: 'VOID' },
         });
         if (changed.count !== 1) throw new Error('ALREADY_RECONCILED');
+        if (claimGuardPresent) await requirePairClaimState(tx, input.companyId, ids, group.id, 'RELEASED');
         for (const row of rows) {
           const updated = await tx.bankTransaction.updateMany({
             where: { id: row.id, bankAccountId: row.bankAccountId, status: 'RECONCILED' },

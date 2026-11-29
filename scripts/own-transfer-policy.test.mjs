@@ -17,12 +17,13 @@ test('sama hreyfing má ekki vera báðar hliðar', () => assert.equal(policy({t
 test('aðrar upphæðir stöðva pörun', () => assert.equal(policy({targetAmount:'19999.99'}), 'AMOUNT_OR_DATE_MISMATCH'));
 test('nákvæm formerki eru nauðsynleg', () => assert.equal(policy({targetAmount:'-20000'}), 'AMOUNT_OR_DATE_MISMATCH'));
 test('öll gagnstæð formerki virka frá báðum reikningum', () => assert.equal(policy({sourceAmount:'20000',targetAmount:'-20000'}), null));
-test('yfir þrír dagar stöðva', () => assert.equal(policy({targetDate:new Date('2026-01-06T00:00:00Z')}), 'AMOUNT_OR_DATE_MISMATCH'));
+test('gildar dagsetningar utan leitarglugga eru ákvörðun bókara', () => assert.equal(policy({targetDate:new Date('2026-01-06T00:00:00Z')}), null));
+test('ógild dagsetning er áfram stöðvuð', () => assert.equal(policy({targetDate:new Date('invalid')}), 'AMOUNT_OR_DATE_MISMATCH'));
 test('staðfest fyrri afstemming er varðveitt', () => assert.equal(policy({targetStatus:'RECONCILED'}), 'ALREADY_RECONCILED'));
 test('vörnin er óvirk án heimildar', () => assert.equal(ownTransferStorageEnabled({}), false));
 const local = {GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:'true', DATABASE_URL:'postgresql://v03_reconciliation_runtime_20261031:dummy@127.0.0.1:55432/gloggt_v03_reconciliation_test_20261031'};
-test('eina heimilaða skrifleiðin er afmarkaður local V03', () => assert.equal(ownTransferStorageEnabled(local), true));
-test('Supabase/Production er aldrei heimilt', () => {
+test('afmarkaður local V03 fær aðeins staðbundna TLS-undantekningu', () => assert.equal(ownTransferStorageEnabled(local), true));
+test('Supabase/Production fær aldrei staðbundna TLS-undantekningu', () => {
  assert.equal(ownTransferStorageEnabled({...local, VERCEL_ENV:'production'}), false);
  assert.equal(ownTransferStorageEnabled({...local, DATABASE_URL:'postgresql://v03_reconciliation_runtime_20261031:dummy@aws-0-eu-west-1.pooler.supabase.com:5432/postgres'}), false);
  assert.equal(ownTransferStorageEnabled({...local, DATABASE_URL:'postgresql://v03_reconciliation_runtime_20261031:dummy@localhost:55432/production'}), false);
@@ -43,28 +44,28 @@ const prod = {
 const canWrite = (changedEnv = {}, changedScope = {}) => ownTransferScopedStorageEnabled(
   { ...prod, ...changedEnv }, { ...prodScope, ...changedScope });
 
-test('eina fyrirfram afmarkaða Production-pörunin gæti fengið skrifheimild eftir sérsamþykki', () => {
+test('venjuleg pörun og afturköllun virka frá báðum hliðum í uppsettu kerfi', () => {
   assert.equal(canWrite(), true);
   assert.equal(canWrite({}, {sourceId: 1801, targetId: 330}), true);
   assert.equal(ownTransferAccountReady(prod, { companyId: 8, bankAccountId: 2 }), true);
 });
-test('óvirkt sjálfgefið, samþykki eða flögg vantar', () => {
-  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:undefined}), false);
-  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL:undefined}), false);
-  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:undefined}), false);
-  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:'8:2:330:330'}), false);
-  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:'8:2:330:1801:999'}), false);
+test('sérstök virkjunarflögg og samþykkiskóðar eru óþarfir', () => {
+  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:undefined}), true);
+  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL:undefined}), true);
+  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:undefined}), true);
+  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:'8:2:330:330'}), true);
+  assert.equal(canWrite({GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:'8:2:330:1801:999'}), true);
 });
-test('enginn annar reikningur, fyrirtæki né bankafærsla heimiluð', () => {
-  assert.equal(canWrite({}, {companyId: 9}), false);
-  assert.equal(canWrite({}, {bankAccountId: 3}), false);
-  assert.equal(canWrite({}, {sourceId: 331}), false);
-  assert.equal(canWrite({}, {targetId: 1802}), false);
-  assert.equal(ownTransferAccountReady(prod, {companyId:9,bankAccountId:2}),false);
+test('engin fyrirtækis-, reiknings- eða færslusértæk virkjunarhindrun', () => {
+  assert.equal(canWrite({}, {companyId: 9}), true);
+  assert.equal(canWrite({}, {bankAccountId: 3}), true);
+  assert.equal(canWrite({}, {sourceId: 331}), true);
+  assert.equal(canWrite({}, {targetId: 1802}), true);
+  assert.equal(ownTransferAccountReady(prod, {companyId:9,bankAccountId:2}),true);
 });
-test('localhost tengt Supabase er skrifvarið nema sérstakt annað samþykki liggi fyrir', () => {
+test('localhost og preview tengd Supabase eru áfram skrifvarin', () => {
   assert.equal(canWrite({VERCEL_ENV:undefined,VERCEL:undefined,NODE_ENV:'development'}), false);
-  assert.equal(canWrite({VERCEL_ENV:undefined,VERCEL:undefined,NODE_ENV:'development', GLOGGT_OWN_TRANSFER_LOCAL_PRODUCTION_APPROVAL:'reviewed-local-production-single-pair-v1'}), true);
+  assert.equal(canWrite({VERCEL_ENV:undefined,VERCEL:undefined,NODE_ENV:'development', GLOGGT_OWN_TRANSFER_LOCAL_PRODUCTION_APPROVAL:'reviewed-local-production-single-pair-v1'}), false);
   assert.equal(canWrite({VERCEL_ENV:undefined,VERCEL:undefined,NODE_ENV:'production', GLOGGT_OWN_TRANSFER_LOCAL_PRODUCTION_APPROVAL:'reviewed-local-production-single-pair-v1'}), false);
   assert.equal(canWrite({VERCEL_ENV:'preview'}), false);
   assert.equal(canWrite({VERCEL:undefined}), false);
@@ -75,15 +76,18 @@ test('rangt Supabase-verkefni eða ógildur notandi stöðvar', () => {
   assert.equal(canWrite({DATABASE_URL:prodURL.replace('postgres.wjobcdjhqjirgyfbeuze','postgres')}), false);
   assert.equal(canWrite({DIRECT_URL:prodURL.replace('wjobcdjhqjirgyfbeuze','other')}), false);
 });
-test('TLS verification is mandatory for approved Production pair', () => {
+test('TLS verification is mandatory for every Production pair', () => {
   assert.equal(canWrite({DATABASE_URL:prodURL.replace('verify-full','require')}), false);
   assert.equal(canWrite({DATABASE_URL:prodURL.replace('?sslmode=verify-full','')}), false);
   assert.equal(canWrite({DATABASE_URL:prodURL + '&host=localhost'}), false);
   assert.equal(canWrite({DATABASE_URL:prodURL + '&sslmode=verify-full'}), false);
+  assert.equal(canWrite({DATABASE_URL:prodURL + '&uselibpqcompat=true'}), false);
 });
-test('no production pair can be authorized without explicit IDs', () => {
+test('no pair can be authorized without explicit valid IDs', () => {
   assert.equal(ownTransferScopedStorageEnabled(prod), false);
   assert.equal(ownTransferScopedStorageEnabled(prod, {companyId:8, bankAccountId:2}), false);
+  assert.equal(ownTransferScopedStorageEnabled(local, { ...prodScope, targetId: prodScope.sourceId }), false);
+  assert.equal(ownTransferScopedStorageEnabled(local, { ...prodScope, companyId: 0 }), false);
 });
 test('eldri staðbundin V03 leið heldur áfram að virka', () => {
   assert.equal(ownTransferAccountReady(local), true);
@@ -111,14 +115,14 @@ test('of langar eða vísindalegar tölur hafnað', () => {
 });
 
 const validCA = Buffer.from(rootCertificates.find(pem => pem.includes('BEGIN CERTIFICATE'))).toString('base64');
-test('sérstaklega staðfest CA leyfir URL án sslmode, ekki ein sér skrif', () => {
+test('staðfest CA leyfir URL án sslmode án sértæks millifærsluflaggs', () => {
   const env = { ...prod, DATABASE_URL: prodURL.replace('?sslmode=verify-full',''), GLOGGT_PG_CA_PEM_B64: validCA };
   assert.equal(ownTransferScopedStorageEnabled(env, prodScope), true);
-  assert.equal(ownTransferScopedStorageEnabled({...env,GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:undefined}, prodScope), false);
+  assert.equal(ownTransferScopedStorageEnabled({...env,GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:undefined}, prodScope), true);
 });
-test('CA af handahófi eða SSL require án verify-full er bannað', () => {
+test('CA af handahófi eða slökkt TLS er bannað; require með sannreyndu CA heldur auðkennisvörn', () => {
   assert.equal(canWrite({DATABASE_URL:prodURL.replace('?sslmode=verify-full',''),GLOGGT_PG_CA_PEM_B64:'bm90LWEtdHJ1c3RlZC1jYQ=='}), false);
-  assert.equal(canWrite({DATABASE_URL:prodURL.replace('verify-full','require'),GLOGGT_PG_CA_PEM_B64:validCA}), false);
+  assert.equal(canWrite({DATABASE_URL:prodURL.replace('verify-full','require'),GLOGGT_PG_CA_PEM_B64:validCA}), true);
   assert.equal(canWrite({DATABASE_URL:prodURL.replace('verify-full','disable'),GLOGGT_PG_CA_PEM_B64:validCA}), false);
 });
 test('production þjónustan krefst staðfestrar pg TLS-handabandar en ekki eingöngu pg_stat_ssl gegnum pooler', () => {

@@ -1,6 +1,54 @@
 GLÖGGT – Fjármálaafstemmingar: staða við dagslok
 28. september 2026
 
+GILDANDI GRUNDVALLARREGLA EIGANDA – 29.11.2026
+---------------------------------------------
+Bókarinn ber ábyrgð á bókhaldslegum ákvörðunum. GLÖGGT er verkfæri bókarans, ekki dagmamma hans.
+
+Þessi regla gildir um allt kerfið.
+
+- Viðvaranir eiga að upplýsa bókarann, ekki taka ákvarðanir af honum.
+- Bókari með viðeigandi heimildir skal geta staðfest, hafnað, leiðrétt og afturkallað færslur.
+- GLÖGGT skal varðveita rekjanleika ákvarðana og frumgagna.
+- Tæknilegar varnir gegn gagnatapi, óheimilum aðgangi og tvítalningu skulu áfram gilda.
+- Venjuleg bókhaldsvinna skal ekki krefjast sérstakra Vercel-stillinga eða aðkomu forritara.
+- Engin sjálfvirk bókun án staðfestingar.
+
+Þessi ákvörðun kemur í stað eldri hugmyndar hér að neðan um sjálfvirka
+staðfestingu ótvíræðra tilfella og tímabundinna virkjunarhindrana fyrir einstök
+fyrirtæki eða millifærslupör. Eldri dagsloksstaða er varðveitt sem vinnusaga.
+
+HÖNNUN EIGIN MILLIFÆRSLNA
+-----------------------
+Eigin millifærsla er almenn afstemming tveggja bankahreyfinga í sama fyrirtæki.
+Skráð eignarhald reikninga er yfirfarið; bankatexti, nafn og sama upphæð eru
+vísbendingar en ekki sjálfvirk staðfesting eignarhalds eða greiðslutilviks.
+Notandi með bókhaldsheimild velur mótfærslu, sér báðar hliðar og staðfestir.
+Tillaga verður aldrei að staðfestri tengingu við leit, val eða síðuhleðslu.
+
+Staðfesting varðveitir eina FinancialReconciliation-tengingu með tveimur
+þátttakendum og skráir notanda, tíma og forsendur í AuditEvent. Hún stofnar ekki
+gjald-, tekju-, VSK-, lána- eða gjafabókun. Frumgögn haldast óbreytt.
+
+Afturköllun varðveitir fyrri tengingu sem VOID ásamt ástæðu og aðgerðasögu.
+Leiðrétting fer fram með afturköllun rangrar pörunar og sérstakri staðfestingu
+rétts pars. Gagnagrunnsvörnin losar aðeins vörslur þeirrar pörunar sem var
+afturkölluð; hún má aldrei afnema vörslur annarrar ráðstöfunar á færslunum.
+
+Venjuleg notkun er ekki háð fyrirtækisnúmeri, færslunúmerum eða sérstökum
+GLOGGT_OWN_TRANSFER_* virkjunarstillingum í Vercel. Tæknilegar forsendur eru
+áfram sannreyndar í þjónustu og gagnagrunni: aðgangur, fyrirtækjaaðgreining,
+örugg TLS-tenging, gild frumgögn, læsingar, SERIALIZABLE-færsla, samræmd
+úthlutunarvörn og samfelld vistun tengingar og aðgerðasögu.
+
+Viðvaranir um bókhaldslegt mat skulu útskýra óvissu fyrir bókaranum. Bilun í
+aðgangs- eða gagnagrunnsvörn er tæknileg villa og heimilar ekki óörugga vistun.
+Þróunarvinna eða Git-afhending veitir ekki samþykki fyrir Production-skrifum
+eða virkjun nýrrar Production-útgáfu.
+
+ELDRI DAGSLOKSSTAÐA – 28.09.2026
+-------------------------------
+
 KJARNAREGLA
 Bankafærsla/greiðslufærsla sannar að peningar færðust.
 Bókun segir fjárhagslega ráðstöfun/eðli.
@@ -83,7 +131,7 @@ NÆSTA SKREF EFTIR PRODUCTION SMOKE-TEST
 2. bæta við almennu FinancialReconciliation + Participant schema með þröngri migration.
 3. halda receipt-specific reconciliation óbreyttu.
 4. smíða deterministic candidate matching + evidence/confidence.
-5. auto-staðfesta aðeins ótvíræð örugg tilfelli.
+5. Eldri tillaga um auto-staðfestingu er felld úr gildi með reglu eiganda 29.11.2026; staðfesting notanda er áskilin.
 6. prófa Greiðslustofu 324.243.
 7. prófa 22.160 tvíræðni og staðfesta fail-closed.
 8. færa /banki/[id]/afstemming yfir á nýja backend-ið í litlum skrefum.

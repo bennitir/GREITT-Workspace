@@ -12,7 +12,7 @@ import { confirmSelectedVisualDocuments, inspectSelectedVisualDocuments, voidSel
 import { getDocumentSetsWithHistory, documentSetStorageEnabled, documentSetStorageState } from "@/lib/financial-reconciliation/document-set-service";
 import { getExistingConfirmedBankDocuments } from "@/lib/financial-reconciliation/existing-confirmed-bank-documents";
 import { searchVisualDocuments } from "./document-search-actions";
-import { inspectPossibleInternalTransfer, confirmOwnTransferAction, voidOwnTransferAction,
+import { inspectPossibleInternalTransfer, confirmOwnTransferAction, voidOwnTransferAction, rejectOwnTransferAction,
   reviewBankAccountOwnersAction,
 } from "./internal-transfer-actions";
 import { ownTransferAccountReady } from "@/lib/personal-finance/own-transfer-policy";
@@ -183,6 +183,44 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
   if (!reconciliation.ok) {
     const isNotLinked =
       reconciliation.code === "LEDGER_ACCOUNT_NOT_LINKED";
+
+    // Own-account pairing links two bank movements and does not post a ledger
+    // entry. A missing ledger mapping must not prevent that ordinary workflow.
+    // The existing workspace remains read-only for document booking here.
+    if (isNotLinked) {
+      const canReviewTransfers = access.canReconcileBookkeeping &&
+        ['OWNER', 'ADMIN', 'BOOKKEEPER'].includes(access.role ?? '');
+      const [bankRows, ownTransfers] = await Promise.all([
+        prisma.bankTransaction.findMany({
+          where: { bankAccountId, bankAccount: { companyId: activeCompanyId, isActive: true } },
+          select: { id: true, date: true, text: true, amount: true, status: true },
+          orderBy: [{ date: 'desc' }, { id: 'desc' }],
+        }),
+        canReviewTransfers ? getSavedOwnTransfers(activeCompanyId, bankAccountId) : Promise.resolve([]),
+      ]);
+      return <main className="p-3 sm:p-6">
+        <h1 className="text-2xl font-bold">{t.title} · {account.name}</h1>
+        <p className="my-3 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {language === 'is'
+            ? 'Reikningurinn er ekki tengdur bókhaldslykli. Þú getur parað eigin millifærslur; afstemming við bókanir bíður tengingar við bókhaldslykil.'
+            : 'This account has no ledger mapping. You can pair own-account transfers; matching ledger postings requires an account mapping.'}
+        </p>
+        <VisualReconciliationWorkspace key={`${activeCompanyId}:${bankAccountId}:bank-movements`}
+          language={language} text={visualReconciliationText(language)}
+          model={{ companyId: activeCompanyId, bankAccountId, incomplete: true,
+            transactions: bankRows.map(row => ({ id: row.id, date: row.date.toISOString(), text: row.text,
+              amount: String(row.amount), bankStatus: row.status, evidence: [] })) }}
+          documentPreviewEnabled={false} documentSetCanConfirm={false}
+          documentSetLockReason="LEDGER_ACCOUNT_NOT_LINKED"
+          transferReview={canReviewTransfers ? {
+            bankAccountName: `${account.name} · ${account.bankName}`, bankAccountNumber: account.accountNumber,
+            inspectAction: inspectPossibleInternalTransfer,
+            confirmEnabled: ownTransferAccountReady(process.env, { companyId: activeCompanyId, bankAccountId }),
+            saved: ownTransfers, confirmAction: confirmOwnTransferAction, voidAction: voidOwnTransferAction,
+            rejectAction: rejectOwnTransferAction, ownerReviewAction: reviewBankAccountOwnersAction,
+          } : undefined} />
+      </main>;
+    }
 
     return (
       <main className="p-8">
@@ -405,6 +443,7 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
             saved: ownTransfers,
             confirmAction: confirmOwnTransferAction,
             voidAction: voidOwnTransferAction,
+            rejectAction: rejectOwnTransferAction,
             ownerReviewAction: reviewBankAccountOwnersAction,
           } : undefined}
           family={{enabled:familyEnabled, draftOnly:familyOwner && !familyEnabled, canEdit:familyCanEdit, people:familyPeople, blocks:familyBlocks, saved:familySaved,

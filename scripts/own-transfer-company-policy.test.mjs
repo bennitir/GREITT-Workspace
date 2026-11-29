@@ -10,9 +10,6 @@ const REF = 'wjobcdjhqjirgyfbeuze';
 const base = Object.freeze({
   VERCEL: '1',
   VERCEL_ENV: 'production',
-  GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED: 'true',
-  GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL: 'reviewed-company-own-transfer-v1',
-  GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE: '8',
   DATABASE_URL: `postgresql://postgres.${REF}:not-real@aws-0-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=verify-full`,
   NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`,
 });
@@ -21,7 +18,7 @@ const pair = { ...account, sourceId: 330, targetId: 1801 };
 const ready = (env, scope=account) => ownTransferAccountReady(env, scope);
 const enabled = (env, scope=pair) => ownTransferScopedStorageEnabled(env, scope);
 
-test('company approval accepts arbitrary distinct transaction IDs within one company', () => {
+test('normal deployed bookkeeping accepts arbitrary accounts and pairs without activation flags', () => {
   assert.equal(ready(base), true);
   assert.equal(ready(base, {companyId:8,bankAccountId:13}), true);
   assert.equal(enabled(base), true);
@@ -29,11 +26,12 @@ test('company approval accepts arbitrary distinct transaction IDs within one com
   assert.equal(enabled(base, { ...pair, sourceId: 1801, targetId: 330 }), true);
 });
 
-test('other company and malformed account IDs are rejected', () => {
-  assert.equal(ready(base, {companyId:9,bankAccountId:2}), false);
+test('all tenant scopes are available; stored membership and user access are enforced by the service', () => {
+  assert.equal(ready(base, {companyId:9,bankAccountId:2}), true);
   assert.equal(ready(base, {companyId:8,bankAccountId:0}), false);
-  assert.equal(enabled(base, { ...pair, companyId:9 }), false);
+  assert.equal(enabled(base, { ...pair, companyId:9 }), true);
   assert.equal(enabled(base, { ...pair, bankAccountId:-2 }), false);
+  assert.equal(enabled(base, { ...pair, companyId:0 }), false);
 });
 
 test('invalid, equal, zero or nonsafe movement IDs rejected', () => {
@@ -42,20 +40,20 @@ test('invalid, equal, zero or nonsafe movement IDs rejected', () => {
   assert.equal(enabled(base, { ...pair, targetId:Number.MAX_SAFE_INTEGER+1 }), false);
 });
 
-test('production and master switch must both be explicit', () => {
+test('technical deployment boundary remains; legacy feature flags no longer control bookkeeping', () => {
   assert.equal(ready({ ...base, VERCEL_ENV:'preview' }), false);
   assert.equal(enabled({ ...base, VERCEL:'0' }), false);
-  assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:'false' }), false);
-  assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL:undefined }), false);
+  assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_CONFIRM_ENABLED:'false' }), true);
+  assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL:undefined }), true);
 });
 
 test('company-scoped approval cannot be used locally against Production', () => {
   assert.equal(ready({ ...base, VERCEL:undefined, VERCEL_ENV:undefined, NODE_ENV:'development' }), false);
 });
 
-test('company scope strictly accepts a single positive company ID', () => {
+test('obsolete company rollout scope never restricts ordinary bookkeeping', () => {
   for (const scope of ['8:2:330:1801','8,9','0','08','-8','9999999999999999999999999','']) {
-    assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:scope }), false, scope);
+    assert.equal(enabled({ ...base, GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:scope }), true, scope);
   }
 });
 
@@ -65,14 +63,14 @@ test('incorrect project and downgraded URL are rejected', () => {
   assert.equal(enabled({...base,DATABASE_URL:base.DATABASE_URL.replace('postgres.'+REF,'postgres.other-project')}), false);
 });
 
-test('legacy one-pair approval stays narrowly scoped', () => {
+test('legacy one-pair approval does not strand other account views or corrected pairs', () => {
   const legacy={ ...base,
     GLOGGT_OWN_TRANSFER_PRODUCTION_APPROVAL:'reviewed-single-own-transfer-v1',
     GLOGGT_OWN_TRANSFER_PRODUCTION_SCOPE:'8:2:330:1801',
   };
   assert.equal(enabled(legacy), true);
-  assert.equal(enabled(legacy,{...pair,sourceId:900,targetId:901}),false);
-  assert.equal(enabled(legacy,{...pair,bankAccountId:13}),false);
+  assert.equal(enabled(legacy,{...pair,sourceId:900,targetId:901}),true);
+  assert.equal(enabled(legacy,{...pair,bankAccountId:13}),true);
 });
 
 test('general matching policy still requires human attestation and opposite amounts', () => {

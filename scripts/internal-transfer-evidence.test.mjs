@@ -5,9 +5,12 @@ import { oppositeBankAmount, possibleTransferWindow, isPossibleInternalTransfer 
 test('opposite signed amount uses exact decimal cents', () => {
   assert.equal(oppositeBankAmount('-20000'), '20000');
   assert.equal(oppositeBankAmount('20000.50'), '-20000.50');
+  assert.equal(oppositeBankAmount('-20000.000000000000000000000000000000'), '20000');
+  assert.equal(oppositeBankAmount('20000.500000000000000000000000000000'), '-20000.50');
   assert.equal(oppositeBankAmount('20000.001'), null);
   assert.equal(oppositeBankAmount('0'), null);
   assert.equal(oppositeBankAmount('unknown'), null);
+  assert.equal(oppositeBankAmount('1'.repeat(101)), null);
 });
 test('calendar-day window includes ±3 days in UTC', () => {
   const range = possibleTransferWindow(new Date('2026-01-02T18:20:00Z'));
