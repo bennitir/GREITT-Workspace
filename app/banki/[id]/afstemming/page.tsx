@@ -8,6 +8,8 @@ import { bankReconciliationText } from "@/app/banki/_lib/i18n/reconciliation-tex
 import { visualReconciliationText } from "@/app/banki/_lib/i18n/visual-reconciliation-text";
 import { buildVisualReconciliation } from "@/app/banki/_lib/visual-reconciliation";
 import VisualReconciliationWorkspace from "./VisualReconciliationWorkspace";
+import type { HouseholdExpenseReview } from "./HouseholdExpensePanel";
+import { householdExpenseTestStorageEnabled } from "@/lib/financial-reconciliation/household-expense-storage";
 import { confirmSelectedVisualDocuments, inspectSelectedVisualDocuments, voidSelectedVisualDocuments } from "./document-set-actions";
 import { getDocumentSetsWithHistory, documentSetStorageEnabled, documentSetStorageState } from "@/lib/financial-reconciliation/document-set-service";
 import { getExistingConfirmedBankDocuments } from "@/lib/financial-reconciliation/existing-confirmed-bank-documents";
@@ -125,6 +127,7 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
     }),
   ]);
 
+
   if (!account || !access.allowed) {
     notFound();
   }
@@ -180,6 +183,17 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
     }),
   ]);
 
+  const householdSaved = bankTransactionClassifications.flatMap(row => row.householdExpense
+    ? [{ bankTransactionId: row.bankTransactionId, expense: row.householdExpense, confirmedAt: row.confirmedAt.toISOString() }] : []);
+  const householdCanEdit = householdExpenseTestStorageEnabled() && access.canReconcileBookkeeping &&
+    ['OWNER', 'ADMIN', 'BOOKKEEPER'].includes(access.role ?? '');
+  const householdReview: HouseholdExpenseReview | undefined = coveragePolicy.isPersonalOnly || householdSaved.length
+    ? { canConfirm: coveragePolicy.isPersonalOnly, canEdit: householdCanEdit, saved: householdSaved,
+        categories: coveragePolicy.isPersonalOnly ? await prisma.account.findMany({
+          where: { companyId: activeCompanyId, isActive: true, entryRole: 'EXPENSE' },
+          select: { id: true, number: true, name: true }, orderBy: [{ number: 'asc' }, { id: 'asc' }],
+        }) : [] } : undefined;
+
   if (!reconciliation.ok) {
     const isNotLinked =
       reconciliation.code === "LEDGER_ACCOUNT_NOT_LINKED";
@@ -210,6 +224,7 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
           model={{ companyId: activeCompanyId, bankAccountId, incomplete: true,
             transactions: bankRows.map(row => ({ id: row.id, date: row.date.toISOString(), text: row.text,
               amount: String(row.amount), bankStatus: row.status, evidence: [] })) }}
+          householdReview={householdReview}
           documentPreviewEnabled={false} documentSetCanConfirm={false}
           documentSetLockReason="LEDGER_ACCOUNT_NOT_LINKED"
           transferReview={canReviewTransfers ? {
@@ -426,6 +441,7 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
         </Link>
         <VisualReconciliationWorkspace key={`${activeCompanyId}:${bankAccountId}:${requestedView}`}
           model={modelWithBankStatuses} text={visualText} language={language}
+          householdReview={householdReview}
           documentSearchAction={searchVisualDocuments}
           documentSets={documentSets}
           existingConfirmedReconciliations={existingConfirmedRead.reconciliations}
@@ -949,7 +965,11 @@ export default async function AfstemmingPage({ params, searchParams }: Props) {
                     ) : null}
                   </div>
 
-                  {access.canReconcileBookkeeping ? (
+                  {classificationRecord?.householdExpense ? (
+                    <Link className="mt-2 inline-block text-sm font-semibold underline" href={`/banki/${bankAccountId}/afstemming?view=all&layout=visual`}>
+                      {language === 'is' ? 'Heimilisútgjöld staðfest – skoða eða leiðrétta í sjónrænni afstemmingu' : 'Household expense confirmed – review or correct in visual reconciliation'}
+                    </Link>
+                  ) : access.canReconcileBookkeeping ? (
                     <BankTransactionClassificationControls
                       companyId={activeCompanyId}
                       bankAccountId={bankAccountId}

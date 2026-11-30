@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/app/generated/prisma/client";
+import { assertNoHouseholdExpense } from "@/lib/financial-reconciliation/household-expense-service";
 import { getCompanyAccess } from "@/lib/core/access-control";
 import { requireFinancialSourcePrepareAccess } from "@/lib/core/financial-source-mutation-access";
 import {
@@ -568,6 +569,7 @@ export async function confirmFinancialEventPaymentAllocation(formData: FormData)
       if (bankTransaction.bankAccount.companyId !== companyId) {
         throw new Error("Bankafærsla tilheyrir ekki sama fyrirtæki og skuldbindingin.");
       }
+      await assertNoHouseholdExpense(tx, companyId, bankTransaction.id);
       if (scheduleItem.eventId !== event.id) {
         throw new Error("Gjalddagi tilheyrir ekki sömu skuldbindingu og greiðslan.");
       }

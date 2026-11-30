@@ -1,3 +1,4 @@
+import { assertNoHouseholdExpense } from "./household-expense-service";
 import { Prisma, type PrismaClient } from "../../app/generated/prisma/client";
 import { buildBankFinancialEventCandidates } from "./event-candidates";
 import {
@@ -90,6 +91,7 @@ export async function confirmBankFinancialEventPayment(
         if (!bank || !event || bank.bankAccount.companyId !== companyId || event.companyId !== companyId) {
           throw new Error("PAIR_NOT_FOUND_IN_COMPANY");
         }
+        await assertNoHouseholdExpense(tx, companyId, bankTransactionId);
         // BankAccount has no currency field; this flow only accepts ISK events.
         // Rebuild source-document temporal evidence inside the same serializable
         // transaction; never trust a candidate computed by the UI earlier.

@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "../../app/generated/prisma/client";
+import { hasHouseholdExpenseMetadata, householdExpenseFromMetadata, type HouseholdExpense } from "./household-expense";
 import { resolveCompanyReconciliationPolicy } from "./company-policy";
 import {
   classificationExcludesDocumentCoverage,
@@ -17,6 +18,7 @@ export type BankTransactionClassificationProjection = {
   reason: string | null;
   confirmedByUserId: number | null;
   confirmedAt: Date;
+  householdExpense?: HouseholdExpense;
 };
 
 function parseSourceKey(value: string) {
@@ -52,6 +54,7 @@ export async function getBankTransactionClassifications(input: {
       reason: true,
       confirmedByUserId: true,
       confirmedAt: true,
+      metadata: true,
     },
   });
 
@@ -63,7 +66,9 @@ export async function getBankTransactionClassifications(input: {
       !isFinancialSourceClassificationCode(row.classification)
     ) return [];
 
+    const householdExpense = row.classification === "PERSONAL" ? householdExpenseFromMetadata(row.metadata) : null;
     return [{
+      ...(householdExpense ? { householdExpense } : {}),
       id: row.id,
       bankTransactionId,
       classification: row.classification,
@@ -146,6 +151,7 @@ export async function setBankTransactionClassification(input: {
       },
     });
 
+    if (hasHouseholdExpenseMetadata(existing?.metadata)) throw new Error("HOUSEHOLD_EXPENSE_CONFLICT");
     const confirmedAt = new Date();
     const reason = input.reason?.trim() || null;
 
@@ -276,6 +282,7 @@ export async function clearBankTransactionClassification(input: {
       };
     }
 
+    if (hasHouseholdExpenseMetadata(existing.metadata)) throw new Error("HOUSEHOLD_EXPENSE_CONFLICT");
     await tx.financialSourceClassification.delete({ where: { id: existing.id } });
     await tx.auditEvent.create({
       data: {

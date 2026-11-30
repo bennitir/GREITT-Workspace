@@ -36,7 +36,8 @@ export function CompanyReconciliationPolicyForm({
   const [personalBusinessUse, setPersonalBusinessUse] =
     useState<CompanyPersonalBusinessUseType>(
       company.personalBusinessUse === "BUSINESS_ONLY" ||
-        company.personalBusinessUse === "MIXED_USE"
+        company.personalBusinessUse === "MIXED_USE" ||
+        company.personalBusinessUse === "PERSONAL_ONLY"
         ? company.personalBusinessUse
         : "UNCONFIRMED",
     );
@@ -110,6 +111,7 @@ export function CompanyReconciliationPolicyForm({
             <option value="UNCONFIRMED">{t.useUnconfirmed}</option>
             <option value="BUSINESS_ONLY">{t.useBusinessOnly}</option>
             <option value="MIXED_USE">{t.useMixed}</option>
+            <option value="PERSONAL_ONLY">{t.usePersonalOnly}</option>
           </select>
         </label>
       ) : (
@@ -142,7 +144,7 @@ export function CompanyReconciliationPolicyForm({
         </div>
         <div className="mt-1 text-slate-600">{sourceLabel}</div>
         {policy.allowsPersonalTransactionExclusion ? (
-          <div className="mt-2 text-blue-800">{t.mixedUseEnabled}</div>
+          <div className="mt-2 text-blue-800">{policy.isPersonalOnly ? t.personalOnlyEnabled : t.mixedUseEnabled}</div>
         ) : null}
       </div>
 

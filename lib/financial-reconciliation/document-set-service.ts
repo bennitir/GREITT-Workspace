@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { assertNoHouseholdExpense } from './household-expense-service';
 import { Prisma } from '@/app/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { assertVerifiedBankAllocationContract } from '@/lib/financial-reconciliation/bank-allocation-contract';
@@ -395,6 +396,7 @@ export async function confirmVisualDocumentSet(input: ConfirmationInput) {
           },
         });
         if (!bank) throw new Error('SAMSTAEDA_BANKI_EKKI_FUNDINN');
+        await assertNoHouseholdExpense(tx, input.companyId, bank.id);
         if (bank.amount.isZero()) throw new Error('SAMSTAEDA_OGILD_FJARHAED');
         const existingBankLinks = await tx.financialReconciliation.findMany({
           where: {

@@ -76,3 +76,23 @@ test("invalid legacy values fail safely to informational", () => {
   assert.equal(policy.taxIdentityType, "UNCONFIRMED");
   assert.equal(policy.personalBusinessUse, "UNCONFIRMED");
 });
+
+test("explicit individual personal-only context enables household work without inferring it from coverage", () => {
+  const policy = resolveCompanyReconciliationPolicy({ taxIdentityType: "INDIVIDUAL", personalBusinessUse: "PERSONAL_ONLY" });
+  assert.equal(policy.isPersonalOnly, true);
+  assert.equal(policy.isMixedUse, false);
+  assert.equal(policy.context, "INDIVIDUAL_PERSONAL_ONLY");
+  assert.equal(policy.allowsPersonalTransactionExclusion, true);
+  assert.equal(policy.mode, "INFORMATIONAL");
+});
+
+test("personal-only privileges never follow a company override, legal entity, business or mixed-use", () => {
+  for (const input of [
+    { taxIdentityType: "LEGAL_ENTITY", personalBusinessUse: "PERSONAL_ONLY" },
+    { taxIdentityType: "UNCONFIRMED", personalBusinessUse: "PERSONAL_ONLY" },
+    { taxIdentityType: "INDIVIDUAL", personalBusinessUse: "BUSINESS_ONLY" },
+    { taxIdentityType: "INDIVIDUAL", personalBusinessUse: "MIXED_USE" },
+    { taxIdentityType: "INDIVIDUAL", personalBusinessUse: "UNCONFIRMED", reconciliationCoverageOverride: "EXCLUDED" },
+  ]) assert.equal(resolveCompanyReconciliationPolicy(input).isPersonalOnly, false);
+  assert.equal(resolveCompanyReconciliationPolicy({ taxIdentityType: "LEGAL_ENTITY", personalBusinessUse: "PERSONAL_ONLY" }).mode, "REQUIRED");
+});

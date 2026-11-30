@@ -26,6 +26,7 @@ function fixture() {
         payments: state.payments.map((p) => ({ ...p })), audits: [...state.audits],
         reconciliations: state.reconciliations.map((r) => ({ ...r, participants: r.participants.map((p: any) => ({ ...p })) })) };
       const result = await work({
+        financialSourceClassification: { findUnique: async () => null },
         bankTransaction: {
           findUnique: async ({ where }: any) => where.id === pending.bank.id ? { ...pending.bank } : null,
           update: async ({ data }: any) => Object.assign(pending.bank, data),

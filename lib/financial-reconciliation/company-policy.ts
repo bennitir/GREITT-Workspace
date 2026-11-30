@@ -12,6 +12,7 @@ export const COMPANY_PERSONAL_BUSINESS_USE_TYPES = [
   "UNCONFIRMED",
   "BUSINESS_ONLY",
   "MIXED_USE",
+  "PERSONAL_ONLY",
 ] as const;
 export type CompanyPersonalBusinessUseType =
   (typeof COMPANY_PERSONAL_BUSINESS_USE_TYPES)[number];
@@ -29,11 +30,13 @@ export type CompanyReconciliationPolicy = {
     | "LEGAL_ENTITY_BUSINESS"
     | "INDIVIDUAL_BUSINESS"
     | "INDIVIDUAL_MIXED_USE"
+    | "INDIVIDUAL_PERSONAL_ONLY"
     | "UNCONFIRMED";
   taxIdentityType: CompanyTaxIdentityType;
   personalBusinessUse: CompanyPersonalBusinessUseType;
   allowsPersonalTransactionExclusion: boolean;
   isMixedUse: boolean;
+  isPersonalOnly: boolean;
 };
 
 export function isCompanyTaxIdentityType(
@@ -96,7 +99,8 @@ export function resolveCompanyReconciliationPolicy(
   const isMixedUse =
     taxIdentityType === "INDIVIDUAL" &&
     personalBusinessUse === "MIXED_USE";
-  const allowsPersonalTransactionExclusion = isMixedUse;
+  const isPersonalOnly = taxIdentityType === "INDIVIDUAL" && personalBusinessUse === "PERSONAL_ONLY";
+  const allowsPersonalTransactionExclusion = isMixedUse || isPersonalOnly;
 
   let context: CompanyReconciliationPolicy["context"] = "UNCONFIRMED";
   let derivedMode: ReconciliationCoverageMode = "INFORMATIONAL";
@@ -113,6 +117,9 @@ export function resolveCompanyReconciliationPolicy(
   } else if (isMixedUse) {
     context = "INDIVIDUAL_MIXED_USE";
     derivedMode = "INFORMATIONAL";
+  } else if (isPersonalOnly) {
+    context = "INDIVIDUAL_PERSONAL_ONLY";
+    derivedMode = "INFORMATIONAL";
   }
 
   if (isReconciliationCoverageMode(override)) {
@@ -124,6 +131,7 @@ export function resolveCompanyReconciliationPolicy(
       personalBusinessUse,
       allowsPersonalTransactionExclusion,
       isMixedUse,
+      isPersonalOnly,
     };
   }
 
@@ -135,5 +143,6 @@ export function resolveCompanyReconciliationPolicy(
     personalBusinessUse,
     allowsPersonalTransactionExclusion,
     isMixedUse,
+    isPersonalOnly,
   };
 }

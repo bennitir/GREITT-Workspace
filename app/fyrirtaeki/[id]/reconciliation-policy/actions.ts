@@ -123,5 +123,6 @@ export async function updateCompanyReconciliationPolicy(formData: FormData) {
 
   revalidatePath(`/fyrirtaeki/${companyId}`);
   revalidatePath(`/banki`);
+  revalidatePath('/banki/[id]/afstemming', 'page');
   redirect(`/fyrirtaeki/${companyId}?saved=reconciliation-policy`);
 }

@@ -6676,3 +6676,53 @@ Ekki senda það á GitHub.
 - Ekki endurtaka tiltekt eða endurheimtarprófanir að óþörfu.
 - Næst: afstemming, bílalán og fjölskylduuppgjör.
 - Bókarinn ræður og ber ábyrgð. GLÖGGT aðstoðar.
+
+## 30.11.2026 — A01 Heimilisútgjöld
+
+### Tilgangur
+- Ljúka venjulegum heimilisútgjöldum án fylgiskjals.
+- Nota fyrirliggjandi útgjaldalykla.
+- Engin sjálfvirk bókun eða VSK-meðferð.
+- Aðeins einstaklingar með PERSONAL_ONLY.
+- Bókarinn staðfestir og ber ábyrgð.
+
+### Staðfest
+- 36/36 sjálfvirk próf stóðust fyrir lokafrágang.
+- TypeScript og heildarbygging stóðust.
+- Raunverulegt GLÖGGT á localhost:3000.
+- Gervifyrirtæki 1000000001.
+- Bankafærsla 1821, -3.949 kr.
+- Útgjaldalykill 229 / 4900.
+- Staðfesting og varanleg vistun eftir F5.
+- Óloknum færslum fækkaði úr 2 í 1.
+- Afturköllun færði fjöldann aftur í 2.
+- AuditEvent 1665: CONFIRM_HOUSEHOLD_EXPENSE.
+- AuditEvent 1666: CLEAR_HOUSEHOLD_EXPENSE.
+- Upprunaleg bankafjárhæð óbreytt.
+- Eftir afturköllun: engin eftirstandandi flokkun,
+  greiðslutenging, afstemmingartenging eða allocation claim.
+- Tímabundnar villugreiningar fjarlægðar.
+- Sameiginleg talnasetning tekin í notkun.
+- Lokapróf TypeScript og git diff --check staðist.
+
+### Prófunarumhverfi
+- PostgreSQL 17 á 127.0.0.1:55434.
+- Grunnur: gloggt_local_own_transfer_20261123.
+- Afmarkaður runtime-notandi.
+- A01 heimildaskrá varðveitt undir scripts/local-testing.
+- Engar nýjar prufusíður eða worktrees.
+- Engar breytingar á Production.
+
+### Ólokið
+- Raunprófun leiðréttingar greiðslumáta.
+- Raunprófun fylgiskjalatengingar.
+- Sjónræn staðfesting talnasetningar eftir lagfæringu.
+- Production-heimildir og samhliða afstemmingarvarnir.
+- A01 Production-útgáfuvörn skal áfram vera virk.
+
+### Næstu verkefni
+- A02: Fjölskyldupakki og innbyrðis uppgjör.
+- A03: Bifreiðakostnaður og bílalán.
+- Endurnýta prófunarumhverfið.
+- Engin endurtekning á þegar staðfestum prófum
+  nema breytingar krefjist þess.

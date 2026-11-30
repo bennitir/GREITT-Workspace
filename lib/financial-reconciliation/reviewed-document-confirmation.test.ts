@@ -63,6 +63,7 @@ function fixture() {
       };
 
       const tx = {
+        financialSourceClassification: { findUnique: async () => null },
         bankTransaction: {
           findUnique: async ({ where }: any) => where.id === pending.bank.id ? { ...pending.bank } : null,
           update: async ({ where, data }: any) => {
