@@ -89,7 +89,14 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
   // The next unfinished transaction is the default work item. Existing reconciliations
   // remain accessible in a collapsed history section, never removed from the source data.
   const householdBankIds = new Set(householdReview?.saved.map(row => row.bankTransactionId) ?? []);
+  // The journal is server-loaded; reversed entries remain history, not active claims.
+  const journalMovements = family?.enabled && family.journalEnabled && !family.journalSnapshot?.capped
+    ? family.journalSnapshot?.movements ?? [] : [];
+  const reversedJournalIds = new Set(journalMovements.filter(m => m.kind === 'REVERSAL').map(m => m.reversalOfId));
+  const familyLoanBankIds = new Set(journalMovements.flatMap(m =>
+    m.bankTransactionId !== null && !reversedJournalIds.has(m.id) ? [m.bankTransactionId] : []));
   const confirmedBankIds = new Set<number>([
+    ...familyLoanBankIds,
     ...householdBankIds,
     ...existingConfirmedReconciliations.map(row => row.bankTransactionId),
     ...documentSets.filter(row => row.status === 'CONFIRMED').map(row => row.bankTransactionId),
@@ -162,16 +169,17 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
   const visibleRows = revealCompleted ? [...queue.pending, ...queue.completed] : queue.pending;
   const selected = visibleRows.find(row => row.id === selectedId) ?? visibleRows[0] ?? null;
   const savedHousehold = !!selected && householdBankIds.has(selected.id);
+  const savedFamilyLoan = !!selected && familyLoanBankIds.has(selected.id);
   const comparison = selected ? comparisonByBank[selected.id] ?? [] : [];
   const savedFamily = selected && family?.enabled
     ? family.saved?.find(row => row.bankTransactionId === selected.id) : undefined;
   // A saved family explanation is immediately visible again on a fresh page load.
   const workMode = selected && family?.enabled
-    ? (workModeByBank[selected.id] ?? (savedFamily ? 'family' : 'documents')) : 'documents';
+    ? (workModeByBank[selected.id] ?? (savedFamily || savedFamilyLoan ? 'family' : 'documents')) : 'documents';
   const savedGroup = selected ? documentSets.find(group => group.bankTransactionId === selected.id && group.status === 'CONFIRMED') : undefined;
   const existingConfirmed = selected ? existingConfirmedReconciliations.filter(row => row.bankTransactionId === selected.id) : [];
   const voidHistory = selected ? documentSets.filter(group => group.bankTransactionId === selected.id && group.status === 'VOID') : [];
-  const suggestionAlreadyConfirmed = Boolean(selected && (savedHousehold || selected.bankStatus === 'RECONCILED' ||
+  const suggestionAlreadyConfirmed = Boolean(selected && (savedFamilyLoan || savedHousehold || selected.bankStatus === 'RECONCILED' ||
     savedGroup || existingConfirmed.length > 0 || selected.evidence.some(item => item.status === 'confirmed')));
   const visibleSuggestions = !suggestionAlreadyConfirmed && selected?.id === suggestedDocuments?.bankId &&
     model.bankAccountId === suggestedDocuments?.bankAccountId ? suggestedDocuments : null;
@@ -191,7 +199,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
   const currentInspection = inspectionResult?.selectionKey === inspectionSelectionKey ? inspectionResult.reason : null;
   const canSubmitGroup = Boolean(selected && selected.bankStatus === 'UNRECONCILED' && comparison.length &&
     comparison.every(item => item.documentId !== null && !confirmedDocumentLinks.has(item.documentId)) &&
-    !historicalEvidenceUnavailable && !savedHousehold && !savedFamily && comparedAmounts?.remaining === '0' &&
+    !historicalEvidenceUnavailable && !savedFamilyLoan && !savedHousehold && !savedFamily && comparedAmounts?.remaining === '0' &&
     !savedGroup && existingConfirmed.length === 0 && !selected.evidence.some(item => item.status === 'confirmed'));
 
   function confirmationFailureMessage(reason: DocumentSetReadinessCode | 'INVALID_SELECTION' | 'UNAVAILABLE' | 'STORAGE_DISABLED'): string {
@@ -349,6 +357,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
         className="mt-2 inline-block rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950">
         {t.progressDraftBadge} ({draft.length}){draftBalanced ? ` · ${t.progressBalancedBadge}` : ''}
       </span>}
+      {familyLoanBankIds.has(row.id) && <span className="mt-2 inline-block rounded bg-emerald-100 px-2 py-1 text-xs font-semibold">{language === 'is' ? 'Fjölskyldulán afstemmt' : 'Family loan reconciled'}</span>}
       {householdBankIds.has(row.id) && <span className="mt-2 inline-block rounded bg-emerald-100 px-2 py-1 text-xs font-semibold">{language === 'is' ? 'Heimilisútgjöld staðfest' : 'Household expense confirmed'}</span>}
       {row.bankStatus === 'RECONCILED' && <span className="mt-2 inline-block rounded bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-900">{t.bankAlreadyReconciledBadge}</span>}
       {existingConfirmedReconciliations.some(item => item.bankTransactionId === row.id) && <span className="ml-1 mt-2 inline-block rounded bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-900">{t.existingConfirmedBadge} #{existingConfirmedReconciliations.find(item => item.bankTransactionId === row.id)?.id}</span>}
@@ -595,7 +604,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
           {documentPreviewEnabled && documentSearchAction && <p className="mt-1 text-xs text-slate-600">{t.suggestClickHint}</p>}
           <p className="my-4 break-words text-2xl font-bold">{amount(selected.amount)}</p>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><div><dt className="text-slate-600">{t.date}</dt><dd>{date(selected.date)}</dd></div><div><dt className="text-slate-600">BankTransaction</dt><dd>#{selected.id}</dd></div></dl>
-          <p className="mt-3 rounded-lg bg-slate-100 p-3 text-sm" data-testid="bank-status-summary"><strong>{t.bankStatusLabel}:</strong> {savedHousehold ? (language === 'is' ? 'Heimilisútgjöld staðfest (ekki bókað)' : 'Household expense confirmed (not posted)') : selected.bankStatus === 'RECONCILED'
+          <p className="mt-3 rounded-lg bg-slate-100 p-3 text-sm" data-testid="bank-status-summary"><strong>{t.bankStatusLabel}:</strong> {savedFamilyLoan ? (language === 'is' ? 'Fjölskyldulán afstemmt (ekki bókað)' : 'Family loan reconciled (not posted)') : savedHousehold ? (language === 'is' ? 'Heimilisútgjöld staðfest (ekki bókað)' : 'Household expense confirmed (not posted)') : selected.bankStatus === 'RECONCILED'
             ? t.bankAlreadyReconciledBadge : selected.bankStatus === 'UNRECONCILED' ? t.bankUnreconciledBadge : t.bankStatusUnknown}</p>
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-3" data-testid="visual-copy-review-note">
             <button type="button" className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-50"
@@ -611,7 +620,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
           {householdReview && (savedHousehold || (householdReview.canConfirm && Number(selected.amount) < 0 && selected.bankStatus === 'UNRECONCILED' && !suggestionAlreadyConfirmed && !savedFamily)) &&
             <HouseholdExpensePanel key={`household:${selected.id}`} language={language} bankAccountId={model.bankAccountId}
               bankTransactionId={selected.id} review={householdReview} />}
-          {transferReview && !savedHousehold && <BankFlowReviewPanel key={`bank-flow:${selected.id}`}
+          {transferReview && !savedHousehold && !savedFamilyLoan && <BankFlowReviewPanel key={`bank-flow:${selected.id}`}
             language={language} bankAccountId={model.bankAccountId}
             bankAccountName={transferReview.bankAccountName}
             bankAccountNumber={transferReview.bankAccountNumber}
@@ -694,7 +703,7 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
               data-testid="visual-mode-family"
               className={`rounded-md px-3 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-teal-800 ${workMode === 'family' ? 'bg-teal-800 text-white' : 'bg-slate-100 text-slate-800'}`}
               onClick={() => setWorkModeByBank(previous => ({...previous, [selected.id]: 'family'}))}>
-              {t.workModeFamily}{savedFamily ? ` · ${t.workModeSaved}` : ''}
+              {t.workModeFamily}{savedFamily || savedFamilyLoan ? ` · ${t.workModeSaved}` : ''}
             </button>
           </nav>}
           {family?.enabled && !savedHousehold && <div hidden={workMode !== 'family'}>
@@ -705,13 +714,14 @@ export default function VisualReconciliationWorkspace({ model, text: t, language
             createJournalAction={family.createJournalAction} movementJournalAction={family.movementJournalAction}
             transaction={selected} people={family.people} canEdit={family.canEdit}
             saved={savedFamily} savedTransfers={family.saved ?? []} storageEnabled={family.storageEnabled} saveAction={family.saveAction}
-            loanClaimReason={savedFamily || savedGroup || existingConfirmed.length > 0 || selected.bankStatus !== 'UNRECONCILED' || selected.evidence.some(item => item.status === 'confirmed')
+            loanClaimReason={savedFamilyLoan || savedFamily || savedGroup || existingConfirmed.length > 0 || selected.bankStatus !== 'UNRECONCILED' || selected.evidence.some(item => item.status === 'confirmed')
               ? t.workModeAlreadyLinked : null}
-            blockReason={selected.bankStatus !== 'UNRECONCILED' || savedGroup || existingConfirmed.length > 0 || selected.evidence.some(item => item.status === 'confirmed')
+            blockReason={savedFamilyLoan || selected.bankStatus !== 'UNRECONCILED' || savedGroup || existingConfirmed.length > 0 || selected.evidence.some(item => item.status === 'confirmed')
               ? t.workModeAlreadyLinked
               : family.blocks[selected.id] === undefined ? t.workModeEligibilityUnknown : family.blocks[selected.id]} />
           </div>}
-          {workMode === 'documents' && <>
+          {workMode === 'documents' && savedFamilyLoan && <p role="status" className="mt-3 rounded border border-emerald-300 bg-emerald-50 p-3 text-sm">{language === 'is' ? 'Greiðslan er afstemmd við fjölskyldulán. Opnaðu fjölskylduviðaukann til að skoða eða afturkalla.' : 'Payment is reconciled to a family loan. Open the family panel to review or reverse.'}</p>}
+          {workMode === 'documents' && !savedFamilyLoan && <>
           {savedFamily && <p role="status" data-testid="saved-family-prevents-document-set"
             className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm font-semibold">
             {t.workModeSavedBlocksDocuments}

@@ -6792,3 +6792,60 @@ Samþætta fjölskyldulán, bankafærslur, endurgreiðslur,
 gjafir, eftirgjafir og ökutækjakostnað án tvítalningar.
 Varðveita ábyrgð og ákvörðunarvald bókarans.
 Ekki endurtaka þegar staðfest A02-grunnpróf.
+
+## 01.12.2026 - A03 - Bankatengd fjölskyldulán
+
+### Staðfest virkni
+
+- A02 grunnútgáfa: commit 3cf621a, Vercel Preview Ready.
+- Sameiginleg uppgjörsregla endurnýtt.
+- Fjögur sjálfvirk próf á bankatengdri lánasögu standast.
+- SQL-prófun með staðfestingu, tvítalningarvörn,
+  afturköllun og endurúthlutun stóðst.
+- Varanleg SQL-uppsetning aðeins í staðbundnum prófunargrunni.
+- Gervifyrirtæki 1000000001.
+- Gervibankafærsla 1823, innborgun 20.000 kr.
+- Lán 2: upphafsstaða 75.000 kr.
+- Raunprófun í GLÖGGT: 75.000 -> 55.000 -> 75.000 kr.
+- Óafstemmdar bankafærslur: 3 -> 2 -> 3.
+- Lánsfærsla 7 og afturköllun 8 staðfest í gagnagrunni.
+- Ráðstöfunarsaga 43 TAKE og 44 RELEASE.
+- AuditEvent 1674 og 1675 staðfest.
+- BankAllocationClaim: FAMILY / FAMILY_LEDGER / RELEASED.
+- BankTransaction 1823: UNRECONCILED.
+- gloggt_bank_claim_guard_ready_v1(): true.
+
+### Hönnunarákvarðanir eiganda
+
+- Bókarinn ber ábyrgð á ráðstöfun og ákvörðunum.
+- GLÖGGT er verkfæri bókarans, ekki innheimtuaðili.
+- Fjárhæð og dagsetning valinnar bankafærslu skulu
+  vera sjálfgefin gildi í skráningarformi.
+- Bókarinn getur handbreytt sjálfgefnum gildum.
+- Engin sjálfvirk vistun án staðfestingar.
+- Fjölskyldulán geta verið án fastra gjalddaga.
+- Börnin greiða þegar þau geta.
+- Ekki sjálfvirkir dráttarvextir eða vanskilamerking
+  þegar ekki hefur verið samið um slíkt.
+- Skuldastaða og innheimta eru aðskilin hugtök.
+- Greiðsluáætlanir skulu vera valkvæðar.
+- Halda fjölskylduskuld og skuld við lánastofnun aðskildum.
+
+### Takmarkanir og næstu skref
+
+- A03 styður heila bankainnborgun vegna afborgunar.
+- Skipting greiðslu í fleiri ráðstöfunarliði er ólokið.
+- Gjafir, eftirgjafir og endurgreidd innkaup þurfa
+  samþættingu án tvítalningar.
+- Sjálfgefin fjárhæð og dagsetning útfærð í kóða;
+  TypeScript stóðst, sjónræn staðfesting ólokið.
+- Endurstaðfesting stóðst SQL-prófun en ekki
+  sérstaklega prófuð aftur í viðmóti.
+- Samtímaaðgerðir ekki fullprófaðar.
+- Sveigjanlegir gjalddagar eru hönnunarregla;
+  sérstakar lánastillingar ekki enn útfærðar.
+- Engin Production-breyting.
+- Næst: samþætt ráðstöfun fleiri greiðsluliða,
+  ökutækjakostnaður og undirbúningur útgáfu.
+- Ekki endurtaka staðfestar A01/A02/A03 prófanir
+  nema viðkomandi virkni breytist.

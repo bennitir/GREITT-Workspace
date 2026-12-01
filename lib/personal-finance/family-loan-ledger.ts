@@ -96,6 +96,10 @@ export function calculateFamilyLoanLedger(input: {
         throw Error('FAMILY_LEDGER_REVERSAL_INVALID');
       }
       reversed.add(original.id);
+      // A reversal preserves history but releases the active bank allocation.
+      if (original.bankTransactionId !== null) {
+        bankClaims.delete(original.bankTransactionId);
+      }
     } else if (item.reversalOfId !== null) {
       throw Error('FAMILY_LEDGER_UNEXPECTED_REVERSAL_REFERENCE');
     }
