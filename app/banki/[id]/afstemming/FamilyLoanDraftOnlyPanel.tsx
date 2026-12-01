@@ -18,7 +18,7 @@ type Amounts = Record<Field, string>;
 const emptyAmounts: Amounts = {
   principal: '', interest: '', indexation: '', fees: '', receivable: '', gift: '',
 };
-const isk = (value: number) => `${value.toLocaleString('is-IS')} kr.`;
+const isk = (value: number) => `${String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} kr.`;
 
 /** Reuses GLÖGGT's existing draft arithmetic, but deliberately has no save action.
  * Mounted only when the server has verified OWNER/ADMIN and the module is inactive.

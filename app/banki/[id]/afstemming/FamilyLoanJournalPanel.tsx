@@ -11,7 +11,7 @@ type Props = {
   createAction?: (input: JournalCreateInput) => Promise<JournalActionResult>;
   movementAction?: (input: JournalMovementInput) => Promise<JournalActionResult>;
 };
-function kr(n: number) { return `${new Intl.NumberFormat('is-IS',{maximumFractionDigits:0}).format(n)} kr.`; }
+function kr(n: number) { return `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} kr.`; }
 function requestKey(): string { return crypto.randomUUID(); }
 /** This is a company-scoped local TEST journal, never a bookkeeping posting.
  * The bank movement is optional evidence only for the FULL exact amount.
@@ -107,7 +107,7 @@ export default function FamilyLoanJournalPanel({people,snapshot,enabled,currentB
       </div>}
       {!!snapshot.movements.length && <details className="rounded border p-3"><summary className="cursor-pointer font-semibold">Færslusaga ({snapshot.movements.length})</summary>
         <div className="mt-2 max-h-80 overflow-y-auto space-y-2">{snapshot.movements.map(m=><div className="border-b py-2 text-sm" key={m.id}>
-          <strong>#{m.id}</strong> · {m.effectiveDate} · {m.kind} · {kr(m.amountIsk)} · {m.note}
+          <strong>#{m.id}</strong> · {m.effectiveDate.split("-").reverse().join(".")} · {m.kind} · {kr(m.amountIsk)} · {m.note}
           {m.bankTransactionId ? ` · Bankafærsla #${m.bankTransactionId}` : ' · Án bankatengingar'}
         </div>)}</div></details>}
     </>}

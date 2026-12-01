@@ -6,7 +6,7 @@ import type { JournalSnapshot } from '@/lib/personal-finance/family-loan-journal
 import { buildFamilyOverview } from '@/lib/personal-finance/family-overview';
 
 const kr = (value: string | null) => value === null ? 'Óstaðfest' :
-  `${new Intl.NumberFormat('is-IS', {maximumFractionDigits:0}).format(BigInt(value))} kr.`;
+  `${BigInt(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")} kr.`;
 
 /** This is a read-only view of already confirmed records, never of guessed bank transfers. */
 export default function FamilyOverviewPanel({ people, savedTransfers, storageEnabled,

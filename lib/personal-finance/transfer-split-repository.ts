@@ -1,3 +1,4 @@
+import { assertNoHouseholdExpense } from '@/lib/financial-reconciliation/household-expense-service';
 import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { requireActiveCompanyReadAccess } from '@/lib/core/company-read-access';
@@ -60,6 +61,7 @@ export async function saveFamilyTransferSplit(input: FamilyDraft) {
     if (module?.enabled !== true) throw Error('FAMILY_MODULE_DISABLED');
     const bank = await tx.bankTransaction.findFirst({where:{id:input.bankTransactionId,bankAccount:{companyId,isActive:true}}});
     if (!bank) throw Error('FAMILY_BANK_NOT_FOUND');
+    await assertNoHouseholdExpense(tx, companyId, bank.id);
     const [link,payment,classification] = await Promise.all([
       tx.financialReconciliationParticipant.findFirst({where:{sourceType:'BANK_TRANSACTION',sourceKey:String(bank.id),reconciliation:{companyId,status:{not:'VOID'}}},select:{id:true}}),
       tx.financialEventPayment.findFirst({where:{bankTransactionId:bank.id},select:{id:true}}),

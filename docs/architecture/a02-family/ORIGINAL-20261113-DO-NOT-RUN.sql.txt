@@ -1,0 +1,237 @@
+-- GLÖGGT family receivables journal. EXPLICITLY LOCAL V03 TEST ONLY.
+-- Not a Prisma migration; never run on Production, Supabase or another DB.
+-- Run as postgres with psql -X -v ON_ERROR_STOP=1 in the verified V03 localhost DB.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+  IF current_user <> 'postgres' OR current_database() <> 'gloggt_v03_reconciliation_test_20261031'
+     OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet
+     OR inet_server_port() IS DISTINCT FROM 55432
+     OR current_setting('server_version_num')::int NOT BETWEEN 170000 AND 179999
+     OR replace(current_setting('data_directory'), E'\\', '/') <> 'C:/Program Files/PostgreSQL/17/data'
+    THEN RAISE EXCEPTION 'FAMILY_LEDGER_REFUSING_NON_V03_TARGET'; END IF;
+  IF to_regprocedure('public.v03_family_actor(integer)') IS NULL OR
+     to_regprocedure('public.v03_claim_bank(integer,text)') IS NULL OR
+     to_regclass('public."BankAllocationClaim"') IS NULL OR
+     to_regclass('public."FamilyTransferSplit"') IS NULL
+    THEN RAISE EXCEPTION 'FAMILY_LEDGER_V03_BASE_NOT_READY'; END IF;
+  IF to_regclass('public."FamilyLoanLedgerAccount"') IS NOT NULL OR
+     to_regclass('public."FamilyLoanLedgerMovement"') IS NOT NULL
+    THEN RAISE EXCEPTION 'FAMILY_LEDGER_TABLES_ALREADY_EXIST'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='v03_reconciliation_runtime_20261031'
+    AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreatedb AND NOT rolcreaterole)
+    OR has_schema_privilege('v03_reconciliation_runtime_20261031','public','CREATE')
+    THEN RAISE EXCEPTION 'FAMILY_LEDGER_UNSAFE_RUNTIME_ROLE'; END IF;
+END $$;
+
+CREATE TABLE public."FamilyLoanLedgerAccount" (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "companyId" INTEGER NOT NULL REFERENCES public."Company"(id) ON DELETE RESTRICT,
+  "parentPersonId" INTEGER NOT NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  "childPersonId" INTEGER NOT NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  "linkedInnsynLoanId" INTEGER NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  "vehicleEntityId" INTEGER NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  title VARCHAR(160) NOT NULL CHECK (length(btrim(title)) > 0),
+  "createdByUserId" INTEGER NOT NULL REFERENCES public."User"(id) ON DELETE RESTRICT,
+  "createKey" UUID NOT NULL,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT family_loan_parties_different CHECK ("parentPersonId" <> "childPersonId"),
+  CONSTRAINT family_loan_idempotent UNIQUE ("companyId", "createKey"),
+  CONSTRAINT family_loan_company_id UNIQUE ("companyId", id)
+);
+CREATE INDEX family_loan_by_child ON public."FamilyLoanLedgerAccount"("companyId", "childPersonId");
+
+CREATE TABLE public."FamilyLoanLedgerMovement" (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "companyId" INTEGER NOT NULL,
+  "loanId" INTEGER NOT NULL,
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('OPENING_BALANCE','ADVANCE','REPAYMENT','REVERSAL')),
+  "amountIsk" BIGINT NOT NULL CHECK ("amountIsk" BETWEEN 1 AND 9007199254740991),
+  "effectiveDate" DATE NOT NULL,
+  "bankTransactionId" INTEGER NULL REFERENCES public."BankTransaction"(id) ON DELETE RESTRICT,
+  "reversalOfId" INTEGER NULL REFERENCES public."FamilyLoanLedgerMovement"(id) ON DELETE RESTRICT,
+  note VARCHAR(240) NOT NULL CHECK (length(btrim(note)) > 0),
+  "idempotencyKey" UUID NOT NULL,
+  "createdByUserId" INTEGER NOT NULL REFERENCES public."User"(id) ON DELETE RESTRICT,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT family_loan_movement_company_fk FOREIGN KEY ("companyId", "loanId")
+    REFERENCES public."FamilyLoanLedgerAccount"("companyId",id) ON DELETE RESTRICT,
+  CONSTRAINT family_loan_movement_reversal_fk CHECK (
+    (kind='REVERSAL' AND "reversalOfId" IS NOT NULL AND "bankTransactionId" IS NULL) OR
+    (kind <> 'REVERSAL' AND "reversalOfId" IS NULL)),
+  CONSTRAINT family_loan_opening_no_bank CHECK (kind <> 'OPENING_BALANCE' OR "bankTransactionId" IS NULL),
+  CONSTRAINT family_loan_movement_idempotent UNIQUE ("companyId","idempotencyKey"),
+  CONSTRAINT family_loan_movement_bank_unique UNIQUE ("bankTransactionId"),
+  CONSTRAINT family_loan_movement_reversal_unique UNIQUE ("reversalOfId")
+);
+CREATE UNIQUE INDEX family_loan_one_opening ON public."FamilyLoanLedgerMovement"("loanId") WHERE kind='OPENING_BALANCE';
+CREATE INDEX family_loan_history ON public."FamilyLoanLedgerMovement"("companyId","loanId","effectiveDate",id);
+
+CREATE FUNCTION public.v03_family_loan_account_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF public.v03_family_actor(NEW."companyId") IS DISTINCT FROM NEW."createdByUserId"
+    THEN RAISE EXCEPTION 'FAMILY_LOAN_UNAUTHORIZED'; END IF;
+  PERFORM 1 FROM public."InsightEntity" WHERE id IN (NEW."parentPersonId",NEW."childPersonId") ORDER BY id FOR SHARE;
+  IF (SELECT count(*) FROM public."InsightEntity" WHERE id IN (NEW."parentPersonId",NEW."childPersonId")
+      AND "companyId"=NEW."companyId" AND "entityType"='PERSON' AND status='ACTIVE') <> 2
+    THEN RAISE EXCEPTION 'FAMILY_LOAN_PERSON_SCOPE_INVALID'; END IF;
+  IF NEW."linkedInnsynLoanId" IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public."InsightEntity" WHERE id=NEW."linkedInnsynLoanId"
+      AND "companyId"=NEW."companyId" AND "entityType"='LOAN' AND status='ACTIVE')
+    THEN RAISE EXCEPTION 'FAMILY_LOAN_INNSYN_LINK_INVALID'; END IF;
+  IF NEW."vehicleEntityId" IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public."InsightEntity" WHERE id=NEW."vehicleEntityId"
+      AND "companyId"=NEW."companyId" AND "entityType"='VEHICLE' AND status='ACTIVE'
+      AND nullif(btrim("identifierValue"),'') IS NOT NULL)
+    THEN RAISE EXCEPTION 'FAMILY_LOAN_VEHICLE_LINK_INVALID'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER family_loan_account_guard BEFORE INSERT ON public."FamilyLoanLedgerAccount"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_account_guard();
+
+CREATE FUNCTION public.v03_family_loan_movement_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE original record; parent_id integer; child_id integer; current_balance numeric; bank_amount numeric; delta numeric;
+BEGIN
+  IF public.v03_family_actor(NEW."companyId") IS DISTINCT FROM NEW."createdByUserId"
+    THEN RAISE EXCEPTION 'FAMILY_LOAN_UNAUTHORIZED'; END IF;
+  -- Every writer serializes on the same account, including direct SQL users.
+  SELECT "parentPersonId","childPersonId" INTO parent_id,child_id
+  FROM public."FamilyLoanLedgerAccount" WHERE id=NEW."loanId" AND "companyId"=NEW."companyId" FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'FAMILY_LOAN_MISSING_OR_WRONG_COMPANY'; END IF;
+  IF NEW.kind='REVERSAL' THEN
+    SELECT * INTO original FROM public."FamilyLoanLedgerMovement"
+      WHERE id=NEW."reversalOfId" AND "loanId"=NEW."loanId" AND "companyId"=NEW."companyId" FOR SHARE;
+    IF NOT FOUND OR original.kind='REVERSAL' OR original."amountIsk"<>NEW."amountIsk"
+       OR original."effectiveDate">NEW."effectiveDate"
+       OR EXISTS (SELECT 1 FROM public."FamilyLoanLedgerMovement" WHERE "reversalOfId"=NEW."reversalOfId")
+      THEN RAISE EXCEPTION 'FAMILY_LOAN_REVERSAL_INVALID'; END IF;
+  END IF;
+  IF NEW."bankTransactionId" IS NOT NULL THEN
+    -- First release: a FULL personal bank movement only. Mixed family
+    -- transfers/partial amounts await a single shared allocation model.
+    SELECT b.amount INTO bank_amount FROM public."BankTransaction" b
+      JOIN public."BankAccount" a ON a.id=b."bankAccountId"
+      JOIN public."FinancialSourceClassification" fc ON fc."companyId"=a."companyId"
+        AND fc."sourceType"='BANK_TRANSACTION' AND fc."sourceKey"=b.id::text
+    WHERE b.id=NEW."bankTransactionId" AND a."companyId"=NEW."companyId"
+      AND a."isActive" AND b.status='UNRECONCILED' AND fc.classification='PERSONAL'
+      FOR SHARE OF b;
+    IF bank_amount IS NULL OR bank_amount <> (CASE WHEN NEW.kind='ADVANCE' THEN -NEW."amountIsk" ELSE NEW."amountIsk" END)
+       OR NEW.kind NOT IN ('ADVANCE','REPAYMENT')
+       OR EXISTS (SELECT 1 FROM public."FamilyTransferSplit" WHERE "bankTransactionId"=NEW."bankTransactionId")
+       OR EXISTS (SELECT 1 FROM public."FinancialEventPayment" WHERE "bankTransactionId"=NEW."bankTransactionId")
+       OR EXISTS (SELECT 1 FROM public."FinancialReconciliationParticipant" p
+          JOIN public."FinancialReconciliation" r ON r.id=p."reconciliationId"
+          WHERE p."sourceType"='BANK_TRANSACTION' AND p."sourceKey"=NEW."bankTransactionId"::text
+            AND r.status <> 'VOID')
+      THEN RAISE EXCEPTION 'FAMILY_LOAN_BANK_SOURCE_REVIEW_REQUIRED'; END IF;
+    PERFORM public.v03_claim_bank(NEW."bankTransactionId",'FAMILY');
+  END IF;
+  -- Independent database protection against repayments beyond the loan's
+  -- actual recorded balance. Existing reverse effects are included.
+  SELECT COALESCE(sum(CASE WHEN m.kind IN ('OPENING_BALANCE','ADVANCE') THEN m."amountIsk"
+       WHEN m.kind='REPAYMENT' THEN -m."amountIsk"
+       WHEN o.kind='REPAYMENT' THEN m."amountIsk"
+       ELSE -m."amountIsk" END),0)
+  INTO current_balance FROM public."FamilyLoanLedgerMovement" m
+  LEFT JOIN public."FamilyLoanLedgerMovement" o ON o.id=m."reversalOfId"
+  WHERE m."loanId"=NEW."loanId";
+  -- Determine the signed effect using PL/pgSQL control flow.  A CASE
+  -- expression directly inside this IF caused the original parse failure.
+  IF NEW.kind IN ('OPENING_BALANCE','ADVANCE') THEN
+    delta := NEW."amountIsk";
+  ELSIF NEW.kind='REPAYMENT' THEN
+    delta := -NEW."amountIsk";
+  ELSIF NEW.kind='REVERSAL' THEN
+    IF original.kind='REPAYMENT' THEN
+      delta := NEW."amountIsk";
+    ELSE
+      delta := -NEW."amountIsk";
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'FAMILY_LOAN_KIND_INVALID';
+  END IF;
+  IF current_balance + delta < 0 THEN
+    RAISE EXCEPTION 'FAMILY_LOAN_NEGATIVE_BALANCE';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER family_loan_movement_guard BEFORE INSERT ON public."FamilyLoanLedgerMovement"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_movement_guard();
+
+CREATE FUNCTION public.v03_family_loan_audit() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF TG_ARGV[0]='FAMILY_LOAN_MOVEMENT' THEN
+    INSERT INTO public."AuditEvent"("companyId","userId","entityType","entityId",action,source,
+      "parentEntityType","parentEntityId","afterData","createdAt")
+    VALUES (NEW."companyId",NEW."createdByUserId",'FAMILY_LOAN_MOVEMENT',NEW.id,
+      'FAMILY_LOAN_MOVEMENT_CREATED','MANUAL','FAMILY_LOAN',NEW."loanId",to_jsonb(NEW),CURRENT_TIMESTAMP);
+  ELSE
+    INSERT INTO public."AuditEvent"("companyId","userId","entityType","entityId",action,source,
+      "afterData","createdAt")
+    VALUES (NEW."companyId",NEW."createdByUserId",'FAMILY_LOAN',NEW.id,
+      'FAMILY_LOAN_CREATED','MANUAL',to_jsonb(NEW),CURRENT_TIMESTAMP);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER family_loan_account_audit AFTER INSERT ON public."FamilyLoanLedgerAccount"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_audit('FAMILY_LOAN','FAMILY_LOAN_CREATED');
+CREATE TRIGGER family_loan_movement_audit AFTER INSERT ON public."FamilyLoanLedgerMovement"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_audit('FAMILY_LOAN_MOVEMENT','FAMILY_LOAN_MOVEMENT_CREATED');
+CREATE FUNCTION public.v03_family_loan_immutable() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN RAISE EXCEPTION 'FAMILY_LOAN_APPEND_ONLY'; END $$;
+CREATE TRIGGER family_loan_account_no_mutation BEFORE UPDATE OR DELETE ON public."FamilyLoanLedgerAccount"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_immutable();
+CREATE TRIGGER family_loan_movement_no_mutation BEFORE UPDATE OR DELETE ON public."FamilyLoanLedgerMovement"
+FOR EACH ROW EXECUTE FUNCTION public.v03_family_loan_immutable();
+
+ALTER TABLE public."FamilyLoanLedgerAccount" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."FamilyLoanLedgerAccount" FORCE ROW LEVEL SECURITY;
+ALTER TABLE public."FamilyLoanLedgerMovement" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."FamilyLoanLedgerMovement" FORCE ROW LEVEL SECURITY;
+CREATE POLICY family_loan_accounts_read ON public."FamilyLoanLedgerAccount"
+  FOR SELECT TO v03_reconciliation_runtime_20261031
+  USING (public.v03_family_actor("companyId") IS NOT NULL);
+CREATE POLICY family_loan_accounts_insert ON public."FamilyLoanLedgerAccount"
+  FOR INSERT TO v03_reconciliation_runtime_20261031
+  WITH CHECK ("createdByUserId"=public.v03_family_actor("companyId"));
+CREATE POLICY family_loan_movements_read ON public."FamilyLoanLedgerMovement"
+  FOR SELECT TO v03_reconciliation_runtime_20261031
+  USING (public.v03_family_actor("companyId") IS NOT NULL);
+CREATE POLICY family_loan_movements_insert ON public."FamilyLoanLedgerMovement"
+  FOR INSERT TO v03_reconciliation_runtime_20261031
+  WITH CHECK ("createdByUserId"=public.v03_family_actor("companyId"));
+REVOKE ALL ON public."FamilyLoanLedgerAccount",public."FamilyLoanLedgerMovement" FROM PUBLIC;
+REVOKE ALL ON public."FamilyLoanLedgerAccount",public."FamilyLoanLedgerMovement" FROM v03_reconciliation_runtime_20261031;
+GRANT SELECT,INSERT ON public."FamilyLoanLedgerAccount", public."FamilyLoanLedgerMovement" TO v03_reconciliation_runtime_20261031;
+GRANT USAGE ON SEQUENCE public."FamilyLoanLedgerAccount_id_seq",public."FamilyLoanLedgerMovement_id_seq"
+  TO v03_reconciliation_runtime_20261031;
+REVOKE ALL ON FUNCTION public.v03_family_loan_account_guard(),public.v03_family_loan_movement_guard(),
+  public.v03_family_loan_audit(),public.v03_family_loan_immutable() FROM PUBLIC,
+  v03_reconciliation_runtime_20261031;
+-- Verification takes place INSIDE the same transaction; a failure rolls
+-- back the entire change.  No partial schema objects are committed.
+DO $$ BEGIN
+  IF to_regclass('public."FamilyLoanLedgerAccount"') IS NULL
+     OR to_regclass('public."FamilyLoanLedgerMovement"') IS NULL
+     OR (SELECT count(*) FROM pg_trigger
+         WHERE NOT tgisinternal
+           AND tgrelid IN ('public."FamilyLoanLedgerAccount"'::regclass,
+                           'public."FamilyLoanLedgerMovement"'::regclass)) <> 6
+     OR NOT EXISTS (SELECT 1 FROM pg_class
+         WHERE oid='public."FamilyLoanLedgerAccount"'::regclass
+           AND relrowsecurity AND relforcerowsecurity)
+     OR NOT EXISTS (SELECT 1 FROM pg_class
+         WHERE oid='public."FamilyLoanLedgerMovement"'::regclass
+           AND relrowsecurity AND relforcerowsecurity)
+     OR has_table_privilege('v03_reconciliation_runtime_20261031',
+          'public."FamilyLoanLedgerAccount"','UPDATE')
+     OR has_table_privilege('v03_reconciliation_runtime_20261031',
+          'public."FamilyLoanLedgerMovement"','DELETE')
+    THEN RAISE EXCEPTION 'FAMILY_LEDGER_SCHEMA_VERIFICATION_FAILED'; END IF;
+END $$;
+COMMIT;

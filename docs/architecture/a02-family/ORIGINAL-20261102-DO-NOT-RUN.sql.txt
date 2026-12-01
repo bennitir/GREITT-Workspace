@@ -1,0 +1,215 @@
+-- REVIEW ONLY. Not executed. Run only after specific owner approval.
+-- Revision 2: immutable split + shared exclusive claim, RLS, mandatory audit.
+-- No activation, fixtures, UPDATE/DELETE of old business records, or role changes.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+  IF current_user <> 'postgres' OR current_database() <> 'gloggt_v03_reconciliation_test_20261031'
+     OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR inet_server_port() IS DISTINCT FROM 55432
+     OR current_setting('server_version_num')::integer NOT BETWEEN 170000 AND 179999
+     OR replace(current_setting('data_directory'), E'\\', '/') <> 'C:/Program Files/PostgreSQL/17/data'
+  THEN RAISE EXCEPTION 'REFUSING_NON_V03_TARGET'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='v03_reconciliation_runtime_20261031'
+    AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreatedb AND NOT rolcreaterole)
+    OR has_schema_privilege('v03_reconciliation_runtime_20261031','public','CREATE') THEN
+    RAISE EXCEPTION 'UNSAFE_FAMILY_RUNTIME_ROLE'; END IF;
+  IF to_regclass('public."FamilyTransferSplit"') IS NOT NULL
+     OR to_regclass('public."BankAllocationClaim"') IS NOT NULL THEN
+    RAISE EXCEPTION 'REFUSING_EXISTING_FAMILY_TABLE';
+  END IF;
+END $$;
+
+-- Install/backfill atomically against concurrent old writers. Failure rolls back.
+LOCK TABLE public."BankTransaction", public."FinancialReconciliationParticipant",
+  public."FinancialEventPayment", public."BankAccount", public."InsightEntity"
+  IN SHARE ROW EXCLUSIVE MODE;
+CREATE TABLE public."BankAllocationClaim" (
+  "bankTransactionId" integer PRIMARY KEY CHECK ("bankTransactionId" > 0),
+  kind text NOT NULL CHECK (kind IN ('ORDINARY','FAMILY'))
+);
+REVOKE ALL ON public."BankAllocationClaim" FROM PUBLIC, v03_reconciliation_runtime_20261031;
+-- Claims persist even after VOID/deletion; changing allocation category requires
+-- a future explicit reviewed release, never an automatic destructive reset.
+INSERT INTO public."BankAllocationClaim" ("bankTransactionId",kind)
+SELECT id,'ORDINARY' FROM public."BankTransaction" WHERE status <> 'UNRECONCILED'
+UNION SELECT b.id,'ORDINARY' FROM public."BankTransaction" b
+JOIN public."FinancialReconciliationParticipant" p
+  ON b.id::numeric = CASE WHEN p."sourceKey" ~ '^[0-9]+$' THEN p."sourceKey"::numeric END
+WHERE p."sourceType"='BANK_TRANSACTION'
+UNION SELECT "bankTransactionId",'ORDINARY' FROM public."FinancialEventPayment";
+
+CREATE FUNCTION public.v03_claim_bank(p_id integer,p_kind text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE claimed integer;
+BEGIN
+  INSERT INTO public."BankAllocationClaim" AS c ("bankTransactionId",kind) VALUES (p_id,p_kind)
+  ON CONFLICT ("bankTransactionId") DO UPDATE SET kind=c.kind WHERE c.kind=EXCLUDED.kind
+  RETURNING "bankTransactionId" INTO claimed;
+  IF claimed IS NULL THEN RAISE EXCEPTION 'BANK_ALLOCATION_CONFLICT'; END IF;
+END $$;
+
+-- The app passes the authenticated session token, NOT a caller-supplied user ID.
+-- Context is transaction-local. Missing/expired session or membership fails closed.
+CREATE FUNCTION public.v03_family_actor(p_company integer) RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT u.id FROM public."Session" s JOIN public."User" u ON u.id=s."userId"
+  JOIN public."CompanyModule" m ON m."companyId"=p_company
+    AND m."moduleId"='fjolskylduvidauki' AND m.enabled
+  WHERE p_company::text=current_setting('gloggt.company_id',true)
+    AND s.token=current_setting('gloggt.session_token',true)
+    AND s."expiresAt">CURRENT_TIMESTAMP AND u."isActive"
+    AND (u.role='ADMIN' OR EXISTS (SELECT 1 FROM public."UserCompany" uc
+      WHERE uc."userId"=u.id AND uc."companyId"=p_company AND uc."isActive"
+        AND uc."accessRole"<>'VIEWER' AND uc."canReconcileBookkeeping"))
+  LIMIT 1
+$$;
+
+CREATE TABLE public."FamilyTransferSplit" (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "companyId" integer NOT NULL REFERENCES public."Company"(id) ON DELETE RESTRICT,
+  "bankTransactionId" integer NOT NULL UNIQUE REFERENCES public."BankTransaction"(id) ON DELETE RESTRICT,
+  "parentPersonId" integer NOT NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  "childPersonId" integer NOT NULL REFERENCES public."InsightEntity"(id) ON DELETE RESTRICT,
+  "totalAmountIsk" numeric NOT NULL CHECK ("totalAmountIsk" > 0 AND "totalAmountIsk" <= 9007199254740991 AND "totalAmountIsk" = trunc("totalAmountIsk")),
+  "reimbursementAmountIsk" numeric NOT NULL CHECK ("reimbursementAmountIsk" > 0 AND "reimbursementAmountIsk" = trunc("reimbursementAmountIsk")),
+  "giftAmountIsk" numeric NOT NULL CHECK ("giftAmountIsk" >= 0 AND "giftAmountIsk" = trunc("giftAmountIsk")),
+  description varchar(240) NOT NULL CHECK (length(btrim(description)) > 0),
+  "createdByUserId" integer NOT NULL REFERENCES public."User"(id) ON DELETE RESTRICT,
+  "transferConfirmed" boolean NOT NULL CHECK ("transferConfirmed" = true),
+  "createdAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "parentName" text NOT NULL,
+  "childName" text NOT NULL,
+  CHECK ("parentPersonId" <> "childPersonId"),
+  CHECK ("totalAmountIsk" = "reimbursementAmountIsk" + "giftAmountIsk")
+);
+CREATE INDEX "FamilyTransferSplit_companyId_idx" ON public."FamilyTransferSplit" ("companyId");
+
+-- IDs alone are not a tenant boundary. Validate all references against company.
+CREATE FUNCTION public.v03_check_family_transfer_split() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE actor integer;
+BEGIN
+  actor := public.v03_family_actor(NEW."companyId");
+  IF actor IS NULL OR NEW."createdByUserId" IS DISTINCT FROM actor THEN
+    RAISE EXCEPTION 'FAMILY_ACTOR_DENIED'; END IF;
+  PERFORM public.v03_claim_bank(NEW."bankTransactionId",'FAMILY');
+  -- Stabilize source identity, amount, module and person scope during insertion.
+  PERFORM 1 FROM public."BankTransaction" WHERE id=NEW."bankTransactionId" FOR SHARE;
+  PERFORM 1 FROM public."BankAccount" WHERE id=(SELECT "bankAccountId" FROM public."BankTransaction" WHERE id=NEW."bankTransactionId") FOR SHARE;
+  PERFORM 1 FROM public."InsightEntity" WHERE id IN (NEW."parentPersonId",NEW."childPersonId") ORDER BY id FOR SHARE;
+  PERFORM 1 FROM public."CompanyModule" WHERE "companyId"=NEW."companyId" AND "moduleId"='fjolskylduvidauki' FOR SHARE;
+  PERFORM 1 FROM public."FinancialSourceClassification" WHERE "companyId"=NEW."companyId" AND "sourceType"='BANK_TRANSACTION' AND "sourceKey"=NEW."bankTransactionId"::text FOR SHARE;
+  IF NOT EXISTS (SELECT 1 FROM public."CompanyModule" WHERE "companyId"=NEW."companyId"
+    AND "moduleId"='fjolskylduvidauki' AND enabled=true) THEN
+    RAISE EXCEPTION 'FAMILY_MODULE_DISABLED'; END IF;
+  IF (SELECT count(*) FROM public."InsightEntity" WHERE "companyId"=NEW."companyId"
+    AND id IN (NEW."parentPersonId",NEW."childPersonId") AND "entityType"='PERSON' AND status='ACTIVE') <> 2 THEN
+    RAISE EXCEPTION 'FAMILY_PERSON_SCOPE_INVALID'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."BankTransaction" b JOIN public."BankAccount" a ON a.id=b."bankAccountId"
+    WHERE b.id=NEW."bankTransactionId" AND a."companyId"=NEW."companyId" AND a."isActive"=true
+      AND b.amount = -NEW."totalAmountIsk" AND b.status = 'UNRECONCILED') THEN
+    RAISE EXCEPTION 'FAMILY_BANK_SCOPE_OR_AMOUNT_INVALID'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."FinancialSourceClassification"
+    WHERE "companyId"=NEW."companyId" AND "sourceType"='BANK_TRANSACTION'
+      AND "sourceKey"=NEW."bankTransactionId"::text AND classification='PERSONAL') THEN
+    RAISE EXCEPTION 'FAMILY_PERSONAL_REVIEW_REQUIRED'; END IF;
+  IF EXISTS (SELECT 1 FROM public."FinancialReconciliationParticipant" p
+    JOIN public."FinancialReconciliation" r ON r.id=p."reconciliationId"
+    WHERE p."sourceType"='BANK_TRANSACTION' AND p."sourceKey"=NEW."bankTransactionId"::text
+      AND r.status <> 'VOID') OR EXISTS (
+    SELECT 1 FROM public."FinancialEventPayment" WHERE "bankTransactionId"=NEW."bankTransactionId") THEN
+    RAISE EXCEPTION 'FAMILY_EXISTING_RECONCILIATION_OR_PAYMENT'; END IF;
+  SELECT name INTO NEW."parentName" FROM public."InsightEntity" WHERE id=NEW."parentPersonId";
+  SELECT name INTO NEW."childName" FROM public."InsightEntity" WHERE id=NEW."childPersonId";
+  NEW."createdAt" := CURRENT_TIMESTAMP;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "FamilyTransferSplit_validate" BEFORE INSERT ON public."FamilyTransferSplit"
+FOR EACH ROW EXECUTE FUNCTION public.v03_check_family_transfer_split();
+-- Ordinary participants/payments reserve the same unique key in BOTH directions.
+-- Reserve even PROPOSED/VOID links, so a later status change cannot bypass the guard.
+CREATE FUNCTION public.v03_guard_ordinary_allocation() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF TG_TABLE_NAME='FinancialReconciliationParticipant' THEN
+    IF NEW."sourceType"='BANK_TRANSACTION' THEN
+      IF NEW."sourceKey" !~ '^[0-9]+$' THEN RAISE EXCEPTION 'INVALID_BANK_SOURCE_KEY'; END IF;
+      PERFORM public.v03_claim_bank(NEW."sourceKey"::integer,'ORDINARY');
+    END IF;
+  ELSE
+    PERFORM public.v03_claim_bank(NEW."bankTransactionId",'ORDINARY');
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "FamilyConflict_participant" BEFORE INSERT OR UPDATE ON public."FinancialReconciliationParticipant"
+FOR EACH ROW EXECUTE FUNCTION public.v03_guard_ordinary_allocation();
+CREATE TRIGGER "FamilyConflict_payment" BEFORE INSERT OR UPDATE ON public."FinancialEventPayment"
+FOR EACH ROW EXECUTE FUNCTION public.v03_guard_ordinary_allocation();
+
+CREATE FUNCTION public.v03_guard_bank_source() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF TG_OP='UPDATE' AND (NEW.amount IS DISTINCT FROM OLD.amount OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId")
+    AND EXISTS (SELECT 1 FROM public."BankAllocationClaim" WHERE "bankTransactionId"=OLD.id AND kind='FAMILY') THEN
+    RAISE EXCEPTION 'FAMILY_BANK_SOURCE_IMMUTABLE'; END IF;
+  IF NEW.status<>'UNRECONCILED' THEN PERFORM public.v03_claim_bank(NEW.id,'ORDINARY'); END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "FamilyConflict_bank" BEFORE INSERT OR UPDATE ON public."BankTransaction"
+FOR EACH ROW EXECUTE FUNCTION public.v03_guard_bank_source();
+
+CREATE FUNCTION public.v03_guard_family_scope() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF TG_TABLE_NAME='BankAccount' THEN
+    IF NEW."companyId" IS DISTINCT FROM OLD."companyId" AND EXISTS (
+      SELECT 1 FROM public."FamilyTransferSplit" f JOIN public."BankTransaction" b ON b.id=f."bankTransactionId"
+      WHERE b."bankAccountId"=OLD.id) THEN RAISE EXCEPTION 'FAMILY_ACCOUNT_SCOPE_IMMUTABLE'; END IF;
+  ELSE
+    IF (NEW."companyId" IS DISTINCT FROM OLD."companyId" OR NEW."entityType" IS DISTINCT FROM OLD."entityType")
+      AND EXISTS (SELECT 1 FROM public."FamilyTransferSplit" WHERE "parentPersonId"=OLD.id OR "childPersonId"=OLD.id)
+      THEN RAISE EXCEPTION 'FAMILY_PERSON_SCOPE_IMMUTABLE'; END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "FamilyConflict_account_scope" BEFORE UPDATE ON public."BankAccount"
+FOR EACH ROW EXECUTE FUNCTION public.v03_guard_family_scope();
+CREATE TRIGGER "FamilyConflict_person_scope" BEFORE UPDATE ON public."InsightEntity"
+FOR EACH ROW EXECUTE FUNCTION public.v03_guard_family_scope();
+
+CREATE FUNCTION public.v03_audit_family_split() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  INSERT INTO public."AuditEvent" ("companyId","userId","entityType","entityId",action,source,
+    "parentEntityType","parentEntityId","afterData","createdAt")
+  VALUES (NEW."companyId",NEW."createdByUserId",'FAMILY_TRANSFER_SPLIT',NEW.id,'FAMILY_TRANSFER_SPLIT_CREATED',
+    'MANUAL','BANK_TRANSACTION',NEW."bankTransactionId",to_jsonb(NEW),CURRENT_TIMESTAMP);
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "FamilyTransferSplit_audit" AFTER INSERT ON public."FamilyTransferSplit"
+FOR EACH ROW EXECUTE FUNCTION public.v03_audit_family_split();
+CREATE FUNCTION public.v03_deny_family_change() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN RAISE EXCEPTION 'FAMILY_SPLIT_IMMUTABLE_REVIEW_REQUIRED'; END $$;
+CREATE TRIGGER "FamilyTransferSplit_immutable" BEFORE UPDATE OR DELETE ON public."FamilyTransferSplit"
+FOR EACH ROW EXECUTE FUNCTION public.v03_deny_family_change();
+
+ALTER TABLE public."FamilyTransferSplit" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."FamilyTransferSplit" FORCE ROW LEVEL SECURITY;
+CREATE POLICY family_read ON public."FamilyTransferSplit" FOR SELECT TO v03_reconciliation_runtime_20261031
+  USING (public.v03_family_actor("companyId") IS NOT NULL);
+CREATE POLICY family_insert ON public."FamilyTransferSplit" FOR INSERT TO v03_reconciliation_runtime_20261031
+  WITH CHECK ("createdByUserId"=public.v03_family_actor("companyId"));
+REVOKE ALL ON public."FamilyTransferSplit" FROM PUBLIC, v03_reconciliation_runtime_20261031;
+REVOKE ALL ON FUNCTION public.v03_claim_bank(integer,text), public.v03_family_actor(integer),
+  public.v03_check_family_transfer_split(),public.v03_guard_ordinary_allocation(),public.v03_guard_bank_source(),
+  public.v03_guard_family_scope(),public.v03_audit_family_split(),public.v03_deny_family_change()
+  FROM PUBLIC, v03_reconciliation_runtime_20261031;
+GRANT EXECUTE ON FUNCTION public.v03_family_actor(integer) TO v03_reconciliation_runtime_20261031;
+GRANT SELECT, INSERT ON public."FamilyTransferSplit" TO v03_reconciliation_runtime_20261031;
+GRANT USAGE ON SEQUENCE public."FamilyTransferSplit_id_seq" TO v03_reconciliation_runtime_20261031;
+-- Definer trigger functions are private, fixed-search-path, owned by postgres.
+-- Runtime has no claim-table access, no trigger-function EXECUTE, no DDL or row changes.
+-- Old rows are read for backfill only. No existing accounting status is changed.
+COMMIT;

@@ -1,3 +1,4 @@
+import { assertNoHouseholdExpense } from '@/lib/financial-reconciliation/household-expense-service';
 import 'server-only';
 import type { Prisma } from '@/app/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -96,7 +97,7 @@ export async function addFamilyLoanJournalMovement(input: JournalMovementInput):
     if (module?.enabled !== true) throw Error('FAMILY_MODULE_DISABLED');
     // Serialize competing entries for this particular loan, even when the user
     // has multiple tabs open. The SQL trigger rechecks identity and source.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${companyId},${input.loanId})`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${companyId}::integer,${input.loanId}::integer)::text AS locked`;
     const loans = await tx.$queryRaw<FamilyLoanLedgerAccount[]>`
       SELECT id,"companyId","parentPersonId","childPersonId",title,
         "linkedInnsynLoanId","vehicleEntityId" FROM public."FamilyLoanLedgerAccount"
@@ -128,6 +129,9 @@ export async function addFamilyLoanJournalMovement(input: JournalMovementInput):
     // A reversal refers to a real ID and cannot collide with the temporary ID.
     calculateFamilyLoanLedger({ companyId, loans, movements: [
       ...previous.map(r => ({ ...r, amountIsk: parseStoredFamilyLoanAmountIsk(r.amountIsk) })), proposed] });
+    if (input.bankTransactionId !== null) {
+      await assertNoHouseholdExpense(tx, companyId, input.bankTransactionId);
+    }
     const rows = await tx.$queryRaw<{ id: number }[]>`
       INSERT INTO public."FamilyLoanLedgerMovement"
         ("companyId","loanId",kind,"amountIsk","effectiveDate","bankTransactionId",

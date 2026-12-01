@@ -6726,3 +6726,69 @@ Ekki senda það á GitHub.
 - Endurnýta prófunarumhverfið.
 - Engin endurtekning á þegar staðfestum prófum
   nema breytingar krefjist þess.
+
+
+## 01.12.2026 - A02 - Fjölskyldulán og eftirstöðvar
+
+### Markmið
+Varanleg og rekjanleg lánasaga milli foreldris og barns.
+Aðgreina skuld við foreldri frá skuld við banka,
+gjöfum, innkaupum og almennum rekstrarkostnaði.
+
+### Staðfest í raunverulegu GLÖGGT-viðmóti
+- Aðalverkefni: C:\GLÖGGT.
+- Afmarkaður staðbundinn prófunargrunnur, port 55434.
+- Gervifyrirtæki 1000000001.
+- Gerviforeldri 330 og gervibarn 331.
+- Prófunarlán #2 stofnað í viðmóti.
+- Upphafsskuld 30.11.2026: 100.000 kr.
+- Afborgun 01.12.2026: 25.000 kr.
+- Eftirstöðvar: 75.000 kr.
+- Skuldastaða staðfest eftir endurhleðslu.
+- Báðar lánsfærslur án bankatengingar.
+- Tvær óafstemmdar bankafærslur áfram í vinnulista.
+
+### Staðfest beint í gagnagrunni
+- FamilyLoanLedgerAccount #2.
+- FamilyLoanLedgerMovement #1: OPENING_BALANCE 100000.
+- FamilyLoanLedgerMovement #2: REPAYMENT 25000.
+- AuditEvent #1668: FAMILY_LOAN_CREATED.
+- AuditEvent #1669 og #1670: FAMILY_LOAN_MOVEMENT_CREATED.
+- V3 bank claim guard: true.
+- Engin bankatenging í þessum tveimur lánsfærslum.
+
+### Lagfæringar
+- Staðbundin A02-vistunarvörn aðlöguð að porti 55434.
+- V03-virkjunarflaggið áfram skilyrði gamla V03-grunnsins.
+- A02 notar afmarkað eigin-millifærslu-prófunarflag.
+- PostgreSQL advisory lock varðveitt.
+- Prisma P2010 / void skilagildi leiðrétt með text cast.
+- Árekstrarvörn gagnvart A01 heimilisútgjöldum í forritskóða.
+- Íslensk heiltöluframsetning óháð Intl locale.
+- Dagsetningar færslusögu færðar í dd.mm.yyyy.
+- Hydration-villa vegna talnasniðs sést ekki á lokamynd.
+- Tímabundinn greiningarkóði fjarlægður.
+- TypeScript og git diff --check standast.
+
+### Öryggi og takmarkanir
+- Bankatengdar lánsfærslur bannaðar í A02-prófunargrunni.
+- FamilyTransferSplit ekki virk í þessum grunni.
+- Staðbundin SQL-uppsetning er ekki Production migration.
+- Eldri SQL-drög varðveitt sem DO-NOT-RUN skjöl.
+- Dagsetningarreitur vafra þarfnast samræmingar.
+- Dagsetningasnið færslusögu ekki sjónrænt lokastaðfest.
+- Sameiginlegur BigInt-talnasniðsgrunnur er framtíðarfrágangur.
+- Samhliða bankaráðstöfun og fjölskylduskipting ólokið.
+- Engar Production-breytingar eða Production SQL.
+
+### Staðfest SQL-uppsetning
+scripts/local-testing/GLOGGT-A02-LOCAL-JOURNAL-INSTALL-20261130.sql
+
+SHA256:
+A4245F4F384C5E1EB96CD4843F987D3AE1CDC07CC3BDE60AEDED99DAA9F34023
+
+### Næsta verkefni
+Samþætta fjölskyldulán, bankafærslur, endurgreiðslur,
+gjafir, eftirgjafir og ökutækjakostnað án tvítalningar.
+Varðveita ábyrgð og ákvörðunarvald bókarans.
+Ekki endurtaka þegar staðfest A02-grunnpróf.
