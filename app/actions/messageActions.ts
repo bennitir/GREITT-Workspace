@@ -58,7 +58,16 @@ export async function createCompanyMessage(formData: FormData) {
 
   if (emailRequested && message.emailRecipient) {
     if (process.env.VERCEL_ENV === "production" &&
-        process.env.GLOGGT_MESSAGE_EMAIL_ENABLED === "true") {
+        process.env.GLOGGT_MESSAGE_EMAIL_ENABLED === "true" &&
+        (
+          process.env.GLOGGT_MESSAGE_EMAIL_MODE === "LIVE" ||
+          (
+            process.env.GLOGGT_MESSAGE_EMAIL_MODE === "TEST" &&
+            Boolean(process.env.GLOGGT_MESSAGE_EMAIL_TEST_RECIPIENT?.trim()) &&
+            message.emailRecipient.trim().toLowerCase() ===
+              process.env.GLOGGT_MESSAGE_EMAIL_TEST_RECIPIENT?.trim().toLowerCase()
+          )
+        )) {
 
       await prisma.companyMessage.update({
         where: { id: message.id },

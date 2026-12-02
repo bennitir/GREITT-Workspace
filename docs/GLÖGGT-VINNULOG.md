@@ -6913,3 +6913,30 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 - Sía eftir VSK-tímabili.
 - Sjálfgefið val elsta óuppgerða VSK-tímabils.
 - Betri textabirting í skilaboðum.
+
+### 02.12.2026 - G01.1 Production-afhending
+
+- Commit deb198b afhent á GitHub.
+- Preview SQL-uppfærsla staðfest, allir sex reitir.
+- Vercel Preview Ready, 1m 14s.
+- Innskráning og pósthólf staðfest í Preview.
+- Production SQL-uppfærsla staðfest, allir sex reitir.
+- Production-bygging Ready, 2m 14s.
+- Promote og virkni á gloggt.is staðfest kl. 09:22.
+- Innköllun Stulla frá kl. 07:40 varðveitt.
+- Lestrarstaða og tölvupóststaða birtast rétt.
+- A01-A03 vistunarvarnir staðfestar í kóða.
+- Prisma migration-saga bíður samræmingar.
+
+### G01.2 - Prófunarhamur tölvupósts
+
+- GLOGGT_MESSAGE_EMAIL_ENABLED: aðalrofi.
+- GLOGGT_MESSAGE_EMAIL_MODE: TEST eða LIVE.
+- GLOGGT_MESSAGE_EMAIL_TEST_RECIPIENT:
+  samþykkt prófunarnetfang.
+- Óskilgreindur hamur lokar fyrir sendingar.
+- Tilkynningastillingar viðtakanda gilda áfram.
+- TypeScript og git diff check standast.
+- Raunveruleg tölvupóstsending enn óprófuð.
+- Engin ný gagnagrunnsuppfærsla nauðsynleg.
+- Sjálfvirkar áminningar og gagnalisti ólokin.
