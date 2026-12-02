@@ -15,6 +15,24 @@ async function currentMessageText(userId: number) {
 }
 
 export async function createCompanyMessage(formData: FormData) {
+  return sendMessage(formData, null);
+}
+
+export async function createTaskDataRequestMessage(
+  taskId: number,
+  formData: FormData,
+) {
+  if (!Number.isSafeInteger(taskId) || taskId <= 0) {
+    throw new Error("Ógilt verkefni.");
+  }
+
+  return sendMessage(formData, taskId);
+}
+
+async function sendMessage(
+  formData: FormData,
+  taskId: number | null,
+) {
   const user = await getEffectiveUser();
   if (!user) redirect("/innskraning");
   const t = await currentMessageText(user.id);
@@ -44,16 +62,65 @@ export async function createCompanyMessage(formData: FormData) {
     recipientAccess.emailNotificationsEnabled &&
     Boolean(recipientAccess.user.email?.trim());
 
-  const message = await prisma.companyMessage.create({
-    data: {
-      companyId,
-      recipientUserId,
-      createdByUserId: user.id,
-      subject,
-      body,
-      emailDeliveryStatus: emailRequested ? "PENDING" : "NOT_REQUESTED",
-      emailRecipient: emailRequested ? recipientAccess.user.email : null,
-    },
+  const requestToken = clean(formData.get("requestToken"));
+
+  if (taskId !== null &&
+      !/^[0-9a-f-]{36}$/i.test(requestToken)) {
+    throw new Error("Ógildur sendingarlykill.");
+  }
+
+  const requestKey = taskId === null
+    ? null
+    : `manual:${companyId}:${taskId}:${user.id}:${requestToken}`;
+
+  const message = await prisma.$transaction(async (tx) => {
+    if (taskId !== null) {
+      const task = await tx.companyTask.findFirst({
+        where: {
+          id: taskId,
+          companyId,
+          status: "OPEN",
+          dataRequestStatus: {
+            in: ["REQUESTED", "NEEDS_MORE"],
+          },
+          company: { isActive: true },
+        },
+        select: { id: true },
+      });
+
+      if (!task) {
+        throw new Error("Verkefni er ekki opið fyrir innköllun.");
+      }
+
+      const settings =
+        await tx.companyDataRequestSettings.findUnique({
+          where: { companyId },
+          select: { recipientUserId: true },
+        });
+
+      if (settings?.recipientUserId !== recipientUserId) {
+        throw new Error("Viðtakandi hefur breyst. Endurhladdu síðunni.");
+      }
+    }
+
+    return tx.companyMessage.create({
+      data: {
+        companyId,
+        recipientUserId,
+        createdByUserId: user.id,
+        subject,
+        body,
+        taskId,
+        requestKind: taskId === null ? null : "MANUAL",
+        requestKey,
+        emailDeliveryStatus: emailRequested
+          ? "PENDING"
+          : "NOT_REQUESTED",
+        emailRecipient: emailRequested
+          ? recipientAccess.user.email
+          : null,
+      },
+    });
   });
 
   if (emailRequested && message.emailRecipient) {

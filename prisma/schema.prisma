@@ -146,6 +146,7 @@ model Company {
   // Ábendingar frá notendum/bókurum til þróunar GLÖGGT.
   suggestions Suggestion[]
   bookkeepingSettings CompanyBookkeepingSettings?
+  dataRequestSettings CompanyDataRequestSettings?
   serviceTimeEntries ServiceTimeEntry[]
   tasks CompanyTask[]
   userMobileFeatures UserCompanyMobileFeature[]
@@ -238,6 +239,9 @@ model CompanyTask {
   @@index([companyId, status, dueAt])
   @@index([assigneeUserId, status, dueAt])
   @@index([sourceType, sourceId])
+  messages CompanyMessage[]
+
+  @@unique([id, companyId])
   @@index([companyId, dataRequestStatus, dataDueAt])
 }
 
@@ -245,6 +249,11 @@ model CompanyTask {
 // Almenn skilaboð innan fyrirtækis. Skilaboð eru aðskilin frá verkefnum/frestum.
 // Sendingarleiðir (t.d. tölvupóstur/push) geta síðar byggt ofan á sama grunn.
 model CompanyMessage {
+  taskId Int?
+  requestKind String?
+  requestKey String? @unique
+
+  task CompanyTask? @relation(fields: [taskId, companyId], references: [id, companyId], onDelete: Restrict)
   emailDeliveryStatus    String    @default("NOT_REQUESTED")
   emailRecipient         String?
   emailProviderMessageId String?
@@ -271,6 +280,7 @@ model CompanyMessage {
   @@index([companyId, recipientUserId, readAt, createdAt])
   @@index([companyId, recipientUserId, archivedAt, trashedAt])
   @@index([companyId, createdByUserId, createdAt])
+  @@index([companyId, taskId, createdAt])
 }
 
 model Customer {
@@ -3991,4 +4001,18 @@ model BankAiAnalysisCache {
   @@unique([bankAccountId, patternKey, subpatternKey, groupFingerprint])
   @@index([companyId, bankAccountId])
   @@index([createdAt])
+}
+
+model CompanyDataRequestSettings {
+  companyId              Int      @id
+  recipientUserId        Int?
+  vatChecklist           String   @default("")
+  payrollChecklist       String   @default("")
+  annualChecklist        String   @default("")
+  otherChecklist         String   @default("")
+  automaticReminders     Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 }

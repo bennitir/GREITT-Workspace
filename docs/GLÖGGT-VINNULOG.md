@@ -6940,3 +6940,29 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 - Raunveruleg tölvupóstsending enn óprófuð.
 - Engin ný gagnagrunnsuppfærsla nauðsynleg.
 - Sjálfvirkar áminningar og gagnalisti ólokin.
+
+### 02.12.2026 - G01.2 - Raunverulegur tolvupostur
+
+- Commit ae607cd afhent og virk Production-utgafa.
+- Vercel Preview Ready: 36 sek.
+- Production Ready: 2m 38s.
+- Tolvupostur virkur i TEST-ham.
+- Sendingar takmarkadar vid eigid profunarnetfang.
+- Raunprof 02.12.2026 kl. 10:06.
+- Innri skilabod vistud og mottekin.
+- Resend samthykkti sendingu.
+- Gmail mottaka stadfest kl. 10:07.
+- Sendandi noreply@gloggt.is.
+- Engin frekari tolvupostprofun naudsynleg.
+- Almennar sendingar til vidskiptavina ekki virkjadar.
+- Sjalfvirk afhendingarstadfesting fra Resend eftir.
+- Naest: gagnalisti fyrirtækja, innkollun ur
+  verkefni og sjalfvirkar aminningar.
+
+### 02.12.2026 - G01.3-G01.5 - Staðbundin raunprófun
+
+- Gagnalistar og viðtakandi vistaðir og staðfestir í viðmóti.
+- VSK-innköllun send innan GLÖGGT kl. 20:36; móttaka og verkefnatengd saga staðfest.
+- Enginn ytri tölvupóstur úr local. Production áfram ae607cd í TEST-ham samkvæmt síðustu staðfestingu.
+- Sjálfvirkar áminningar, fullnaðarvörn tvísendinga og afhending ólokin.
+- Nákvæm afhending: docs/GLOGGT-AFHENDING-2026-12-02.md.

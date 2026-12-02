@@ -1,3 +1,4 @@
+import CompanyDataRequestSettings from "@/components/CompanyDataRequestSettings";
 import { formatDate } from "@/lib/locale";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -19,6 +20,7 @@ import {
 } from "@/app/actions/companyActions";
 
 type Props = {
+  searchParams: Promise<{ dataRequestSaved?: string }>;
   params: Promise<{
     id: string;
   }>;
@@ -26,6 +28,7 @@ type Props = {
 
 export default async function FyrirtaekiDetailPage({
   params,
+  searchParams,
 }: Props) {
   const { id } = await params;
   const companyId = Number(id);
@@ -230,6 +233,20 @@ export default async function FyrirtaekiDetailPage({
             )}
           </form>
         </div>
+
+        {canManageCompanySettings &&
+          (await searchParams).dataRequestSaved === "1" && (
+            <div role="status"
+              className="mt-8 rounded-lg border border-green-300 bg-green-50 p-4 text-green-800">
+              Gagnaskilastillingar vistaðar.
+            </div>
+        )}
+
+        <CompanyDataRequestSettings
+          companyId={company.id}
+          canManage={canManageCompanySettings}
+          isActive={company.isActive}
+        />
 
         <div className="mt-8 rounded-lg border p-4">
           <h2 className="mb-3 text-xl font-semibold">
