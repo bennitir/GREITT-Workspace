@@ -6849,3 +6849,67 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
   ökutækjakostnaður og undirbúningur útgáfu.
 - Ekki endurtaka staðfestar A01/A02/A03 prófanir
   nema viðkomandi virkni breytist.
+
+## 02.12.2026 - G01.1 - Skilabod og tolvupostur
+
+### Forgangur eiganda
+
+- A04 sett tímabundið í bið vegna VSK-skila.
+- VSK september-október: skilafrestur 07.12.2026.
+- Fylgiskjöl skulu innkölluð áður en bókun hefst.
+- Bókarinn vill bóka í tímaröð.
+- Móttaka PDF í tölvupósti og pappírsgagna með sendli.
+- Innköllun þarf viðskiptavinasértækan gagnalista.
+- Bílalán og kílómetragjald sérstaklega mikilvæg.
+- Persónuleg íbúðargögn aðskilin frá rekstrarbókhaldi.
+
+### Staðfest í Production
+
+- Innskráning og fyrirtækjaval virka.
+- Innköllun til Stulla vistuð í sendum skilaboðum
+  02.12.2026 kl. 07:40.
+- RESEND_API_KEY og CRON_SECRET eru til staðar.
+- Sjálfvirkar gagnaskilaáminningar ekki fullútfærðar.
+- VSK-verkefni 6 og 9 vísa á sama tímabil.
+- Endurtekningarafritun getur varðveitt rangt heiti
+  og núllstillt dagsetningar gagnaskila.
+
+### G01.1 - Framkvæmd
+
+- Lestrarstaða birt hjá sendanda.
+- Dagsetningar og tími samræmd.
+- Resend sendingarfall útfært.
+- Sendingarstaða varðveitt í CompanyMessage.
+- Prisma schema valid og Prisma Client endurnýjaður.
+- TypeScript og git diff check standast.
+- SQL-uppfærsla framkvæmd í staðbundnum grunni.
+- Afmarkaðar RLS-heimildir fyrir gerviskilaboð.
+- Raunprófun 02.12.2026 kl. 08:42:
+  Innri skilaboð vistuð og birt í pósthólfi.
+- Kl. 08:44: merkt lesið og staða birt hjá sendanda.
+- Tölvupóstur NOT_REQUESTED eins og ætlast var til.
+
+### Takmarkanir og framhald
+
+- Raunveruleg tölvupóstsending enn óprófuð.
+- Virkjunarrofi GLOGGT_MESSAGE_EMAIL_ENABLED óvirkur.
+- ACCEPTED merkir móttöku hjá Resend, ekki afhendingu.
+- PENDING skilaboð hafa ekki sjálfvirka endursendingu.
+- Sendingarreitir varðveita síðustu stöðu,
+  ekki fulla sögu margra sendingartilrauna.
+- Nýr stöðutexti fyrst á íslensku.
+- Preview og Production þurfa SQL-uppfærslu
+  áður en nýr Prisma-kóði er tekinn í notkun.
+- Sjálfvirkar áminningar, gagnalisti og leiðrétting
+  tvítekinna VSK-verkefna eftir.
+- Engin Production-kerfisbreyting í þessari lotu.
+- Ekki endurtaka staðfestar innri skilaboðaprófanir.
+
+### Viðmótsbætur til varðveislu
+
+- Smellanlegir upplýsingarammmar á stjórnborði.
+- Smellanlegar fylgiskjalalínur.
+- Fjöldi skjala eftir vinnsluflokki.
+- Sía eftir VSK-tímabili.
+- Sjálfgefið val elsta óuppgerða VSK-tímabils.
+- Betri textabirting í skilaboðum.

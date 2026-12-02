@@ -107,3 +107,53 @@ export async function sendPasswordResetEmail({
 
   return result.data;
 }
+
+export async function sendCompanyMessageEmail({
+  email,
+  companyName,
+  subject,
+  body,
+  messageId,
+}: {
+  email: string;
+  companyName: string;
+  subject: string;
+  body: string;
+  messageId: number;
+}) {
+  if (!Number.isSafeInteger(messageId) || messageId <= 0) {
+    throw new Error("Invalid message ID.");
+  }
+
+  const resend = getResend();
+
+  const result = await resend.emails.send({
+    from: "GLÖGGT <noreply@gloggt.is>",
+    to: email,
+    subject,
+    text: [
+      companyName,
+      "",
+      body,
+      "",
+      "____________________________",
+      "Skilaboð send úr GLÖGGT.",
+      "https://www.gloggt.is/skilabod",
+      "",
+      "GLÖGGT Mobile:",
+      "https://www.gloggt.is/mobile",
+    ].join("\n"),
+  }, {
+    idempotencyKey: `gloggt-company-message-${messageId}`,
+  });
+
+  if (result.error || !result.data?.id) {
+    throw new Error("Ekki tókst að senda tölvupóst.");
+  }
+
+  return {
+    provider: "RESEND" as const,
+    providerMessageId: result.data.id,
+    acceptedAt: new Date(),
+  };
+}

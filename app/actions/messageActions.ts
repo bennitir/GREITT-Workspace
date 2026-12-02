@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getCompanyAccess, getEffectiveUser } from "@/lib/core/access-control";
 import { messagesText } from "@/lib/i18n/messages";
 import { prisma } from "@/lib/prisma";
+import { sendCompanyMessageEmail } from "@/lib/email";
 
 function clean(value: FormDataEntryValue | null) { return String(value ?? "").trim(); }
 
@@ -30,11 +31,76 @@ export async function createCompanyMessage(formData: FormData) {
 
   const recipientAccess = await prisma.userCompany.findUnique({
     where: { userId_companyId: { userId: recipientUserId, companyId } },
-    include: { user: { select: { isActive: true } } },
+    include: { user: { select: { isActive: true, email: true } } },
   });
   if (!recipientAccess?.isActive || !recipientAccess.user.isActive) throw new Error(t.inactiveRecipient);
 
-  await prisma.companyMessage.create({ data: { companyId, recipientUserId, createdByUserId: user.id, subject, body } });
+  const company = await prisma.company.findUniqueOrThrow({
+    where: { id: companyId },
+    select: { name: true },
+  });
+
+  const emailRequested =
+    recipientAccess.emailNotificationsEnabled &&
+    Boolean(recipientAccess.user.email?.trim());
+
+  const message = await prisma.companyMessage.create({
+    data: {
+      companyId,
+      recipientUserId,
+      createdByUserId: user.id,
+      subject,
+      body,
+      emailDeliveryStatus: emailRequested ? "PENDING" : "NOT_REQUESTED",
+      emailRecipient: emailRequested ? recipientAccess.user.email : null,
+    },
+  });
+
+  if (emailRequested && message.emailRecipient) {
+    if (process.env.VERCEL_ENV === "production" &&
+        process.env.GLOGGT_MESSAGE_EMAIL_ENABLED === "true") {
+
+      await prisma.companyMessage.update({
+        where: { id: message.id },
+        data: {
+          emailAttemptedAt: new Date(),
+          emailDeliveryStatus: "UNKNOWN",
+        },
+      });
+
+      let result: Awaited<ReturnType<typeof sendCompanyMessageEmail>> | null = null;
+
+      try {
+        result = await sendCompanyMessageEmail({
+          email: message.emailRecipient,
+          companyName: company.name,
+          subject,
+          body,
+          messageId: message.id,
+        });
+      } catch {
+        await prisma.companyMessage.update({
+          where: { id: message.id },
+          data: {
+            emailDeliveryStatus: "UNKNOWN",
+            emailError: "Sendingarbeiðni ekki staðfest.",
+          },
+        });
+      }
+
+      if (result) {
+        await prisma.companyMessage.update({
+          where: { id: message.id },
+          data: {
+            emailDeliveryStatus: "ACCEPTED",
+            emailProviderMessageId: result.providerMessageId,
+            emailAcceptedAt: result.acceptedAt,
+            emailError: null,
+          },
+        });
+      }
+    }
+  }
   revalidatePath("/");
   revalidatePath("/verkefni");
   revalidatePath("/skilabod");

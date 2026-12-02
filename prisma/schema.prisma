@@ -245,6 +245,12 @@ model CompanyTask {
 // Almenn skilaboð innan fyrirtækis. Skilaboð eru aðskilin frá verkefnum/frestum.
 // Sendingarleiðir (t.d. tölvupóstur/push) geta síðar byggt ofan á sama grunn.
 model CompanyMessage {
+  emailDeliveryStatus    String    @default("NOT_REQUESTED")
+  emailRecipient         String?
+  emailProviderMessageId String?
+  emailAttemptedAt       DateTime?
+  emailAcceptedAt        DateTime?
+  emailError             String?
   id Int @id @default(autoincrement())
   companyId Int
   recipientUserId Int

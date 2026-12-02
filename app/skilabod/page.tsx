@@ -54,7 +54,15 @@ export default async function MessagesPage({ searchParams }: { searchParams: Sea
   ]);
 
   const locale = language === "en" ? "en-GB" : language === "pl" ? "pl-PL" : language === "sr" ? "sr-RS" : "is-IS";
-  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const fmt = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Atlantic/Reykjavik",
+  });
   const tabs = [
     ["inbox", `${t.inbox}${unreadCount ? ` (${unreadCount})` : ""}`],
     ["sent", t.sentBox],
@@ -92,6 +100,40 @@ export default async function MessagesPage({ searchParams }: { searchParams: Sea
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{message.body}</p>
                   <p className="mt-3 text-xs text-slate-500">{box==="sent" ? `${t.to}: ${message.recipient.name}` : `${t.from}: ${message.createdBy.name}`} · {fmt.format(message.createdAt)}</p>
                 </div>
+                {box === "sent" && (
+                  <div className="text-right text-xs">
+                    <p className="font-semibold text-emerald-700">
+                      Sent í GLÖGGT
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      {message.readAt
+                        ? `Merkt lesið: ${fmt.format(message.readAt)}`
+                        : "Ólesið samkvæmt kerfi"}
+                    </p>
+                    <p className="mt-2 font-medium text-slate-700">
+                      Tölvupóstur: {
+                        ({
+                          NOT_REQUESTED: "Ekki óskað eftir",
+                          PENDING: "Bíður sendingar",
+                          ACCEPTED: "Tekið við hjá póstþjónustu",
+                          FAILED: "Sending mistókst",
+                          UNKNOWN: "Sending óstaðfest",
+                        } as Record<string, string>)[message.emailDeliveryStatus]
+                        ?? "Óþekkt staða"
+                      }
+                    </p>
+                    {message.emailAcceptedAt && (
+                      <p className="mt-1 text-slate-500">
+                        {fmt.format(message.emailAcceptedAt)}
+                      </p>
+                    )}
+                    {message.emailError && (
+                      <p className="mt-1 text-amber-700">
+                        {message.emailError}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {box!=="sent" && <div className="flex flex-wrap gap-x-3 gap-y-2 text-sm font-semibold">
                   {box==="inbox" && (!message.readAt ? <form action={markCompanyMessageRead.bind(null,message.id)}><button className="text-blue-700">{t.markRead}</button></form> : <form action={markCompanyMessageUnread.bind(null,message.id)}><button className="text-blue-700">{t.markUnread}</button></form>)}
                   {box==="inbox" && <form action={archiveCompanyMessage.bind(null,message.id)}><button className="text-slate-700">{t.archive}</button></form>}
