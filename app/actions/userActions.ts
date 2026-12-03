@@ -1,4 +1,5 @@
 "use server";
+import { previewRlsEnabled } from "@/lib/core/preview-runtime";
 
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
@@ -573,6 +574,21 @@ export async function loginUser(
     redirectWithError("missing");
   }
 
+  if (previewRlsEnabled()) {
+    const token = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const actors = await prisma.$queryRaw<Array<{ userId: number; companyId: number }>>`
+      SELECT * FROM public.gloggt_preview_login(${email}, ${password}, ${token}, ${expiresAt}::timestamptz)`;
+    if (actors.length !== 1) redirectWithError("invalid");
+    const options = { httpOnly: true, sameSite: "lax" as const, path: "/", secure: process.env.NODE_ENV === "production" };
+    cookieStore.set("sessionToken", token, options);
+    cookieStore.set("activeCompanyId", String(actors[0].companyId), options);
+    cookieStore.delete("activeUserId");
+    cookieStore.delete("postPasswordChangePath");
+    cookieStore.delete("loginDestination");
+    redirect("/verkefni");
+  }
+
   const user = await prisma.user.findUnique({
     where: { email },
   });
@@ -705,7 +721,9 @@ export async function logoutUser() {
   const sessionToken =
     cookieStore.get("sessionToken")?.value;
 
-  if (sessionToken) {
+  if (sessionToken && previewRlsEnabled()) {
+    await prisma.$executeRaw`SELECT public.gloggt_preview_logout(${sessionToken})`;
+  } else if (sessionToken) {
     await prisma.session.deleteMany({
       where: {
         token: sessionToken,
@@ -727,7 +745,9 @@ export async function logoutMobileUser() {
   const sessionToken =
     cookieStore.get("sessionToken")?.value;
 
-  if (sessionToken) {
+  if (sessionToken && previewRlsEnabled()) {
+    await prisma.$executeRaw`SELECT public.gloggt_preview_logout(${sessionToken})`;
+  } else if (sessionToken) {
     await prisma.session.deleteMany({
       where: {
         token: sessionToken,

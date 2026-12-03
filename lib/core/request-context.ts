@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 
 import { getCompanyModuleSettings } from "@/lib/core/company-module-repository";
 import { prisma } from "@/lib/prisma";
+import { previewRlsEnabled } from "@/lib/core/preview-runtime";
 
 function positiveInt(value: string | undefined) {
   if (!value) return null;
@@ -27,6 +28,20 @@ export const getRequestAuthContext = cache(async () => {
   const activeCompanyId = positiveInt(store.get("activeCompanyId")?.value);
   const postPasswordChangePath =
     store.get("postPasswordChangePath")?.value === "/mobile" ? "/mobile" : "/";
+
+  if (previewRlsEnabled()) {
+    const sessionUser = sessionToken && activeCompanyId
+      ? await prisma.$transaction(async tx => {
+          const actors = await tx.$queryRaw<Array<{ userId: number }>>`
+            SELECT "userId" FROM public.gloggt_preview_auth_context(${activeCompanyId})`;
+          if (actors.length !== 1) return null;
+          const actor = await tx.user.findUnique({ where: { id: actors[0].userId } });
+          return actor ? { ...actor, passwordHash: null } : null;
+        })
+      : null;
+    return { sessionToken, sessionUser, effectiveUser: sessionUser,
+      activeUserId: null, activeCompanyId, postPasswordChangePath };
+  }
 
   const session = sessionToken
     ? await prisma.session.findUnique({

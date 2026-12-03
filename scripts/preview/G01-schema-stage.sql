@@ -1,6 +1,7 @@
--- PREVIEW ONLY. Schema preparation, NOT application activation.
+-- PREVIEW ONLY. Schema phase of G01 deployment.
 -- Run using the guarded endpoint commands in docs/G01.6-PREVIEW-2026-12-03.md.
--- No local fixture policies. No runtime access is granted here.
+-- This phase grants no runtime access; G01-runtime.sql, when appended to the
+-- same reviewed migration, grants scoped runtime access. No local fixture policies.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL lock_timeout = '5s';

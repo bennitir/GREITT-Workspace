@@ -168,6 +168,11 @@ export function assertSafeVercelPreviewEnvironment(
     return;
   }
 
+  // G01 uses the existing scoped runtime, never an owner/service connection.
+  if (env.GLOGGT_PREVIEW_RLS_ENABLED !== "true") {
+    rejectPreviewConfiguration("GLOGGT_PREVIEW_RLS_ENABLED must be true");
+  }
+
   assertPreviewDatabaseUrl(
     requiredValue(env, "DATABASE_URL"),
     "DATABASE_URL",
