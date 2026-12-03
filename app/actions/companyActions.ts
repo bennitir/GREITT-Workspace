@@ -1942,11 +1942,14 @@ export async function deleteCompany(
     );
   }
 
-  await prisma.company.delete({
-    where: {
-      id,
-    },
-  });
+  await prisma.$transaction(async (tx) => {
+    // CompanyMessage cascades on company deletion; retain history explicitly.
+    const messageCount = await tx.companyMessage.count({ where: { companyId: id } });
+    if (messageCount > 0) {
+      throw new Error("Ekki er hægt að eyða fyrirtæki sem á sendingarsögu. Gerðu fyrirtækið óvirkt í staðinn.");
+    }
+    await tx.company.delete({ where: { id } });
+  }, { isolationLevel: "Serializable" });
 
   revalidatePath("/");
   revalidatePath(

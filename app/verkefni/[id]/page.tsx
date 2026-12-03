@@ -19,7 +19,7 @@ function dateValue(date: Date | null) {
   return `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}.${date.getFullYear()}`;
 }
 
-export default async function TaskEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TaskEditPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ messageId?: string }> }) {
   const user = await getEffectiveUser();
   if (!user) redirect("/innskraning");
   const { id } = await params;
@@ -94,7 +94,7 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
       ? requestRecipient
       : null;
 
-  const requestHistory = mayEdit && hasDataRequest
+  const requestHistory = mayEdit
     ? await prisma.companyMessage.findMany({
         where: {
           companyId: task.companyId,
@@ -110,6 +110,7 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
           emailDeliveryStatus: true,
           emailRecipient: true,
           emailAcceptedAt: true,
+          emailError: true,
           recipient: {
             select: { name: true },
           },
@@ -120,6 +121,13 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
         take: 100,
       })
     : [];
+
+  const confirmationId = Number((await searchParams).messageId);
+  const confirmation = mayEdit && Number.isSafeInteger(confirmationId) && confirmationId > 0
+    ? await prisma.companyMessage.findFirst({
+        where: { id: confirmationId, companyId: task.companyId, taskId: task.id, createdByUserId: user.id, requestKind: "MANUAL" },
+        select: { emailDeliveryStatus: true, emailError: true },
+      }) : null;
 
   const historyDate = new Intl.DateTimeFormat("is-IS", {
     timeZone: "Atlantic/Reykjavik",
@@ -189,6 +197,14 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
           </div>
           <Link href="/verkefni" className="font-semibold text-blue-700">← {t.backTasks}</Link>
         </div>
+
+        {confirmation && (
+          <div role="status" className="mt-6 rounded-lg border border-emerald-300 bg-emerald-50 p-4">
+            <p className="font-semibold">Innköllun er vistuð í GLÖGGT.</p>
+            <p>Tölvupóstur: {deliveryLabels[confirmation.emailDeliveryStatus] ?? confirmation.emailDeliveryStatus}.</p>
+            {confirmation.emailError && <p>{confirmation.emailError}</p>}
+          </div>
+        )}
 
         {hasDataRequest && (
           <section className="mt-8 rounded-2xl border border-blue-200 bg-blue-50 p-6 shadow-sm">
@@ -334,7 +350,7 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
-        {mayEdit && hasDataRequest && (
+        {mayEdit && (
           <section className="mt-8 rounded-2xl border bg-white p-6 shadow-sm">
             <h2 className="text-xl font-bold">
               Sendingarsaga gagnainnköllunar
@@ -372,6 +388,8 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
                         {deliveryLabels[message.emailDeliveryStatus]
                           ?? message.emailDeliveryStatus}
                       </p>
+
+                      {message.emailError && <p>{message.emailError}</p>}
 
                       {message.emailAcceptedAt && (
                         <p>
