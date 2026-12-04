@@ -5970,6 +5970,15 @@ export async function applyConfirmedBookingSuggestions(
 }
 
   export async function reviewDetectedDocument(documentId: number) {
+  const reviewStartedAt = Date.now();
+  const operationId = crypto.randomUUID();
+  const timings: Record<string, number> = {};
+  let lastStageAt = reviewStartedAt;
+  const markStage = (stage: string) => {
+    const now = Date.now();
+    timings[stage] = now - lastStageAt;
+    lastStageAt = now;
+  };
   const companyId = await requireActiveCompanyReviewBookkeepingAccess();
   const document = await prisma.aiDetectedDocument.findFirst({
     where: {
@@ -6007,60 +6016,61 @@ export async function applyConfirmedBookingSuggestions(
     );
   }
 
-  // Öryggisnet fyrir eldri safnskjöl: ef UI-hydration hefur ekki þegar lesið
-  // vörulínurnar, gerum við það deterministic áður en yfirferðin verður að
-  // kennsluatviki. Enginn AI-kostnaður fellur til hér.
-  let extractionMetadataForLearning = document.extractionMetadata;
-  if (
-    document.pageNumber != null &&
-    readCanonicalPurchaseLines(extractionMetadataForLearning).length === 0
-  ) {
-    try {
-      const buffer = await downloadReceiptBuffer(document.receipt);
-      const pages = await extractTextPagesFromPdfBuffer(buffer);
-      const pageText = pages[document.pageNumber - 1] ?? "";
-      const existing =
-        receiptSuggestionJsonRecord(extractionMetadataForLearning) ?? {};
-      const purchaseLines = extractDeterministicPurchaseLinesForTemplate(
-        pageText,
-        readDeterministicTemplateId(existing),
-      );
+  markStage("authorization_and_document");
+  // Deferred: PDF recovery belongs to learning, not the review commit.
+  const prepareLearningMetadata = async () => {
+    // Öryggisnet fyrir eldri safnskjöl: ef UI-hydration hefur ekki þegar lesið
+    // vörulínurnar, gerum við það deterministic áður en yfirferðin verður að
+    // kennsluatviki. Enginn AI-kostnaður fellur til hér.
+    let extractionMetadataForLearning = document.extractionMetadata;
+    if (
+      document.pageNumber != null &&
+      readCanonicalPurchaseLines(extractionMetadataForLearning).length === 0
+    ) {
+      try {
+        const buffer = await downloadReceiptBuffer(document.receipt);
+        const pages = await extractTextPagesFromPdfBuffer(buffer);
+        const pageText = pages[document.pageNumber - 1] ?? "";
+        const existing =
+          receiptSuggestionJsonRecord(extractionMetadataForLearning) ?? {};
+        const purchaseLines = extractDeterministicPurchaseLinesForTemplate(
+          pageText,
+          readDeterministicTemplateId(existing),
+        );
 
-      if (purchaseLines.length > 0) {
-        const canonicalExtraction =
-          receiptSuggestionJsonRecord(existing.canonicalExtraction) ?? {};
-        extractionMetadataForLearning = {
-          ...existing,
-          deterministicReceiptContext:
-            readCachedDeterministicReceiptContext(existing) ??
-            classifyDeterministicReceiptContext(pageText),
-          canonicalExtraction: {
-            ...canonicalExtraction,
-            // normalizePurchaseLine þrengir unknown-gildi niður í JSON-örugg
-            // string/number/boolean/null gildi áður en þau fara í Prisma Json.
-            purchaseLines: purchaseLines.map((line, lineIndex) =>
-              normalizePurchaseLine(line, lineIndex),
-            ),
-            purchaseLineParserVersion:
-              DETERMINISTIC_RECEIPT_PURCHASE_LINE_VERSION,
-          },
-        };
-
-        await prisma.aiDetectedDocument.update({
-          where: { id: document.id },
-          data: { extractionMetadata: extractionMetadataForLearning as any },
-        });
+        if (purchaseLines.length > 0) {
+          const canonicalExtraction =
+            receiptSuggestionJsonRecord(existing.canonicalExtraction) ?? {};
+          extractionMetadataForLearning = {
+            ...existing,
+            deterministicReceiptContext:
+              readCachedDeterministicReceiptContext(existing) ??
+              classifyDeterministicReceiptContext(pageText),
+            canonicalExtraction: {
+              ...canonicalExtraction,
+              // normalizePurchaseLine þrengir unknown-gildi niður í JSON-örugg
+              // string/number/boolean/null gildi áður en þau fara í Prisma Json.
+              purchaseLines: purchaseLines.map((line, lineIndex) =>
+                normalizePurchaseLine(line, lineIndex),
+              ),
+              purchaseLineParserVersion:
+                DETERMINISTIC_RECEIPT_PURCHASE_LINE_VERSION,
+            },
+          };
+        }
+      } catch (error) {
+        console.error(
+          `Mistókst að undirbúa vörulínur fyrir lærdóm document ${document.id}:`,
+          error,
+        );
       }
-    } catch (error) {
-      console.error(
-        `Mistókst að undirbúa vörulínur fyrir lærdóm document ${document.id}:`,
-        error,
-      );
     }
-  }
+    return extractionMetadataForLearning;
+  };
 
-  await prisma.$transaction(async (tx) => {
+  const review = await prisma.$transaction(async (tx) => {
     await lockDocumentIdentityCompany(tx, document.receipt.companyId);
+    markStage("transaction_and_company_lock");
     const reviewedAt = new Date();
     const reviewClaim = await tx.aiDetectedDocument.updateMany({
       where: {
@@ -6106,64 +6116,129 @@ export async function applyConfirmedBookingSuggestions(
       document,
     });
 
-    // „Merkja yfirfarið“ er staðfest bókaraval. Vista reikningsvalið strax
-    // í AccountingPattern svo næsta sambærilega skjal geti endurnýtt ALLA
-    // bókunina, þar með talið mótreikning (t.d. leiðréttingu 2000 -> 1510),
-    // án þess að bíða eftir endanlegri bókun/voucher.
-    await learnConfirmedAccountSelectionPatterns(tx, {
-      companyId: document.receipt.companyId,
-      userId: user.id,
-      receiptId: document.receiptId,
-      document: {
-        id: document.id,
-        merchantName: document.merchantName,
-        documentType: document.documentType,
+    markStage("review_and_financial_materialization");
+    const audit = await tx.auditEvent.create({
+      data: {
+        companyId, userId: user.id,
+        entityType: "AiDetectedDocument", entityId: document.id,
+        parentEntityType: "Receipt", parentEntityId: document.receiptId,
+        action: "REVIEW_DETECTED_DOCUMENT", source: "USER",
+        description: "Bókari staðfesti yfirferð fylgiskjals. Aukavinnsla lærdóms bíður sérvinnslu.",
+        metadata: { operationId, contentRevision: document.contentRevision,
+          reviewedAt: reviewedAt.toISOString(), learningStatus: "PENDING" },
       },
-      extractionMetadata: extractionMetadataForLearning,
-      bookingEntries: document.bookingEntries.map((entry) => ({
-        account: entry.account,
-        text: entry.text,
-        debit: entry.debit,
-        credit: entry.credit,
-      })),
+      select: { id: true },
     });
-
-    // Sama yfirferð kennir einnig almenna vöruþekkingu, en ALDREI
-    // fyrirtækjasértækan reikningslykil. Vörueðli má þannig verða sameiginleg
-    // þekking, á meðan reikningslykill helst fyrirtækjasértæk mapping í
-    // AccountingPattern.
-    const productLearning = await learnGlobalProductKnowledgeFromReview(tx, {
-      companyId: document.receipt.companyId,
-      userId: user.id,
-      receiptId: document.receiptId,
-      documentId: document.id,
-      extractionMetadata: extractionMetadataForLearning,
-      bookingEntries: document.bookingEntries.map((entry) => ({
-        account: entry.account,
-        debit: entry.debit,
-        credit: entry.credit,
-      })),
+    markStage("review_audit");
+    return { reviewedAt, auditId: audit.id };
+  }).catch((error: unknown) => {
+    console.error("[GLÖGGT PERF][review] failed", {
+      operationId, companyId, receiptId: document.receiptId, documentId, userId: user.id,
+      durationMs: Date.now() - reviewStartedAt, timings, error,
     });
+    throw error;
+  });
+  console.info("[GLÖGGT PERF][review] committed", {
+    operationId, receiptId: document.receiptId, documentId,
+    durationMs: Date.now() - reviewStartedAt, timings, auditId: review.auditId,
+  });
 
-    if (productLearning.learned > 0) {
-      await tx.auditEvent.create({
-        data: {
-          companyId: document.receipt.companyId,
-          userId: user.id,
-          entityType: "AiDetectedDocument",
-          entityId: document.id,
-          action: "LEARN_GLOBAL_PRODUCT_KNOWLEDGE",
-          source: "SYSTEM",
-          description:
-            "Yfirferð bókara styrkti sameiginlega vöruþekkingu án þess að deila bókunarlykli milli fyrirtækja.",
-          metadata: {
-            learnedProductCount: productLearning.learned,
-            knowledgeVersion: "product-knowledge-v1",
+  // Auxiliary work cannot roll back review. The durable review audit also
+  // records pending work if the hosting process stops before after() finishes.
+  const recordLearningOutcome = async (status: "FAILED" | "SKIPPED", error?: unknown) => {
+    const errorCode = error && typeof error === "object" && "code" in error
+      ? String(error.code) : null;
+    const errorMessage = error instanceof Error ? error.message.slice(0, 1500) : null;
+    await prisma.auditEvent.create({ data: {
+      companyId, userId: user.id,
+      entityType: "AiDetectedDocument", entityId: documentId,
+      parentEntityType: "Receipt", parentEntityId: document.receiptId,
+      action: `REVIEW_LEARNING_${status}`, source: "SYSTEM",
+      description: status === "FAILED"
+        ? "Aukavinnsla lærdóms mistókst. Staðfest yfirferð er áfram varðveitt."
+        : "Aukavinnslu lærdóms sleppt þar sem yfirferð eða efni skjals hefur breyst.",
+      metadata: { operationId, reviewAuditId: review.auditId,
+        contentRevision: document.contentRevision, errorCode, errorMessage },
+    } });
+  };
+  const runLearning = async () => {
+    const learningStartedAt = Date.now();
+    try {
+      const extractionMetadataForLearning = await prepareLearningMetadata();
+      const completed = await prisma.$transaction(async (tx) => {
+        // Read the reviewed revision without holding a document/company write
+        // lock: auxiliary work must not block the next bookkeeping action.
+        // Serializable isolation protects concurrent learning counters/outcomes.
+        const currentReview = await tx.aiDetectedDocument.findFirst({
+          where: {
+            id: documentId, receiptId: document.receiptId, receipt: { companyId },
+            contentRevision: document.contentRevision,
+            reviewedContentRevision: document.contentRevision,
+            reviewedAt: review.reviewedAt, disposedAt: null, disposition: null,
+            duplicateMarkedAt: null,
           },
-        },
+          select: { id: true },
+        });
+        if (!currentReview) return false;
+        const existing = await tx.auditEvent.findFirst({
+          where: { companyId, entityType: "AiDetectedDocument", entityId: documentId,
+            action: "REVIEW_LEARNING_COMPLETED",
+            metadata: { path: ["reviewAuditId"], equals: review.auditId } },
+          select: { id: true },
+        });
+        if (existing) return true;
+        // Recovered PDF lines are an input to this learning attempt only.
+        // Do not mutate canonical document data from background processing.
+        await learnConfirmedAccountSelectionPatterns(tx, {
+          companyId, userId: user.id, receiptId: document.receiptId,
+          document: { id: document.id, merchantName: document.merchantName, documentType: document.documentType },
+          extractionMetadata: extractionMetadataForLearning,
+          bookingEntries: document.bookingEntries.map((entry) => ({
+            account: entry.account, text: entry.text, debit: entry.debit, credit: entry.credit,
+          })),
+        });
+        const productLearning = await learnGlobalProductKnowledgeFromReview(tx, {
+          companyId, userId: user.id, receiptId: document.receiptId, documentId,
+          extractionMetadata: extractionMetadataForLearning,
+          bookingEntries: document.bookingEntries.map((entry) => ({
+            account: entry.account, debit: entry.debit, credit: entry.credit,
+          })),
+        });
+        await tx.auditEvent.create({ data: {
+          companyId, userId: user.id,
+          entityType: "AiDetectedDocument", entityId: documentId,
+          parentEntityType: "Receipt", parentEntityId: document.receiptId,
+          action: "REVIEW_LEARNING_COMPLETED", source: "SYSTEM",
+          description: "Aukavinnslu lærdóms eftir staðfesta yfirferð lokið.",
+          metadata: { operationId, reviewAuditId: review.auditId,
+            contentRevision: document.contentRevision, learnedProductCount: productLearning.learned },
+        } });
+        return true;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (!completed) await recordLearningOutcome("SKIPPED");
+      console.info("[GLÖGGT PERF][review-learning] finished", {
+        operationId, documentId, durationMs: Date.now() - learningStartedAt,
+        status: completed ? "COMPLETED" : "SKIPPED",
+      });
+    } catch (error) {
+      console.error("[GLÖGGT PERF][review-learning] failed", {
+        operationId, documentId, durationMs: Date.now() - learningStartedAt, error,
+      });
+      await recordLearningOutcome("FAILED", error).catch((auditError) => {
+        console.error("Review learning failure audit could not be saved", {
+          operationId, documentId, reviewAuditId: review.auditId, auditError,
+        });
       });
     }
-  });
+  };
+  try {
+    after(runLearning);
+  } catch (error) {
+    console.error("Review learning could not be scheduled", { operationId, documentId, error });
+    await recordLearningOutcome("FAILED", error).catch((auditError) => {
+      console.error("Review learning failure audit could not be saved", { operationId, auditError });
+    });
+  }
 
   revalidatePath(`/fylgiskjol/${document.receiptId}`);
   revalidatePath("/fylgiskjol");
