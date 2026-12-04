@@ -12,6 +12,16 @@ Markmiðið er að skrá:
 - ólokin verkefni
 - nákvæman stoppunkt fyrir næstu vinnulotu
 
+## 2026-12-04 kl. 12:47 — Production-afhending og Git-samræming staðfest
+
+- Eigandi staðfesti að Production-afhending `cf9eb66bc04ef64581d5277195a5fbc53ef88336` tókst kl. 12:47 og útgáfan sé virk á gloggt.is. Production rebuild/virkjun voru framkvæmd af eiganda með sömu afmörkuðu aðferð og fyrr um daginn.
+- Raunveruleg bókhaldsvinna eiganda staðfesti að yfirferðarferlið virkar eftir lagfæringuna og öll 22 myndafylgiskjölin #322–343 hafa verið yfirfarin. Þetta er staðfesting eiganda, ekki ný sjálfvirk prófun eða sjálfstæð DB-athugun á hverju skjali.
+- Afhenti kóðinn byggir á fyrri Production `85bde2a`. `a1a6607` varðveitir aðeins P0-skráningu móttökurekjanleika; `cf9eb66` afmarkar yfirferðarlagfæringu, próf og vinnulóg. Engin óafhent G01-virkni fylgir.
+- Lagfæringargreinin `fix/review-auxiliary-timeout-20261204` var send á GitHub. Sjálfvirk Preview-bygging skilaði Failed; henni var ekki endurtekið og Preview-stillingum ekki breytt. Eigandi staðfesti síðar árangursríka Production-afhendingu.
+- GitHub `main` var fast-forwardað úr `ae607cd` á nákvæmlega afhent `cf9eb66`. Aðalmappan C:\GLÖGGT var sett á `main` með sama kóða. Gamla local `main` (`d324ac8`, G01.6) var fyrst varðveitt á `preserve/main-g01-before-production-sync-20261204`. G01-greinin `utgafa/g01-preview-20261203` stendur óbreytt á `0f1dcbe8c629400df8d8c7e6bddfdf46defd4f64`.
+- Þessi lokafærsla er varðveitt í sérstöku staðbundnu skjalfestingarcommit á `main`, án push, til að ræsa ekki nýja Vercel-byggingu vegna skjalfestingar. `origin/main` og Production-source haldast `cf9eb66`; eini viðbótarmunur staðbundins `main` er canonical vinnulóg.
+- Engar fyrri prófanir voru endurteknar, engin ný AI-köll, engar gagnagrunns- eða umhverfisbreytingar og engin ný handvirk Vercel-afhending framkvæmd við Git-samræmingu. Almennar afkastamælingar eru áfram óloknar; árangur yfirferðarinnar er ekki fullyrðing um að allur fyrri seinagangur sé leystur.
+
 ## 2026-12-04 — P0: Yfirferð fellur við P2028 í aukavinnslu vöruþekkingar
 
 **Afmörkuð lagfæring á `fix/review-auxiliary-timeout-20261204`, frá Production-source `85bde2a`. G01 óbreytt. Engin Production-skrif eða útgáfa framkvæmd í þessari lotu.**
