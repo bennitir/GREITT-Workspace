@@ -28,6 +28,8 @@ import {
   repairDeleteLegacyReceipt,
 } from "@/app/actions/receiptActions";
 import DetectedDocumentEntriesEditor from "@/components/DetectedDocumentEntriesEditor";
+import AccountingRuleDetails from "@/components/AccountingRuleDetails";
+import { ruleRecord, readConfirmedVatBasis } from "@/lib/receipts/confirmed-rules";
 import DocumentInventoryReview from "@/components/DocumentInventoryReview";
 import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
 import ReceiptDuplicateEvidence from "@/components/ReceiptDuplicateEvidence";
@@ -2099,6 +2101,10 @@ perf("next review lookup / ready to render");
           })()}
         </div>
       ) : null}
+    {canBook && <AccountingRuleDetails documentId={document.id}
+      reviewed={Boolean(document.reviewedAt && document.reviewedContentRevision === document.contentRevision)}
+      provenance={ruleRecord(document.extractionMetadata).confirmedRuleReuse
+        ? JSON.stringify(ruleRecord(document.extractionMetadata).confirmedRuleReuse, null, 2) : null} />}
     <DetectedDocumentEntriesEditor
       key={document.id}
       documentId={document.id}
@@ -2106,6 +2112,7 @@ perf("next review lookup / ready to render");
       accounts={accounts}
       vatRegistered={receipt.company.vatRegistered}
       vatDeduction={readVatDeductionForUi(document.extractionMetadata)}
+      extractedVatAmount={readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
       date={document.date}
       totalAmount={document.totalAmount}
       reviewedAt={document.reviewedAt}

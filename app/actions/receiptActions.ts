@@ -52,6 +52,8 @@ import path from "path";
 import os from "os";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { applyDecisions, canTeachAllCostLines, isCostAccount, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
+import { learnReviewedRules, loadReviewedRules } from "@/lib/receipts/confirmed-rule-repository";
 import { Prisma } from "@/app/generated/prisma/client";
 import { getCompanyModuleSettings } from "@/lib/core/company-module-repository";
 import { isCompanyModuleEnabled } from "@/lib/core/company-modules";
@@ -5088,7 +5090,7 @@ export async function applyConfirmedBookingSuggestions(
       const pages = await extractTextPagesFromPdfBuffer(buffer);
       const siblingDocuments = await prisma.aiDetectedDocument.findMany({
         where: { receiptId: document.receiptId },
-        select: { id: true, pageNumber: true, extractionMetadata: true },
+        select: { id: true, pageNumber: true, extractionMetadata: true, reviewedAt: true, approvedAt: true, voucherNumber: true },
       });
 
       const contextByDocumentId = new Map<number, DeterministicReceiptContext>();
@@ -5143,7 +5145,7 @@ export async function applyConfirmedBookingSuggestions(
           });
           metadataByDocumentId.set(sibling.id, nextMetadata);
 
-          await tx.aiDetectedDocument.update({
+          if (!sibling.reviewedAt && !sibling.approvedAt && sibling.voucherNumber == null) await tx.aiDetectedDocument.update({
             where: { id: sibling.id },
             data: { extractionMetadata: nextMetadata },
           });
@@ -5322,6 +5324,8 @@ export async function applyConfirmedBookingSuggestions(
       lineTotal: line.lineTotal,
     })),
     priorDocuments: recurringMerchantDocuments.map((prior) => ({
+      id: prior.id,
+      receiptId: prior.receiptId,
       receiptNumber: prior.receiptNumber,
       totalAmount: prior.totalAmount,
       purchaseLines: (recurringPurchaseLinesByDocumentId.get(prior.id) ?? []).map(
@@ -5360,24 +5364,27 @@ export async function applyConfirmedBookingSuggestions(
         where: {
           companyId: document.receipt.companyId,
           patternType: "ACCOUNT_SELECTION",
-          decisionRole: "EXPENSE_ACCOUNT",
-          status: "ACTIVE",
+          decisionRole: { in: ["EXPENSE_ACCOUNT", "FINANCE_EXPENSE_ACCOUNT"] },
           matchKey: {
             in: currentProductKeys.map((key) => `product:${key}`),
           },
         },
-        include: { targetAccount: true },
+        include: { targetAccount: true, evidence: { orderBy: { id: "desc" }, take: 1 } },
       })
     : [];
 
-  const productPatternByKey = new Map(
-    productPatterns
+  const eligibleProductPatterns = productPatterns
       .filter(
         (pattern) =>
-          pattern.confidence >= 0.6 &&
+          pattern.status === "ACTIVE" && pattern.confidence >= 0.6 &&
           pattern.targetAccount?.isActive &&
-          pattern.targetAccount.entryRole === "EXPENSE",
-      )
+          isCostAccount(pattern.targetAccount) &&
+          !(ruleRecord(pattern.matchData).matchBasis === "CONFIRMED_SINGLE_EXPENSE_ACCOUNT_DOCUMENT" &&
+            ruleRecord(pattern.matchData).learningVersion !== 2),
+      );
+  const productPatternByKey = new Map(
+    eligibleProductPatterns.filter(pattern => !eligibleProductPatterns.some(other =>
+      other.matchKey === pattern.matchKey && other.targetAccountId !== pattern.targetAccountId))
       .map((pattern) => [
         pattern.matchKey.replace(/^product:/, ""),
         pattern.targetAccount!,
@@ -5443,7 +5450,7 @@ export async function applyConfirmedBookingSuggestions(
       const buffer = await downloadReceiptBuffer(document.receipt);
       const pages = await extractTextPagesFromPdfBuffer(buffer);
 
-      await prisma.$transaction(async (tx) => {
+      {
         for (const prior of priorSiblingDocumentsMissingPurchaseLines) {
           if (prior.pageNumber == null) continue;
           const pageText = pages[prior.pageNumber - 1] ?? "";
@@ -5474,12 +5481,9 @@ export async function applyConfirmedBookingSuggestions(
             nextMetadata,
           );
 
-          await tx.aiDetectedDocument.update({
-            where: { id: prior.id },
-            data: { extractionMetadata: nextMetadata },
-          });
+          // Historical source data is an input only; never rewrite a reviewed document.
         }
-      });
+      }
     } catch (error) {
       console.error(
         `Mistókst að fylla eldri vörulínur úr safnskjali fyrir skjal ${documentId}:`,
@@ -5517,7 +5521,7 @@ export async function applyConfirmedBookingSuggestions(
           }
           const accountNumber = String(entry.account).trim();
           const account = accountByNumber.get(accountNumber);
-          return account?.entryRole === "EXPENSE" ? [accountNumber] : [];
+          return account && isCostAccount(account) ? [accountNumber] : [];
         }),
       ),
     ];
@@ -5548,7 +5552,7 @@ export async function applyConfirmedBookingSuggestions(
 
       const accountNumber = String(entry.account).trim();
       const account = accountByNumber.get(accountNumber);
-      if (!account || account.entryRole !== "EXPENSE") continue;
+      if (!account || !isCostAccount(account)) continue;
 
       rememberHistoricalProductAccount(key, accountNumber);
     }
@@ -5569,7 +5573,7 @@ export async function applyConfirmedBookingSuggestions(
         : null;
       const account =
         patternAccount ??
-        (historicalAccount?.entryRole === "EXPENSE"
+        (historicalAccount && isCostAccount(historicalAccount)
           ? historicalAccount
           : null);
 
@@ -5863,6 +5867,23 @@ export async function applyConfirmedBookingSuggestions(
     });
   }
 
+  const learnedDecisions = await loadReviewedRules(prisma, document.receipt.companyId);
+  const scope = ruleScope(document.merchantName ?? "", currentCanonicalPurchaseLines);
+  const governedScope = scope ? await prisma.accountingPattern.count({ where: {
+    companyId: document.receipt.companyId, patternType: "CONFIRMED_DECISION_V1",
+    OR: [{ matchKey: scope }, { matchKey: { startsWith: `${scope}|` } }],
+  } }) : 0;
+  const ruleSuggestion = applyDecisions({ merchant: document.merchantName ?? "", lines: currentCanonicalPurchaseLines,
+    total: amount, summary: document.summary, metadata: workingExtractionMetadata,
+    accounts: document.receipt.company.accounts, vatRegistered: document.receipt.company.vatRegistered,
+    decisions: learnedDecisions });
+  // A revoked/conflicting decision must not be bypassed through older heuristics.
+  if (governedScope && !ruleSuggestion) return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
+  if (!ruleSuggestion && productPatterns.some(p => p.status !== "ACTIVE"))
+    return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
+  if (ruleSuggestion) suggestedEntries.splice(0, suggestedEntries.length,
+    ...ruleSuggestion.entries.map(entry => ({ ...entry, documentId: document.id })));
+
   if (suggestedEntries.length === 0) {
     return { changed: false, reason: "NO_CONFIRMED_PATTERN" };
   }
@@ -5882,6 +5903,17 @@ export async function applyConfirmedBookingSuggestions(
 
   const user = await getEffectiveUser();
   await prisma.$transaction(async (tx) => {
+    const reusedPatterns = ruleSuggestion?.used ?? [
+      ...(!useRecurringDebit ? productPatterns.filter(p => productDebitSuggestions.some(s =>
+        s.source === "PRODUCT_PATTERN" && p.matchKey === `product:${s.canonicalKey}` && p.targetAccount?.number === s.account)) : []),
+      ...(!useRecurringDebit && productDebitSuggestions.length === 0 && safeContextPatternAccount && contextPattern ? [contextPattern] : []),
+    ];
+    for (const used of reusedPatterns) {
+      const current = await tx.accountingPattern.findFirst({ where: {
+        id: used.id, companyId: document.receipt.companyId, status: "ACTIVE", updatedAt: new Date(used.updatedAt),
+      } });
+      if (!current) throw new Error("Lærð regla hefur breyst. Endurhlaðið skjalinu.");
+    }
     const stillEmpty = await tx.aiDetectedDocumentEntry.count({
       where: { documentId: document.id },
     });
@@ -5910,9 +5942,23 @@ export async function applyConfirmedBookingSuggestions(
     const fullyBalancedSuggestion =
       Math.abs(suggestedDebitTotal - amount) <= 1 &&
       Math.abs(suggestedCreditTotal - amount) <= 1;
-    const summaryNote = fullyBalancedSuggestion
-      ? "Bókunartillaga endurnýtt úr staðfestum bókunum án AI."
-      : "Hluti bókunartillögu endurnýttur úr staðfestum bókunum án AI.";
+    const summaryNote = ruleSuggestion
+      ? `Tillaga úr rekjanlegum reglum bókara án AI. ${ruleSuggestion.vatStatus === "RULE_APPLIED" ? "VSK og frádráttarhlutfall reiknuð af fjárhæðum þessa skjals." : "VSK-meðferð bíður ákvörðunar bókara."}`
+      : useRecurringDebit
+        ? "Heilt debetsnið endurnýtt úr yfirförnum skjölum með sömu fjárhæðum. VSK-meðferð bíður yfirferðar bókara."
+        : "Tillaga að reikningslyklum úr fyrri ákvörðunum. VSK-meðferð bíður ákvörðunar bókara.";
+    const provenance = { version: 1, method: ruleSuggestion ? "CONFIRMED_DECISIONS" : useRecurringDebit ? "EXACT_TEMPLATE" : "ACCOUNT_HINTS",
+      decisions: ruleSuggestion?.used ?? [], recurringSources: recurringTemplate.sources,
+      legacyProductDecisions: !ruleSuggestion && !useRecurringDebit ? productDebitSuggestions.map(item => ({
+        key: item.canonicalKey, account: item.account, source: item.source,
+        patterns: item.source === "PRODUCT_PATTERN" ? productPatterns.filter(p =>
+          p.matchKey === `product:${item.canonicalKey}` && p.targetAccount?.number === item.account).map(p => ({
+            id: p.id, updatedAt: p.updatedAt.toISOString(), evidenceIds: p.evidence.map(e => e.id),
+          })) : [],
+        historicalDocumentsConsidered: item.source === "REVIEWED_LINE_TEXT" ? priorDocuments.map(p => ({ id: p.id, receiptId: p.receiptId })) : [],
+      })) : [],
+      settlementSources: !ruleSuggestion && !useRecurringCredit ? paymentMatchedPriorDocuments.map(p => ({ id: p.id, receiptId: p.receiptId })) : [],
+      vatStatus: ruleSuggestion?.vatStatus ?? "REQUIRES_REVIEW", balanced: fullyBalancedSuggestion };
     const nextSummary = previousSummary.includes(
       "Bókunarlyklar hafa ekki verið ágiskaðir.",
     )
@@ -5924,7 +5970,10 @@ export async function applyConfirmedBookingSuggestions(
 
     await tx.aiDetectedDocument.update({
       where: { id: document.id },
-      data: { summary: nextSummary },
+      data: { summary: nextSummary, extractionMetadata: toPrismaInputJsonValue({
+        ...ruleRecord(workingExtractionMetadata), confirmedRuleReuse: provenance,
+        ...(ruleSuggestion?.vatDeduction ? { vatDeduction: ruleSuggestion.vatDeduction } : {}),
+      }) },
     });
 
     await tx.auditEvent.create({
@@ -5960,6 +6009,7 @@ export async function applyConfirmedBookingSuggestions(
           cardNetwork: currentCard?.network ?? null,
           cardLastFour: currentCard?.lastFour ?? null,
           aiCalled: false,
+          confirmedRuleReuse: toPrismaInputJsonValue(provenance),
         },
       },
     });
@@ -6197,6 +6247,9 @@ export async function applyConfirmedBookingSuggestions(
             account: entry.account, text: entry.text, debit: entry.debit, credit: entry.credit,
           })),
         });
+        const decisionCount = await learnReviewedRules(tx, {
+          companyId, documentId, userId: user.id, reviewAuditId: review.auditId,
+        });
         const productLearning = await learnGlobalProductKnowledgeFromReview(tx, {
           companyId, userId: user.id, receiptId: document.receiptId, documentId,
           extractionMetadata: extractionMetadataForLearning,
@@ -6211,7 +6264,7 @@ export async function applyConfirmedBookingSuggestions(
           action: "REVIEW_LEARNING_COMPLETED", source: "SYSTEM",
           description: "Aukavinnslu lærdóms eftir staðfesta yfirferð lokið.",
           metadata: { operationId, reviewAuditId: review.auditId,
-            contentRevision: document.contentRevision, learnedProductCount: productLearning.learned },
+            contentRevision: document.contentRevision, learnedProductCount: productLearning.learned, decisionCount },
         } });
         return true;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -7140,6 +7193,7 @@ async function learnConfirmedAccountSelectionPatterns(
     (candidate) => candidate.decisionRole === "EXPENSE_ACCOUNT",
   );
   const singleExpenseTeacher =
+    canTeachAllCostLines(bookingEntries, accounts) &&
     (targetsByRole.get("EXPENSE_ACCOUNT")?.size ?? 0) === 1
       ? expenseCandidates[0] ?? null
       : null;
@@ -7180,16 +7234,14 @@ async function learnConfirmedAccountSelectionPatterns(
       });
     }
 
-    if (candidate.decisionRole === "EXPENSE_ACCOUNT") {
+    if (["EXPENSE_ACCOUNT", "FINANCE_EXPENSE_ACCOUNT"].includes(candidate.decisionRole)) {
       const bookingTextKey = buildGlobalProductCanonicalKey(
         candidate.bookingEntry.text ?? "",
       );
-      const debitAmount = Number(candidate.bookingEntry.debit);
-
-      const matchingLines = purchaseLineCandidates.filter(({ line, canonicalKey }) => {
+      const matchingLines = purchaseLineCandidates.filter(({ canonicalKey }) => {
         if (bookingTextKey && bookingTextKey === canonicalKey) return true;
-        if (line.lineTotal == null || !(debitAmount > 0)) return false;
-        return Math.abs(line.lineTotal - debitAmount) <= 1;
+        // Equal money is not product identity, especially on mixed expense documents.
+        return false;
       });
 
       // Ef bókari hefur staðfest ALLAN kostnað skjalsins á einn og sama
@@ -7222,9 +7274,7 @@ async function learnConfirmedAccountSelectionPatterns(
           matchData: {
             productCanonicalKey: matched.canonicalKey,
             observedText: matched.line.description,
-            matchBasis: bookingTextKey === matched.canonicalKey
-              ? "CONFIRMED_PRODUCT_TEXT"
-              : "CONFIRMED_PRODUCT_AMOUNT",
+            matchBasis: "CONFIRMED_PRODUCT_TEXT",
           },
         });
       }
@@ -7252,6 +7302,13 @@ async function learnConfirmedAccountSelectionPatterns(
           },
         },
       });
+
+      // Preserve legacy blanket assignments (including their evidence) for
+      // explicit bookkeeper disposition; never silently repair or reactivate.
+      if (existingPattern && (existingPattern.status !== "ACTIVE" ||
+        (ruleRecord(existingPattern.matchData).matchBasis === "CONFIRMED_SINGLE_EXPENSE_ACCOUNT_DOCUMENT" &&
+          ruleRecord(existingPattern.matchData).learningVersion !== 2))) continue;
+      spec.matchData.learningVersion = 2;
 
       const sameDecision =
         existingPattern?.targetAccountId === candidate.targetAccount.id;
@@ -8203,6 +8260,9 @@ function scaleVatSnapshots(
   targetTotal: number,
 ) {
   const sourceTotal = snapshots.reduce((sum, row) => sum + row[side], 0);
+  // A single retained zero row is an unambiguous target when changing a
+  // confirmed-rule suggestion from 0% or 100% to a partial deduction.
+  if (sourceTotal === 0 && snapshots.length === 1) return [{ id: snapshots[0].id, amount: roundVatDeductionAmount(targetTotal) }];
   if (sourceTotal <= 0) return [] as Array<{ id: number; amount: number }>;
 
   let allocated = 0;
@@ -8322,7 +8382,7 @@ export async function setDetectedDocumentVatDeduction(
     .filter(
       (entry) =>
         inputVatAccounts.has(String(entry.account).trim()) &&
-        Number(entry.debit) > 0 &&
+        Number(entry.debit) >= 0 &&
         Number(entry.credit) === 0,
     )
     .map((entry) => ({
@@ -8334,7 +8394,7 @@ export async function setDetectedDocumentVatDeduction(
     .filter(
       (entry) =>
         expenseAccounts.has(String(entry.account).trim()) &&
-        Number(entry.debit) > 0 &&
+        Number(entry.debit) >= 0 &&
         Number(entry.credit) === 0 &&
         isExplicitNonDeductibleVatText(entry.text),
     )
@@ -8349,7 +8409,7 @@ export async function setDetectedDocumentVatDeduction(
   // 2520-línu sem 100% grunn og leggja hlutfallið aftur á hana. Í staðinn er
   // 100% VSK-grunnurinn summa beggja hlutanna og báðir hlutar skalaðir saman.
   if (
-    originalNonDeductibleEntries.length > 0 ||
+    deductionMode === "SPLIT_NON_DEDUCTIBLE" || originalNonDeductibleEntries.length > 0 ||
     (originalVatEntries.length === 0 && currentNonDeductibleEntries.length > 0)
   ) {
     deductionMode = "SPLIT_NON_DEDUCTIBLE";

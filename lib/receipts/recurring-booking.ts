@@ -13,6 +13,8 @@ export type RecurringBookingEntry = {
 };
 
 export type RecurringPriorDocument = {
+  id?: number;
+  receiptId?: number;
   receiptNumber: string | null;
   totalAmount: number | null;
   purchaseLines: RecurringPurchaseLine[];
@@ -93,6 +95,7 @@ export function findStableRecurringBookingTemplate(input: {
       debitEntries: [] as RecurringBookingEntry[],
       creditEntries: [] as RecurringBookingEntry[],
       sourceReceiptNumber: null as string | null,
+      sources: [] as { documentId: number | null; receiptId: number | null; receiptNumber: string | null }[],
     };
   }
 
@@ -108,6 +111,7 @@ export function findStableRecurringBookingTemplate(input: {
       debitEntries: [] as RecurringBookingEntry[],
       creditEntries: [] as RecurringBookingEntry[],
       sourceReceiptNumber: matching[0]?.receiptNumber ?? null,
+      sources: matching.map(p => ({ documentId: p.id ?? null, receiptId: p.receiptId ?? null, receiptNumber: p.receiptNumber })),
     };
   }
 
@@ -126,5 +130,6 @@ export function findStableRecurringBookingTemplate(input: {
         ? exemplar.bookingEntries.filter((entry) => Number(entry.credit) > 0 && Number(entry.debit) === 0)
         : [],
     sourceReceiptNumber: exemplar.receiptNumber,
+    sources: matching.map(p => ({ documentId: p.id ?? null, receiptId: p.receiptId ?? null, receiptNumber: p.receiptNumber })),
   };
 }

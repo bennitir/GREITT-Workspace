@@ -42,6 +42,7 @@ type Props = {
 
   vatRegistered: boolean | null;
   vatDeduction: VatDeduction;
+  extractedVatAmount?: number | null;
 
   date: Date | string | null;
   totalAmount: number | null;
@@ -61,6 +62,7 @@ export default function DetectedDocumentEntriesEditor({
   accounts,
   vatRegistered,
   vatDeduction,
+  extractedVatAmount,
   date,
   totalAmount,
   reviewedAt,
@@ -274,6 +276,8 @@ export default function DetectedDocumentEntriesEditor({
       .then((result) => {
         if (!cancelled && result.changed) {
           router.refresh();
+        } else if (!cancelled && result.reason === "RULE_REQUIRES_REVIEW") {
+          setError("Lærð regla hefur verið afturkölluð, er ósamræmd eða vantar. Skoðið Þekking bókara og uppruni tillögu áður en haldið er áfram.");
         }
       })
       .catch((err) => {
@@ -458,7 +462,8 @@ const [documentAmount, setDocumentAmount] = useState(
       setError("");
 
      const rowsToSave = rows.filter(
-        (row) => Math.abs(row.debit) > 0 || Math.abs(row.credit) > 0
+        (row) => Math.abs(row.debit) > 0 || Math.abs(row.credit) > 0 ||
+          (vatDeduction != null && (vatInputAccountNumbers.has(row.account) || /Ófrádráttarbær VSK/i.test(row.text)))
       );
 
       if (rowsToSave.length === 0) {
@@ -612,6 +617,12 @@ async function handleMarkDuplicate() {
   </div>
 )}
 
+{vatRegistered === true && (extractedVatAmount ?? 0) > 0 && !showVatDeductionPanel && (
+  <div role="status" className="my-3 rounded border border-amber-400 bg-amber-50 p-3 text-amber-950">
+    Lesinn VSK er {formatIsNumber(extractedVatAmount!)} kr. en VSK-meðferð og frádráttarhlutfall
+    eru ekki afgreidd í bókunartillögunni. Bókari þarf að staðfesta VSK-bókun; jafnvægi debet/kredit nægir ekki.
+  </div>
+)}
 {showVatDeductionPanel && (
   <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm">
     <div className="flex flex-wrap items-start justify-between gap-3">
