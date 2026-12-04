@@ -67,10 +67,18 @@ export default function AccountingRuleDetails({ documentId, reviewed, provenance
       <button disabled={busy} type="submit" value="CORRECT" className="mr-2 rounded border p-2">Staðfesta leiðréttingu reglu</button>
       <button disabled={busy || rule.status === "REVOKED"} type="submit" value="REVOKE" className="rounded border p-2">Afturkalla reglu</button>
       <details><summary>Kennsluatvik (nýjustu 20)</summary>{rule.evidence.map(e => <div key={e.id} className="my-2 border-t text-sm">
-        <p>Atvik #{e.id} · {e.action} · notandi {e.userId ?? "óskráður"} · {e.createdAt}</p>
+        <p>Atvik #{e.id} · {e.action === "DERIVED_FROM_BOOKED" ? "Regla dregin af varðveittri lokabókun" : e.action} · notandi {e.userId ?? "óskráður"} · skráð {e.createdAt}</p>
         {e.receiptId && e.documentId && <a className="underline" href={`/fylgiskjol/${e.receiptId}?document=${e.documentId}`}>Skoða heimild #{e.receiptId} / {e.documentId}</a>}
         <p>{describe(ruleRecord(JSON.parse(e.data)).value ?? JSON.parse(e.data))}</p>
         {ruleRecord(JSON.parse(e.data)).reason ? <p>Ástæða: {String(ruleRecord(JSON.parse(e.data)).reason)}</p> : null}
+        {(() => {
+          const sources = ruleRecord(JSON.parse(e.data)).historicalSources;
+          return Array.isArray(sources) ? sources.map((raw, i) => {
+            const s = ruleRecord(raw);
+            return <p key={i}>Bókunaratburður #{String(s.bookAuditId)} · notandi {String(s.userId)} · bókað {String(s.approvedAt)}
+              {s.vatAuditId != null ? ` · VSK-staðfesting #${s.vatAuditId}` : ""} · <a className="underline" href={`/fylgiskjol/${s.receiptId}?document=${s.documentId}`}>Skoða heimild</a></p>;
+          }) : null;
+        })()}
       </div>)}</details>
     </form>)}
   </details>;

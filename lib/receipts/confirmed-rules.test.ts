@@ -37,7 +37,7 @@ test("amount change reuses independent cost, VAT, deduction and settlement decis
     ["4100", 1500, 0], ["4900", 300, 0], ["2500", 324, 0], ["4100", 108, 0], ["2000", 0, 2232],
   ]);
   assert.equal(result.used.length, 5);
-  assert.equal(result.used.every(d => d.sourceDocumentId === 100 && d.evidenceId >= 10), true);
+  assert.equal(result.used.every(d => d.sourceDocumentId === 100 && d.evidenceId != null && d.evidenceId >= 10), true);
 });
 test("missing or withdrawn deduction cannot be replaced with a default percentage", () => {
   const result = applyDecisions({ ...changed, decisions: decisions().filter(d => d.role !== "VAT_DEDUCTION") })!;

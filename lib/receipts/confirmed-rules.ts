@@ -101,7 +101,14 @@ export function learnDecisions(input: {
   return result;
 }
 
-export type AvailableDecision = Decision & { id: number; updatedAt: string; evidenceId: number; sourceDocumentId: number | null; sourceReceiptId: number | null; userId: number | null };
+export type HistoricalRuleSource = {
+  documentId: number; receiptId: number; companyId: number; contentRevision: number;
+  bookAuditId: number; userId: number; approvedAt: string; vatAuditId: number | null;
+  fingerprint: string; facts: Record<string, unknown>;
+};
+export type AvailableDecision = Decision & { id: number | null; updatedAt: string; evidenceId: number | null;
+  sourceDocumentId: number | null; sourceReceiptId: number | null; userId: number | null;
+  historicalSources?: HistoricalRuleSource[] };
 export function applyDecisions(input: { merchant: string; lines: RuleLine[]; total: number; metadata: unknown;
   summary: string; accounts: RuleAccount[]; vatRegistered: boolean | null; decisions: AvailableDecision[] }) {
   const scope = ruleScope(input.merchant, input.lines);

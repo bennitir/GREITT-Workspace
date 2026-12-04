@@ -1,6 +1,6 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { readCanonicalPurchaseLines } from "./product-knowledge";
-import { learnDecisions, ruleRecord, type AvailableDecision, type Decision } from "./confirmed-rules";
+import { learnDecisions, ruleRecord, type AvailableDecision, type Decision, type HistoricalRuleSource } from "./confirmed-rules";
 
 export async function learnReviewedRules(tx: Prisma.TransactionClient, input: {
   companyId: number; documentId: number; userId: number; reviewAuditId: number;
@@ -53,9 +53,12 @@ export async function loadReviewedRules(tx: Pick<Prisma.TransactionClient, "acco
     include: { evidence: { orderBy: { id: "desc" }, take: 1 } } });
   return patterns.flatMap(p => {
     const e = p.evidence[0];
-    if (!e || !["CONFIRMED", "CORRECTED"].includes(e.action)) return [];
+    if (!e || !["CONFIRMED", "CORRECTED", "DERIVED_FROM_BOOKED"].includes(e.action)) return [];
+    const historicalSources = ruleRecord(e.afterData).historicalSources;
     return [{ id: p.id, role: p.decisionRole as Decision["role"], key: p.matchKey,
       value: ruleRecord(p.valueData), updatedAt: p.updatedAt.toISOString(), evidenceId: e.id,
-      sourceDocumentId: e.documentId, sourceReceiptId: e.receiptId, userId: e.userId }];
+      sourceDocumentId: e.documentId, sourceReceiptId: e.receiptId, userId: e.userId,
+      ...(e.action === "DERIVED_FROM_BOOKED" && Array.isArray(historicalSources)
+        ? { historicalSources: historicalSources as unknown as HistoricalRuleSource[] } : {}) }];
   });
 }

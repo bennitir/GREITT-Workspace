@@ -54,6 +54,8 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { applyDecisions, canTeachAllCostLines, isCostAccount, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
 import { learnReviewedRules, loadReviewedRules } from "@/lib/receipts/confirmed-rule-repository";
+import { deriveHistoricalDecisions, preserveHistoricalDecisions } from "@/lib/receipts/historical-accounting-decisions";
+import { replaceBookingSuggestionStatus } from "@/lib/receipts/booking-suggestion-summary";
 import { Prisma } from "@/app/generated/prisma/client";
 import { getCompanyModuleSettings } from "@/lib/core/company-module-repository";
 import { isCompanyModuleEnabled } from "@/lib/core/company-modules";
@@ -5869,16 +5871,17 @@ export async function applyConfirmedBookingSuggestions(
 
   const learnedDecisions = await loadReviewedRules(prisma, document.receipt.companyId);
   const scope = ruleScope(document.merchantName ?? "", currentCanonicalPurchaseLines);
-  const governedScope = scope ? await prisma.accountingPattern.count({ where: {
-    companyId: document.receipt.companyId, patternType: "CONFIRMED_DECISION_V1",
-    OR: [{ matchKey: scope }, { matchKey: { startsWith: `${scope}|` } }],
-  } }) : 0;
+  const historical = scope ? await deriveHistoricalDecisions(prisma, {
+    companyId: document.receipt.companyId, scope,
+    documentIds: recurringMerchantDocuments.map(p => p.id), accounts: document.receipt.company.accounts,
+  }) : { decisions: [], conflicts: [], governed: false };
   const ruleSuggestion = applyDecisions({ merchant: document.merchantName ?? "", lines: currentCanonicalPurchaseLines,
     total: amount, summary: document.summary, metadata: workingExtractionMetadata,
     accounts: document.receipt.company.accounts, vatRegistered: document.receipt.company.vatRegistered,
-    decisions: learnedDecisions });
+    decisions: [...learnedDecisions, ...historical.decisions] });
   // A revoked/conflicting decision must not be bypassed through older heuristics.
-  if (governedScope && !ruleSuggestion) return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
+  if ((historical.governed && !ruleSuggestion) || historical.conflicts.length)
+    return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
   if (!ruleSuggestion && productPatterns.some(p => p.status !== "ACTIVE"))
     return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
   if (ruleSuggestion) suggestedEntries.splice(0, suggestedEntries.length,
@@ -5909,6 +5912,7 @@ export async function applyConfirmedBookingSuggestions(
       ...(!useRecurringDebit && productDebitSuggestions.length === 0 && safeContextPatternAccount && contextPattern ? [contextPattern] : []),
     ];
     for (const used of reusedPatterns) {
+      if (used.id === null) continue; // Historical proof is revalidated below.
       const current = await tx.accountingPattern.findFirst({ where: {
         id: used.id, companyId: document.receipt.companyId, status: "ACTIVE", updatedAt: new Date(used.updatedAt),
       } });
@@ -5918,6 +5922,11 @@ export async function applyConfirmedBookingSuggestions(
       where: { documentId: document.id },
     });
     if (stillEmpty > 0) return;
+
+    if (ruleSuggestion) {
+      if (!user) throw new Error("Innskráning vantar.");
+      ruleSuggestion.used = await preserveHistoricalDecisions(tx, document.receipt.companyId, user.id, ruleSuggestion.used);
+    }
 
     await claimDetectedDocumentContentMutation(tx, {
       companyId: document.receipt.companyId,
@@ -5959,14 +5968,7 @@ export async function applyConfirmedBookingSuggestions(
       })) : [],
       settlementSources: !ruleSuggestion && !useRecurringCredit ? paymentMatchedPriorDocuments.map(p => ({ id: p.id, receiptId: p.receiptId })) : [],
       vatStatus: ruleSuggestion?.vatStatus ?? "REQUIRES_REVIEW", balanced: fullyBalancedSuggestion };
-    const nextSummary = previousSummary.includes(
-      "Bókunarlyklar hafa ekki verið ágiskaðir.",
-    )
-      ? previousSummary.replace(
-          "Bókunarlyklar hafa ekki verið ágiskaðir.",
-          summaryNote,
-        )
-      : `${previousSummary.trim()}\n\nGLÖGGT: ${summaryNote}`.trim();
+    const nextSummary = replaceBookingSuggestionStatus(previousSummary, summaryNote);
 
     await tx.aiDetectedDocument.update({
       where: { id: document.id },
