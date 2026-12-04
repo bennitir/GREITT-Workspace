@@ -12,6 +12,37 @@ Markmiðið er að skrá:
 - ólokin verkefni
 - nákvæman stoppunkt fyrir næstu vinnulotu
 
+## 2026-12-04 — P0: Galli á grunnvirkni — rekjanleiki móttöku fylgiskjala
+
+**Staða: staðfestur galli, óleystur. Forgangsleiðrétting afmörkuð; framkvæmd ekki hafin. Þetta er ekki ósk um nýjan eiginleika.**
+
+### Ófrávíkjanleg hönnunarregla eiganda
+
+Eigandi áréttaði 04.12.2026 að frá upphafi þróunar GLÖGGT hafi grundvallarreglan verið: **allar aðgerðir skulu vera skráðar og rekjanlegar.** Móttaka fylgiskjals fellur undir þessa reglu, óháð því hvort AI er notað, skjalið er eingöngu vistað eða bókun hefst síðar. Núverandi vöntun er brot á þessari hönnunarkröfu.
+
+### Staðfestur galli og áhrif í raunverulegri bókhaldsvinnu
+
+- Innsendandaauðkenni fylgiskjala er ekki varðveitt með fullnægjandi hætti. `Receipt` hefur stofntíma en hvorki sérstakan innsendanda né móttökuleið; textalýsing á borð við „Fylgiskjal úr síma“ kemur ekki í stað skipulagðrar móttökuskráningar. Núverandi `createReceipt` og `createManualReceipt` skrá ekki sjálfstæðan móttökuatburð með innsendanda.
+- Skrifvarin Production-athugun hjá Sturla Ólafssyni (fyrirtæki #5) staðfesti vöntunina fyrir #310 / undirskjal #727. Frumskjalið var móttekið 25.09.2026 kl. 15:48:49; bæði Storage-owner-reitir voru tómir og enginn tengdur móttökuatburður auðkenndi innsendanda.
+- Af 64 septemberfylgiskjölum fyrirtækisins báru 48 lýsinguna „Fylgiskjal úr síma“. Ekkert þeirra 64 hafði Storage-owner skráðan; enginn tengdur móttöku-/upphleðsluatburður fannst sem auðkenndi innsendanda. Sama vöntun Storage-owner var á 22 morgunfylgiskjölum #322–343 frá 04.12.2026.
+- Varðveittar tvíritaviðvaranir tengja #338 / #758 við septemberfylgiskjal #314 / #732 og #340 / #760 við septemberfylgiskjal #310 / #727. Viðvörunin #339 / #759 vísar hins vegar á #337 / #757 frá sama morgni. Þetta eru viðvaranir, ekki sjálfvirk staðfesting tvírita.
+- Gallinn kemur í veg fyrir að bókari geti staðfest hvort Sturla hafi sjálfur sent septembermyndirnar inn og eigandi sé nú að mynda sömu pappírsreikninga aftur. Hann torveldar upprunasannprófun, skýringar á tvíritaviðvörunum og ábyrgðarskiptingu í raunverulegu bókhaldi.
+- Yfirferðarnotandi er ekki innsendandi. Atburður #889 varðveitir notanda #13 við yfirferðartengdan lærdóm fyrir #727; hann sannar ekki hver sendi #310 inn. Núverandi rekjanleikafyrirspurn sleppir jafnframt atburðum sem tengjast undirskjali beint með `entityType/entityId` án foreldratengingar.
+
+### Nauðsynleg, afmörkuð leiðrétting
+
+1. Varðveita innsendandaauðkenni úr staðfestu auðkenningarsamhengi þjónsins, móttökutíma þjónsins og skýra móttökuleið við **allar móttökuaðgerðir fylgiskjala**: síma/myndatöku, almenna upphleðslu, handvirka skráningu og innflutning sem stofnar fylgiskjöl. Ekki treysta notandaauðkenni úr innsendu formi. Greina móttökuleið frá efnisgerð, frjálsri lýsingu og AI-vinnsluham.
+2. Tengja móttökuskráningu við rétt fyrirtæki og frumskjal og varðveita hana með stofnun fylgiskjals. Ekki tilkynna móttöku sem fullfrágengna ef nauðsynleg rekjanleikaskráning mistókst. Endurnýta núverandi heimildakerfi og atburðaskrá; varðveita frumskjal og tvítekningarvörn.
+3. Skrá móttöku áður en valfrjáls AI-/bakgrunnsvinnsla hefst. `SAVE_ONLY`, `MANUAL`, AI-bilun eða síðari endurlestur mega hvorki sleppa móttökuskráningu né yfirskrifa upprunalegan innsendanda, tíma eða leið. Aðskilja auðkenni innsendanda, yfirferðaraðila og bókunaraðila.
+4. Birta raunverulega varðveittar móttökuupplýsingar á frumskjalasíðu og í núverandi rekjanleikaspjaldi. Taka með beina undirskjalsatburði innan sama fyrirtækis. Vantar gögn skal sýna „Ekki skráð“, ekki álykta að kerfið eða síðasti bókari hafi verið innsendandi.
+5. Við síðari framkvæmd skal sannreyna þessar móttökuleiðir afmarkað með gervigögnum, án raunverulegra AI-kalla. Gagnalíkansútfærsla og nauðsynleg migration skulu yfirfarin sérstaklega áður en þeim er beitt; engin slík vinna er hafin í þessari skráningarlotu.
+
+### Eldri saga og stoppunktur
+
+**Eldri óskráð saga verður aldrei búin til eftir á.** Ekki fylla innsendanda eða móttökuleið út frá fyrirtækiseiganda, núverandi innskráningu, yfirferðarnotanda, skráarheiti, textalýsingu eða tvíritatengingu. Aðeins sannar varðveittar heimildir má birta, með réttri merkingu á því hvað þær staðfesta.
+
+Þessi lota varðveitir gallann og afmarkar leiðréttinguna meðan eigandi sinnir raunverulegu bókhaldi. Aðeins canonical vinnulóg er uppfært. Engar kóðabreytingar, prófanir, gagnagrunnsbreytingar, AI-köll, endurvinnsla eða sjálfvirk afgreiðsla tvírita. G01-vinna og samþykktu veflagfæringarnar eru ekki breyttar. Gallinn er áfram opinn sem P0.
+
 ## 2026-12-04 — Sýnileg gögn í viðvörun um mögulegt tvírit
 
 - Afmörkuð framhaldslagfæring á `fix/tvirit-forsendur-20261204`, ofan á lokið AI-kostnaðarcommit `1f95c1a`. G01-greinin óbreytt og engar G01-breytingar teknar með.
