@@ -30,6 +30,7 @@ import {
 import DetectedDocumentEntriesEditor from "@/components/DetectedDocumentEntriesEditor";
 import DocumentInventoryReview from "@/components/DocumentInventoryReview";
 import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
+import ReceiptDuplicateEvidence from "@/components/ReceiptDuplicateEvidence";
 import { submitSuggestion } from "@/app/actions/suggestionActions";
 import TraceDetails from "./TraceDetails";
 
@@ -2296,6 +2297,11 @@ perf("next review lookup / ready to render");
                               <p className="mt-1 text-sm">
                                 {t.duplicateConfirmHelp}
                               </p>
+                              <ReceiptDuplicateEvidence
+                                companyId={receipt.companyId}
+                                documentId={document.id}
+                                language={interfaceLanguage}
+                              />
                               <div className="mt-3 flex flex-wrap gap-2">
                                 <form
                                   action={async () => {

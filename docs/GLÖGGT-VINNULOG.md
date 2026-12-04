@@ -12,6 +12,18 @@ Markmiðið er að skrá:
 - ólokin verkefni
 - nákvæman stoppunkt fyrir næstu vinnulotu
 
+## 2026-12-04 — Sýnileg gögn í viðvörun um mögulegt tvírit
+
+- Afmörkuð framhaldslagfæring á `fix/tvirit-forsendur-20261204`, ofan á lokið AI-kostnaðarcommit `1f95c1a`. G01-greinin óbreytt og engar G01-breytingar teknar með.
+- Núverandi gula viðvörunarspjaldið birtir varðveitta `duplicateOfDocumentId`-tengingu: fylgiskjals-/undirskjalsauðkenni, fylgiskjalsnúmer, söluaðila, kennitölu, dagsetningu, reikningsnúmer, fjárhæð og stöðu eldra skjals.
+- Fyrirliggjandi innlestrargreining varðveitir eina tengingu og almennan AuditEvent-atburð, en ekki nákvæm samanburðarskilyrði við merkingu. Spjaldið segir það skýrt. Ekki er giskað á fleiri skjöl eða sögulegar forsendur.
+- Sérmerktur samanburður á núverandi gögnum sýnir „Passar“, „Passar ekki“ eða „Vantar gögn“, með sömu stöðlun nafna/númera og fyrirliggjandi innlestur. Núverandi samanburður er ekki kynntur sem varðveitt ástæða eldri viðvörunar.
+- Bein leið í eldra fylgiskjal/frumskjal og samanburður beggja frumskjala með núverandi `ReceiptReviewSourceViewer`. Skoðun er án breytingarhnappa innan samanburðarins.
+- Heimild er sannreynd með `getCompanyAccess`; bæði skjöl og AuditEvent eru afmörkuð við sama fyrirtæki áður en undirritaðar frumskjalaslóðir eru fengnar. Vantar tengingu eða aðgengilegt skjal er það sýnt án ágiskunar.
+- „Staðfesta tvírit“ og „Ekki tvírit“ haldast óbreytt. Engin breyting á greiningarreglum, sjálfvirk afgreiðsla, AI-köll, gagnagrunnsskrif eða endurvinnsla fylgiskjala.
+- Afmörkuð próf: 7/7 standast á gervigögnum. Prófað er stöðlun, ósamræmi, vöntun gagna, staða skjala, óheimill aðgangur, fyrirtækjaaðgreining, glötuð tenging og birting beggja frumskjala. TypeScript (`--noEmit --incremental false`), ESLint á nýjum skrám og `git diff --check` standast.
+- Engin push eða Production-útgáfa framkvæmd. Handvirk viðmótsprófun á vef bíður útgáfu.
+
 ## 2026-12-04 — Myndamóttaka án sjálfvirks AI-kostnaðar
 
 - Sérgrein `fix/myndamottaka-an-ai-20261204` frá `origin/main` (`ae607cd`). G01-greinin `utgafa/g01-preview-20261203` varðveitt á `0f1dcbe8c629400df8d8c7e6bddfdf46defd4f64`; engar G01-breytingar fylgja lagfæringunni.
