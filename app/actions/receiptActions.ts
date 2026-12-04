@@ -9,6 +9,7 @@ import { queueInsightForDocument } from "@/lib/insight/auto-enqueue";
 import { runInsightWorker } from "@/lib/insight/worker";
 import { persistReceiptDerivedInsight } from "@/lib/insight/receipt-derived";
 import { recordAiUsage } from "@/lib/ai/usage";
+import { getBookkeepingWorkflowSettings } from "@/lib/core/bookkeeping-workflow";
 import {
   RECEIPT_PROCESSING_VERSION,
   DETERMINISTIC_RECEIPT_PURCHASE_LINE_VERSION,
@@ -513,6 +514,14 @@ export async function createReceipt(formData: FormData) {
 
   const ingestKey = buildReceiptIngestKey(companyId, fileHash);
 
+  const processingMode = formData.get("processingMode") ?? "AUTO";
+  if (processingMode !== "SAVE_ONLY" && processingMode !== "AUTO") {
+    throw new Error("Ógild vinnslustilling fylgiskjals.");
+  }
+  const workflow = await getBookkeepingWorkflowSettings(companyId);
+  const analysisScheduled =
+    processingMode === "AUTO" && workflow.preparationMode !== "MANUAL";
+
   const existingFile = await prisma.receipt.findFirst({
     where: {
       companyId,
@@ -559,6 +568,7 @@ export async function createReceipt(formData: FormData) {
         sourceTextSource: sourceSnapshot.sourceTextSource,
         deterministicData: sourceSnapshot.deterministicData,
         processingVersion: RECEIPT_PROCESSING_VERSION,
+        status: "NEW",
       },
       select: { id: true },
     });
@@ -580,6 +590,13 @@ export async function createReceipt(formData: FormData) {
     }
 
     throw error;
+  }
+
+  // Reception never needs booking lines. Keep the original and duplicate keys,
+  // but do not even schedule background analysis when automatic reading is off.
+  if (!analysisScheduled) {
+    revalidatePath("/fylgiskjol");
+    return { receiptId: createdReceipt.id, analysisScheduled: false };
   }
 
   const backgroundAnalysisStartedAt = new Date();
@@ -660,6 +677,7 @@ export async function createReceipt(formData: FormData) {
 
   return {
     receiptId: createdReceipt.id,
+    analysisScheduled: true,
   };
 }
 

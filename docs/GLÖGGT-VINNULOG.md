@@ -12,6 +12,17 @@ Markmiðið er að skrá:
 - ólokin verkefni
 - nákvæman stoppunkt fyrir næstu vinnulotu
 
+## 2026-12-04 — Myndamóttaka án sjálfvirks AI-kostnaðar
+
+- Sérgrein `fix/myndamottaka-an-ai-20261204` frá `origin/main` (`ae607cd`). G01-greinin `utgafa/g01-preview-20261203` varðveitt á `0f1dcbe8c629400df8d8c7e6bddfdf46defd4f64`; engar G01-breytingar fylgja lagfæringunni.
+- Myndatökusíðan sendir sjálfgefið `SAVE_ONLY` með valinu „Vista án AI-lesturs“. Ný mynd endurstillir valið á vistun án AI.
+- `createReceipt` sannreynir vinnsluval og les núverandi vinnslustillingu fyrirtækis. `SAVE_ONLY` eða `MANUAL` vistar frumskjal, fyrirtæki og tvítekningarlykla sem `NEW`, án bókunarlína og án þess að skrá `after`-vinnslu. Ógilt vinnsluval er hafnað fyrir vistun.
+- Fyrirliggjandi óunnin fylgiskjöl sýna færsluna; núverandi „Lesa skjal“ er áfram tiltækt síðar með núverandi heimildum. Staðfest með kóðayfirferð; eigandi sér um handvirka viðmótsprófun.
+- Aðrar innsendur beiðnir halda sjálfvirkri vinnslu nema fyrirtæki sé `MANUAL`. PDF-gátt, prompt, líkan og verðlagning óbreytt.
+- Staðfest: 7/7 afmörkuð próf á raunverulegum action-kóða með einangruðum staðgenglum fyrir gagnagrunn, geymslu, Next og AI; TypeScript (`--noEmit --incremental false`); `git diff --check`.
+- ESLint: engar nýjar villur. Myndatökusíða hefur fyrirliggjandi `img`-viðvörun. `receiptActions.ts` hefur sömu 11 `no-explicit-any` villur og 2 viðvaranir og grunnurinn, staðfest með lint á `origin/main`.
+- Engin AI-API-köll, gagnagrunnsskrif, endurvinnsla #322–343, push eða Production-breyting. Afhending bíður viðmótsyfirferðar eiganda og útgáfu.
+
 ## Reglur
 
 1. Nýjasta vinnulota fer efst.

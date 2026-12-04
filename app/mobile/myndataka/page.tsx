@@ -9,6 +9,7 @@ export default function MobileCapturePage() {
   const [isSent, setIsSent] = useState(false);
   const [message, setMessage] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [saveWithoutAi, setSaveWithoutAi] = useState(true);
   const sendLockedRef = useRef(false);
 
   useEffect(() => {
@@ -34,11 +35,14 @@ export default function MobileCapturePage() {
       formData.set("file", selectedFile);
       formData.set("description", "Fylgiskjal úr síma");
       formData.set("amount", "0");
+      formData.set("processingMode", saveWithoutAi ? "SAVE_ONLY" : "AUTO");
 
-      await createReceipt(formData);
+      const result = await createReceipt(formData);
 
       setIsSent(true);
-      setMessage("Fylgiskjalið var sent í GLÖGGT.");
+      setMessage(result.analysisScheduled
+        ? "Fylgiskjalið var vistað og sent í sjálfvirkan lestur."
+        : "Fylgiskjalið var vistað án AI-lesturs í óunnum fylgiskjölum. Bókari getur valið AI-lestur síðar.");
     } catch (error) {
       sendLockedRef.current = false;
       setMessage(
@@ -88,6 +92,7 @@ export default function MobileCapturePage() {
               setIsSent(false);
               setMessage("");
               setSelectedFile(file);
+              setSaveWithoutAi(true);
               setImageUrl(URL.createObjectURL(file));
             }}
             className="hidden"
@@ -118,6 +123,22 @@ export default function MobileCapturePage() {
                 {selectedFile.name}
               </div>
             </div>
+
+            <label className="mt-4 flex items-start gap-3 rounded-xl border p-3">
+              <input
+                type="checkbox"
+                checked={saveWithoutAi}
+                disabled={isSending || isSent}
+                onChange={(event) => setSaveWithoutAi(event.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                <span className="font-semibold">Vista án AI-lesturs</span>
+                <span className="block text-sm text-slate-600">
+                  Bókari getur lesið skjalið síðar. Ef hakið er tekið af er óskað eftir sjálfvirkum lestri sem getur valdið AI-kostnaði. Handvirk vinnslustilling fyrirtækis hefur forgang.
+                </span>
+              </span>
+            </label>
 
             {message && (
               <p className="mt-4 rounded-xl bg-slate-100 p-3 text-sm font-medium text-slate-700">
