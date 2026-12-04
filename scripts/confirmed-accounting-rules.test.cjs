@@ -14,7 +14,8 @@ function load(file, dependencies) {
   }, mod, mod.exports);
   return mod.exports;
 }
-const rules = load('lib/receipts/confirmed-rules.ts', {});
+const rounding = load('lib/receipts/isk-rounding.ts', {});
+const rules = load('lib/receipts/confirmed-rules.ts', { './isk-rounding': rounding });
 function fixture({ denied = false, stale = false, companyId = 7 } = {}) {
   const writes = [], reads = [];
   const pattern = { id: 9, companyId: 7, patternType: 'CONFIRMED_DECISION_V1', decisionRole: 'COST_ACCOUNT',

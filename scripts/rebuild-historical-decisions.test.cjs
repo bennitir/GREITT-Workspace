@@ -15,7 +15,8 @@ function compile(text, deps = {}, globals = {}) {
   return mod.exports;
 }
 const read = file => fs.readFileSync(file, 'utf8');
-const rules = compile(read('lib/receipts/confirmed-rules.ts'));
+const rounding = compile(read('lib/receipts/isk-rounding.ts'));
+const rules = compile(read('lib/receipts/confirmed-rules.ts'), { './isk-rounding': rounding });
 const summary = compile(read('lib/receipts/booking-suggestion-summary.ts'));
 const canon = m => m?.canonicalExtraction?.purchaseLines ?? [];
 const history = compile(read('lib/receipts/historical-accounting-decisions.ts'), {
@@ -29,9 +30,10 @@ const sourceText = read('app/actions/receiptActions.ts');
 const ast = ts.createSourceFile('receiptActions.ts', sourceText, ts.ScriptTarget.Latest, true);
 const names = new Set(['rebuildDetectedDocumentBookingSuggestion', 'applyConfirmedBookingSuggestions',
   'receiptSuggestionJsonRecord', 'toPrismaInputJsonValue', 'normalizeAccountingPatternPart',
+  'scaleVatSnapshots', 'roundVatDeductionAmount',
   'readCachedDeterministicReceiptContext', 'readDeterministicTemplateId', 'readCanonicalPaymentMethod',
   'readCanonicalCardIdentity', 'adaptRecurringBookingText', 'accountSemanticallyMatchesReceiptContext']);
-const functions = ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).map(n => n.getText(ast)).join('\n');
+const functions = ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).map(n => n.getText(ast)).join('\n') + '\nexport { scaleVatSnapshots };';
 assert.equal(ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).length, names.size);
 
 function fixture(options = {}) {
@@ -133,7 +135,7 @@ function fixture(options = {}) {
   };
   db.$transaction = async fn => { const saved = clone(state); try { return await fn(db); } catch (e) { state = saved; throw e; } };
   const api = compile(functions, {}, {
-    ...rules, ...repository, ...history, ...summary, ...recurring, prisma: db,
+    ...rules, ...rounding, ...repository, ...history, ...summary, ...recurring, prisma: db,
     Prisma: { TransactionIsolationLevel: { Serializable: 'Serializable' } },
     getEffectiveUser: async () => ({ id: 22 }), requireActiveCompanyBookAccess: async () => 7,
     requireCompanyBookAccess: async companyId => assert.equal(companyId, 7), revalidatePath: () => {},
@@ -159,9 +161,13 @@ test('actual rebuild imports final historical decisions, calculates changed amou
     assert.equal((await f.api.rebuildDetectedDocumentBookingSuggestion(102)).changed, true);
     const s = f.state(), d = s.docs[1];
     assert.deepEqual(d.bookingEntries.map(e => [e.account, e.debit, e.credit]), [
-      ['4400', 5395.51, 0], ['4980', 160.49, 0], ['2520', 999.75, 0], ['4400', 333.25, 0], ['2000', 0, 6889],
+      ['4400', 5396, 0], ['4980', 160, 0], ['2520', 1000, 0], ['4400', 333, 0], ['2000', 0, 6889],
     ]);
     assert.equal(d.extractionMetadata.vatDeduction.percent, 75);
+    assert.equal(d.extractionMetadata.vatDeduction.fullVatAmount, 1333);
+    assert.equal(d.extractionMetadata.vatDeduction.deductibleVatAmount + d.extractionMetadata.vatDeduction.nonDeductibleVatAmount, 1333);
+    assert.deepEqual(d.extractionMetadata.canonicalExtraction.purchaseLines.map(l => l.lineTotal), [6690, 199]);
+    assert.ok(d.bookingEntries.every(e => Number.isInteger(e.debit) && Number.isInteger(e.credit)));
     assert.equal(d.extractionMetadata.confirmedRuleReuse.method, 'CONFIRMED_DECISIONS');
     assert.equal((d.summary.match(/GLÖGGT:/g) ?? []).length, 1);
     assert.ok(d.summary.includes('Athugasemd bókara: varðveita.'));
@@ -206,4 +212,10 @@ test('later changes to a historical source also invalidate its persisted derived
   f.state().docs[0].bookingEntries[1].account = '4400';
   await assert.rejects(f.api.rebuildDetectedDocumentBookingSuggestion(102), /Heimild endurnýtingar/);
   assert.equal(f.state().evidence.length, 5);
+});
+test('server VAT adjustment allocates whole krónur across multiple rows and zero endpoints', () => {
+  const { api } = fixture();
+  assert.deepEqual(api.scaleVatSnapshots([{ id: 1, debit: 1, credit: 0 }, { id: 2, debit: 1, credit: 0 }], 'debit', 3, true),
+    [{ id: 1, amount: 2 }, { id: 2, amount: 1 }]);
+  assert.deepEqual(api.scaleVatSnapshots([{ id: 1, debit: 0, credit: 0 }], 'debit', 1000, true), [{ id: 1, amount: 1000 }]);
 });

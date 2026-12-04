@@ -1,4 +1,5 @@
 "use client";
+import { ISK_ROUNDING_POLICY, splitWholeVat } from "@/lib/receipts/isk-rounding";
 import ApproveDocumentButton from "@/components/ApproveDocumentButton";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ type Entry = {
 };
 
 type VatDeduction = {
+  roundingPolicy?: string | null;
   percent: number;
   fullVatAmount: number;
   deductibleVatAmount: number;
@@ -42,6 +44,7 @@ type Props = {
 
   vatRegistered: boolean | null;
   vatDeduction: VatDeduction;
+  wholeKronur?: boolean;
   extractedVatAmount?: number | null;
 
   date: Date | string | null;
@@ -62,6 +65,7 @@ export default function DetectedDocumentEntriesEditor({
   accounts,
   vatRegistered,
   vatDeduction,
+  wholeKronur = false,
   extractedVatAmount,
   date,
   totalAmount,
@@ -413,9 +417,9 @@ const [documentAmount, setDocumentAmount] = useState(
   const previewVatPercent = Number.isFinite(parsedVatPercent)
     ? Math.min(100, Math.max(0, parsedVatPercent))
     : 0;
-  const previewDeductibleVat = roundVatAmount(
-    fullVatAmount * (previewVatPercent / 100)
-  );
+  const previewDeductibleVat = (wholeKronur || vatDeduction?.roundingPolicy === ISK_ROUNDING_POLICY) && Number.isSafeInteger(fullVatAmount)
+    ? splitWholeVat(fullVatAmount, previewVatPercent).deductible
+    : roundVatAmount(fullVatAmount * (previewVatPercent / 100));
   const previewNonDeductibleVat = roundVatAmount(
     fullVatAmount - previewDeductibleVat
   );

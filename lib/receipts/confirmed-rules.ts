@@ -1,4 +1,5 @@
 // Company-scoped accounting decisions. No I/O and no AI inference.
+import { allocateWholeKronur, ISK_ROUNDING_POLICY, splitWholeVat } from "./isk-rounding";
 export type RuleAccount = { number: string; type: string; entryRole: string; isActive?: boolean };
 export type RuleEntry = { account: string; text: string; debit: number; credit: number };
 export type RuleLine = { description: string; lineTotal: number | null };
@@ -80,12 +81,17 @@ export function learnDecisions(input: {
   const percent = deduction.percent;
   const vatAccounts = new Set(vatEntries.map(e => e.account));
   const nonDeductibleAccounts = new Set(nonDeductible.map(e => e.account));
+  const expectedDeductible = basis && typeof percent === "number"
+    ? deduction.roundingPolicy === ISK_ROUNDING_POLICY && Number.isSafeInteger(basis.vatAmount) && percent >= 0 && percent <= 100
+      ? splitWholeVat(basis.vatAmount, percent).deductible : money(basis.vatAmount * percent / 100)
+    : null;
   if (basis && typeof percent === "number" && percent >= 0 && percent <= 100 &&
     ["USER_CONFIRMED", "CONFIRMED_RULE"].includes(String(deduction.source)) &&
     vatAccounts.size === 1 && nonDeductibleAccounts.size <= 1 &&
     Math.abs(Number(deduction.fullVatAmount) - basis.vatAmount) < 0.02 &&
-    Math.abs(vatEntries.reduce((s, e) => s + e.debit, 0) - money(basis.vatAmount * percent / 100)) < 0.02 &&
-    Math.abs(nonDeductible.reduce((s, e) => s + e.debit, 0) - money(basis.vatAmount * (100 - percent) / 100)) < 0.02) {
+    expectedDeductible !== null &&
+    Math.abs(vatEntries.reduce((s, e) => s + e.debit, 0) - expectedDeductible) < 0.02 &&
+    Math.abs(nonDeductible.reduce((s, e) => s + e.debit, 0) - money(basis.vatAmount - expectedDeductible)) < 0.02) {
     result.push({ role: "VAT_TREATMENT", key: scope, value: { account: [...vatAccounts][0], rate: basis.vatRate } });
     result.push({ role: "VAT_DEDUCTION", key: scope, value: { percent, nonDeductibleAccount: [...nonDeductibleAccounts][0] ?? costs[0]?.account } });
   }
@@ -119,7 +125,7 @@ export function applyDecisions(input: { merchant: string; lines: RuleLine[]; tot
     return hits[0];
   };
   const active = (number: string | undefined) => input.accounts.find(a => a.number === number && a.isActive !== false);
-  if (!scope || input.total <= 0 || input.lines.some(l => !l.lineTotal || l.lineTotal <= 0) ||
+  if (!scope || !Number.isSafeInteger(input.total) || input.total <= 0 || input.lines.some(l => !l.lineTotal || l.lineTotal <= 0) ||
     Math.abs(input.lines.reduce((s, l) => s + (l.lineTotal ?? 0), 0) - input.total) > 0.02) return null;
   const costRules = input.lines.map(l => find("COST_ACCOUNT", `${scope}|${ruleKey(l.description)}`));
   if (costRules.some(d => !d || !active(d.value.account) || !isCostAccount(active(d.value.account)!))) return null;
@@ -130,28 +136,24 @@ export function applyDecisions(input: { merchant: string; lines: RuleLine[]; tot
   const nonDeductibleAccount = active(deduction?.value.nonDeductibleAccount);
   const percent = deduction?.value.percent;
   const applyVat = input.vatRegistered === true && basis && treatment && deduction &&
+    Number.isSafeInteger(basis.vatAmount) && Number.isSafeInteger(basis.netAmount) &&
     treatment.value.rate === basis.vatRate && vatAccount && (vatAccount.type === "VAT_INPUT" || vatAccount.entryRole === "VAT_INPUT") &&
     typeof percent === "number" && percent >= 0 && percent <= 100 &&
     (percent === 100 || (nonDeductibleAccount && isCostAccount(nonDeductibleAccount)));
+  const grossAmounts = allocateWholeKronur(input.total, input.lines.map(l => l.lineTotal!));
   const entries: RuleEntry[] = input.lines.map((l, i) => {
     used.push(costRules[i]!);
-    return { account: costRules[i]!.value.account!, text: l.description, debit: l.lineTotal!, credit: 0 };
+    return { account: costRules[i]!.value.account!, text: l.description, debit: grossAmounts[i], credit: 0 };
   });
   let vatDeduction = null;
   if (applyVat) {
-    // The validated single-rate basis covers the whole invoice. Allocate net
-    // proportionally; the last line receives only the rounding remainder.
-    let remaining = basis.netAmount;
-    entries.forEach((e, i) => {
-      e.debit = i === entries.length - 1 ? money(remaining) : money(e.debit * basis.netAmount / input.total);
-      remaining = money(remaining - e.debit);
-    });
-    const deductible = money(basis.vatAmount * percent / 100);
-    const non = money(basis.vatAmount - deductible);
+    const netAmounts = allocateWholeKronur(basis.netAmount, input.lines.map(l => l.lineTotal!));
+    entries.forEach((e, i) => { e.debit = netAmounts[i]; });
+    const { deductible, nonDeductible: non } = splitWholeVat(basis.vatAmount, percent);
     entries.push({ account: treatment.value.account!, text: `Innskattur · innskattsfrádráttur ${percent}%`, debit: deductible, credit: 0 });
     entries.push({ account: deduction.value.nonDeductibleAccount ?? costRules[0]!.value.account!, text: `Ófrádráttarbær VSK ${100 - percent}%`, debit: non, credit: 0 });
     used.push(treatment, deduction);
-    vatDeduction = { version: 2, mode: "SPLIT_NON_DEDUCTIBLE", source: "CONFIRMED_RULE", percent,
+    vatDeduction = { version: 2, mode: "SPLIT_NON_DEDUCTIBLE", source: "CONFIRMED_RULE", percent, roundingPolicy: ISK_ROUNDING_POLICY,
       fullVatAmount: basis.vatAmount, deductibleVatAmount: deductible, nonDeductibleVatAmount: non,
       reason: "Tillaga úr staðfestri reglu; bíður yfirferðar bókara." };
   }

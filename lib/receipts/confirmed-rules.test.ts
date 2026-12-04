@@ -78,6 +78,20 @@ test("rounding conserves invoice total", () => {
   const result = applyDecisions({ ...changed, total: 1489, lines: [{ ...lines[0], lineTotal: 1241 }, lines[1]],
     summary: "Samtals án VSK 1200.81 kr., 24% VSK 288.19 kr. og heild 1489 kr." })!;
   assert.ok(Math.abs(result.entries.reduce((s, e) => s + e.debit - e.credit, 0)) < 0.005);
+  assert.equal(result.vatStatus, "REQUIRES_REVIEW"); // Fractional source VAT cannot be silently rounded.
+  assert.equal(result.vatDeduction, null);
+  assert.ok(result.entries.every(e => Number.isInteger(e.debit) && Number.isInteger(e.credit)));
+});
+test("whole-króna suggestions can teach the same confirmed deduction without altering extraction", () => {
+  const source = { ...changed, total: 6889, lines: [{ ...lines[0], lineTotal: 6690 }, { ...lines[1], lineTotal: 199 }],
+    summary: "Samtals án VSK 5556 kr., 24% VSK 1333 kr. og heild 6889 kr." };
+  const before = structuredClone(source);
+  const result = applyDecisions(source)!;
+  assert.deepEqual(result.entries.map(e => e.debit), [5396, 160, 1000, 333, 0]);
+  assert.deepEqual(source, before);
+  const learned = learnDecisions({ ...source, entries: result.entries,
+    metadata: { ...metadata, vatDeduction: result.vatDeduction } });
+  assert.equal(learned.find(d => d.role === "VAT_DEDUCTION")?.value.percent, 75);
 });
 test("0% and 100% retain unambiguous VAT adjustment rows", () => {
   for (const percent of [0, 100]) {

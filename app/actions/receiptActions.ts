@@ -52,10 +52,11 @@ import path from "path";
 import os from "os";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { applyDecisions, canTeachAllCostLines, isCostAccount, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
+import { applyDecisions, canTeachAllCostLines, isCostAccount, readConfirmedVatBasis, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
 import { learnReviewedRules, loadReviewedRules } from "@/lib/receipts/confirmed-rule-repository";
 import { deriveHistoricalDecisions, preserveHistoricalDecisions } from "@/lib/receipts/historical-accounting-decisions";
 import { replaceBookingSuggestionStatus } from "@/lib/receipts/booking-suggestion-summary";
+import { allocateWholeKronur, ISK_ROUNDING_POLICY, roundDraftKronur, splitWholeVat } from "@/lib/receipts/isk-rounding";
 import { Prisma } from "@/app/generated/prisma/client";
 import { getCompanyModuleSettings } from "@/lib/core/company-module-repository";
 import { isCompanyModuleEnabled } from "@/lib/core/company-modules";
@@ -5886,6 +5887,14 @@ export async function applyConfirmedBookingSuggestions(
     return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
   if (ruleSuggestion) suggestedEntries.splice(0, suggestedEntries.length,
     ...ruleSuggestion.entries.map(entry => ({ ...entry, documentId: document.id })));
+  else {
+    if (!Number.isSafeInteger(amount)) return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
+    const rounded = roundDraftKronur(suggestedEntries, new Set(document.receipt.company.accounts
+      .filter(a => a.type === "VAT_INPUT" || a.entryRole === "VAT_INPUT").map(a => a.number)),
+    readConfirmedVatBasis(workingExtractionMetadata, document.summary, amount)?.vatAmount ?? null);
+    if (!rounded) return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
+    suggestedEntries.splice(0, suggestedEntries.length, ...rounded);
+  }
 
   if (suggestedEntries.length === 0) {
     return { changed: false, reason: "NO_CONFIRMED_PATTERN" };
@@ -5956,7 +5965,7 @@ export async function applyConfirmedBookingSuggestions(
       : useRecurringDebit
         ? "Heilt debetsnið endurnýtt úr yfirförnum skjölum með sömu fjárhæðum. VSK-meðferð bíður yfirferðar bókara."
         : "Tillaga að reikningslyklum úr fyrri ákvörðunum. VSK-meðferð bíður ákvörðunar bókara.";
-    const provenance = { version: 1, method: ruleSuggestion ? "CONFIRMED_DECISIONS" : useRecurringDebit ? "EXACT_TEMPLATE" : "ACCOUNT_HINTS",
+    const provenance = { version: 1, roundingPolicy: ISK_ROUNDING_POLICY, method: ruleSuggestion ? "CONFIRMED_DECISIONS" : useRecurringDebit ? "EXACT_TEMPLATE" : "ACCOUNT_HINTS",
       decisions: ruleSuggestion?.used ?? [], recurringSources: recurringTemplate.sources,
       legacyProductDecisions: !ruleSuggestion && !useRecurringDebit ? productDebitSuggestions.map(item => ({
         key: item.canonicalKey, account: item.account, source: item.source,
@@ -8260,7 +8269,12 @@ function scaleVatSnapshots(
   snapshots: StoredVatEntrySnapshot[],
   side: "debit" | "credit",
   targetTotal: number,
+  wholeKronur = false,
 ) {
+  if (wholeKronur && snapshots.length) {
+    const amounts = allocateWholeKronur(targetTotal, snapshots.map(row => row[side]));
+    return snapshots.map((row, i) => ({ id: row.id, amount: amounts[i] }));
+  }
   const sourceTotal = snapshots.reduce((sum, row) => sum + row[side], 0);
   // A single retained zero row is an unambiguous target when changing a
   // confirmed-rule suggestion from 0% or 100% to a partial deduction.
@@ -8472,9 +8486,11 @@ export async function setDetectedDocumentVatDeduction(
     );
   }
 
-  const deductibleVatAmount = roundVatDeductionAmount(
-    fullVatAmount * (normalizedPercent / 100),
-  );
+  const wholeKronur = storedDeduction?.roundingPolicy === ISK_ROUNDING_POLICY ||
+    ruleRecord(metadata.confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY;
+  const deductibleVatAmount = wholeKronur
+    ? splitWholeVat(fullVatAmount, normalizedPercent).deductible
+    : roundVatDeductionAmount(fullVatAmount * (normalizedPercent / 100));
   const nonDeductibleVatAmount = roundVatDeductionAmount(
     fullVatAmount - deductibleVatAmount,
   );
@@ -8482,16 +8498,19 @@ export async function setDetectedDocumentVatDeduction(
     originalVatEntries,
     "debit",
     deductibleVatAmount,
+    wholeKronur,
   );
   const offsetUpdates = scaleVatSnapshots(
     originalOffsetEntries,
     "credit",
     deductibleVatAmount,
+    wholeKronur,
   );
   const nonDeductibleUpdates = scaleVatSnapshots(
     originalNonDeductibleEntries,
     "debit",
     nonDeductibleVatAmount,
+    wholeKronur,
   );
   const reasonText = String(reason ?? "").trim().slice(0, 240) || null;
   const confirmedAt = new Date();
@@ -8594,6 +8613,7 @@ export async function setDetectedDocumentVatDeduction(
             nonDeductibleVatAmount,
             reason: reasonText,
             source: "USER_CONFIRMED",
+            ...(wholeKronur ? { roundingPolicy: ISK_ROUNDING_POLICY } : {}),
             confirmedAt: confirmedAt.toISOString(),
             confirmedByUserId: user?.id ?? null,
             originalVatEntries,

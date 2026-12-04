@@ -1,5 +1,22 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-04 — Framhald eftir notkunarmörk: lokastaðfesting afhendingar
+
+- Haldið áfram í C:\GLÖGGT á `fix/confirmed-accounting-rules-20261204` frá `90735ff8e1ac4c906d949b2eedeb43e6e59b6067`. Allar 10 fyrirliggjandi skrár varðveittar, þar af tvær nýjar námundunarskrár; engin endurvinnsla eða afturköllun.
+- Yfirfarinn afmarkaður diff og `git diff --check` stenst. Byggt á áður skráðum 38/38 prófum, TypeScript og afmörkuðu ESLint; sú prófunarlota ekki endurtekin. Enginn nýr forritakóði bættist við í þessu framhaldi.
+- GitHub staðfesti lagfæringargrein á `90735ff` og main á `cf9eb66`. G01-greinin óbreytt á `0f1dcbe`. Production á `90735ff` samkvæmt staðfestingu eiganda við upphaf framhalds.
+- Næsta skref er commit/push þessara breytinga, Production rebuild án sjálfvirkrar lénavirkjunar, Ready/source-staðfesting og Promote; síðan raunpróf Nova #345/#766 og main-samræming. Engin AI-köll, breyting eldri bókana eða ný prufusíða í þessu framhaldi.
+
+## 2026-12-04 — Almenn námundun bókunartillagna í heilar krónur
+
+- Eigandi staðfesti í raunprófi `90735ff` að endurnýting bókunarþekkingar virkaði á Nova #345/#766. Nýr staðfestur galli: útreiknuð tillaga innihélt aura. Afmörkuð leiðrétting á sömu lagfæringargrein, án Nova-sérkóða eða breytinga á eldri bókunum.
+- Sameiginleg `ISK_WHOLE_V1`-regla gildir í sjálfum útreikningi og vistun, ekki aðeins birtingu. Nettókostnaði og öðrum tillögulínum er úthlutað í heilar krónur eftir stærstu brotum; jöfn brot fylgja röð frumskjals. Heild úthlutunar helst nákvæm og síðasta smálína verður ekki neikvæð vegna safnaðrar námundunar. Sama hjálparfall nær til eldri snið-/reikningsvísbendingaleiðarinnar innan applyConfirmedBookingSuggestions.
+- Frádráttarbær VSK er námundaður í næstu heilu krónu (0,5 upp); ófrádráttarbær VSK er afgangurinn af VSK-heild frumskjals. Því er aldrei námundað sjálfstætt á báðum hlutum með hættu á mismun. Fyrir heild 6.889, nettó 5.556, VSK 1.333 og 75% frádrátt gefur samþætta hermiprófið debet 5.396 + 160 + 1.000 + 333 og kredit 6.889; VSK er 1.000 + 333 = 1.333.
+- Reglan er varðveitt með uppruna tillögu og VSK-lýsigögnum. Server-aðgerð fyrir síðari breytingu frádráttarhlutfalls á slíkri tillögu og forskoðun VSK-spjaldsins nota sömu reglu. Námskóðinn kann jafnframt að sannreyna nýjar staðfestingar í heilum krónum án þess að hafna réttu 75% hlutfalli vegna námundunar.
+- Nákvæm canonical frumgögn, línufjárhæðir, VSK-grunnur og eldri upprunabókanir eru ekki yfirskrifuð af námundun. Ef sjálf heild eða VSK-heild frumskjals er ekki í heilum krónum getur kerfið ekki bæði varðveitt hana nákvæmlega og skipt henni í heilar krónur: þá er engin slík sjálfvirk VSK-skipting gerð og þarf yfirferð. Ófullkomin tillaga fær ekki tilbúinn mótreikning til að skapa jafnvægi.
+- Afmörkuð próf: 5 námundunarpróf, 14 próf á snertum reglukóða, 12 samþætt rebuild/server-hjálparpróf og 7 aðgangs-/repository-próf, samtals 38/38. Prófað er m.a. nákvæmt debet/kredit-jafnvægi, VSK-samtala, hálfkrónur, 0%/100%, jöfn brot, margar litlar línur, endurtekin endurbygging og óbreytt nákvæm frumgögn/eldri bókun. TypeScript, afmarkað ESLint og git diff --check standast. Engin raunveruleg AI-köll, DB-skrif eða endurbygging #345/#766 framkvæmd við prófin.
+- G01, schema og umhverfisstillingar óbreytt. Vefafhending þessarar námundunarleiðréttingar og staðfesting eiganda á henni eru ekki framkvæmd með staðbundnu prófunum; hún kemur sem framhald ofan á `90735ff`.
+
 ## 2026-12-04 — Framhald 13478cd: endurbygging nýtir varðveitta lokabókunarsögu
 
 - Eigandi staðfesti að `cf9eb66` væri enn virk Production-útgáfa. `13478cd` hafði byggst successfully en EKKI verið Promote-uð. Endurbyggingarnar kl. 18:01/18:05 voru því framkvæmdar á eldri útgáfu, ekki samþykktarpróf á virkjuðu 13478cd. Tengingargatið og uppsöfnun stöðutexta í 13478cd voru engu að síður raunverulegir kóðagallar og eru lagfærð í þessu framhaldi.

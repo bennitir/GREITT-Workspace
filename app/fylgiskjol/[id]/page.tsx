@@ -30,6 +30,7 @@ import {
 import DetectedDocumentEntriesEditor from "@/components/DetectedDocumentEntriesEditor";
 import AccountingRuleDetails from "@/components/AccountingRuleDetails";
 import { ruleRecord, readConfirmedVatBasis } from "@/lib/receipts/confirmed-rules";
+import { ISK_ROUNDING_POLICY } from "@/lib/receipts/isk-rounding";
 import DocumentInventoryReview from "@/components/DocumentInventoryReview";
 import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
 import ReceiptDuplicateEvidence from "@/components/ReceiptDuplicateEvidence";
@@ -141,6 +142,7 @@ function readVatDeductionForUi(value: unknown) {
     deductibleVatAmount,
     nonDeductibleVatAmount,
     reason,
+    roundingPolicy: typeof deduction.roundingPolicy === "string" ? deduction.roundingPolicy : null,
   };
 }
 
@@ -2112,6 +2114,7 @@ perf("next review lookup / ready to render");
       accounts={accounts}
       vatRegistered={receipt.company.vatRegistered}
       vatDeduction={readVatDeductionForUi(document.extractionMetadata)}
+      wholeKronur={ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY}
       extractedVatAmount={readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
       date={document.date}
       totalAmount={document.totalAmount}
