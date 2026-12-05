@@ -1,5 +1,24 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-05 — Nova-raunpróf og uppruni fjárhæða staðfest
+
+- Production-kóði: `624ef3ff9a7e2494ec8ac2d5fd2b4d3003747923`. Vercel-smíð `7J9nUcv84gZ5NVwvSxsZzFQzQPJB` (`greitt-workspace-ikn217yw3-glo-e-ggt.vercel.app`), Production rebuild frá 04.12 kl. 22:34 UTC, byggingartími 1m 37s. Fyrirliggjandi Ready-smíð var Promote-uð; Ready / Current og www.gloggt.is staðfest í Vercel í fyrri lotu. Engin önnur endurbygging framkvæmd.
+- Fyrra raunpróf eiganda eftir virkjun sýndi enn aura: síðan las áður vistaðar bookingEntries. Hleðsla síðunnar endurreiknar ekki tillögu. Nýja reglan keyrir við myndun/endurbyggingu; afhending kóða ein og sér uppfærði því ekki fyrirliggjandi óafgreidda tillögu.
+- Við framhald 05.12 kl. 08:49 sýndi Production #345/#766 þegar heilar fjárhæðir. Engin ný endurbygging framkvæmd í þessu framhaldi. Ný hleðsla sömu slóðar staðfesti tölugildi færslureitanna 5396, 160, 1000, 333 og kredit 6889; bókunaryfirlit, yfirferðargagnaspjald og innskattsfrádráttaryfirlit samræmdust. Debet=kredit=6889 og VSK=1000+333=1333. Þetta staðfestir vistuð gildi í nýrri server-hleðslu, ekki aðeins breytingu birtingarsniðs. Skjalið er enn óyfirfarið og óbókað; ekki smellt á yfirferð eða bókun. Nákvæmur tími/notandi síðustu endurbyggingar var ekki sóttur úr audit-gagnagrunni í þessu framhaldi.
+
+### Uppruni: frumgögn, afleiðsla og bókunartillaga
+
+- Nova-frumrit `BR2610-3870254`, dags. 31.10.2026, var opnað í núverandi frumskjalsviðmóti. Þar standa Farsími 6690 kr., Stofnun kröfu í heimabanka 199 kr., samtals 6889 kr. VSK-samantekt hefur einn stofn: 5556 kr., 24%, VSK 1333 kr., samtals með VSK 6889 kr. Þessar fjárhæðir eru frumupplýsingar; 5395.51 og 160.49 standa ekki á frumritinu.
+- Eldri GLÖGGT-kóði `90735ff` úthlutaði nettóheild frumskjals hlutfallslega eftir brúttólínum: 6690 × 5556 / 6889 = 5395.505878937436, námundað í aura = 5395.51. Síðasta línan fékk afgang 5556 − 5395.51 = 160.49 (ónámunduð hlutfallsúthlutun 199 × 5556 / 6889 = 160.4941210625635). Þetta eru afleidd nettógildi GLÖGGT, ekki OCR-aukastafir eða breyting á frumskjali.
+- 999.75 = 1333 × 75%; 333.25 = 1333 − 999.75. 75% er varðveitt bókaraákvörðun úr reglusögu, ekki fullyrðing á Nova-frumskjalinu. Ný regla úthlutar sama nettó 5556 í heilar krónur: 5396 + 160. Innskattur verður 1000 og ófrádráttarbær hluti er afgangur 333. Heild og VSK frumskjals haldast nákvæmlega.
+- Forsenda hlutfallsúthlutunarinnar samræmist þessu frumriti: báðar þjónustulínur mynda alla heildina og VSK-yfirlitið hefur einn 24% stofn fyrir hana alla. Ekki fannst annar undanþeginn stofn eða sérgreint nettó/VSK fyrir hvora línu á frumritinu. Þetta staðfestir forsenduna fyrir þetta skjal; jöfn heild ein og sér staðfestir ekki rétta VSK-meðferð annarra skjala.
+
+### Almenn regla GLÖGGT um uppruna fjárhæða
+
+- Varðveita nákvæm frumgögn aðskilin frá afleiddum útreikningum og endanlegum bókunarfjárhæðum. Afleidd nettóskipting má ekki birtast eða vistast sem fjárhæð lesin af frumskjali. Rekja skal inntak, reiknireglu, VSK-forsendu, frádráttarheimild og námundunarreglu.
+- Nota staðfesta línusundurliðun frumskjals þegar hún liggur fyrir. Hlutfallsleg skipting heildar er aðeins réttlætanleg þegar staðfestur sameiginlegur VSK-grunnur nær yfir línurnar; blönduð/undanþegin meðferð eða ósamræmi þarf sérstaka yfirferð. Námundun má aldrei fela ranga undirliggjandi forsendu. Þessi regla er almenn krafa eiganda, ekki Nova-sérlausn eða fullyrðing um nýja heildarúttekt allra lestrarleiða.
+- Enginn nýr forritakóði, AI-köll, DB-leiðrétting eða breyting eldri bókana í þessu framhaldi. Frumrit var aðeins lesið; fyrri sjálfvirk próf varðveislu canonical-gagna og eldri heimildabókana voru ekki endurtekin. G01 óbreytt á `0f1dcbe8c629400df8d8c7e6bddfdf46defd4f64`.
+
 ## 2026-12-04 — Framhald eftir notkunarmörk: lokastaðfesting afhendingar
 
 - Haldið áfram í C:\GLÖGGT á `fix/confirmed-accounting-rules-20261204` frá `90735ff8e1ac4c906d949b2eedeb43e6e59b6067`. Allar 10 fyrirliggjandi skrár varðveittar, þar af tvær nýjar námundunarskrár; engin endurvinnsla eða afturköllun.
