@@ -7,7 +7,7 @@ import { lockDocumentIdentityCompany } from "@/lib/receipts/document-instance-se
 import { TABLE_KINDS, deriveTableRow, mappingSignature, tableSource, validateMapping, type TableMapping, type TableKind } from "@/lib/receipts/table-source";
 import { assertTableDraft, assertTableBookingEntries, tableRowEvidence, tableRowFingerprint, tableRows, type TableRowEvidence } from "@/lib/receipts/table-workflow";
 import { invalidateReviewedFinancialDerivationsForContentChange } from "@/lib/receipts/financial-event-materialization";
-import { tableContext, tableCanonicalMetadata } from "@/lib/receipts/table-context";
+import { tableContext, tableCanonicalMetadata, tableBookingText, tableRuleEntryText } from "@/lib/receipts/table-context";
 import { suggestTableBooking } from "@/lib/receipts/table-suggestions";
 import { preserveHistoricalDecisions } from "@/lib/receipts/historical-accounting-decisions";
 
@@ -80,10 +80,10 @@ export async function prepareTableRow(documentId: number, input: { kind: TableKi
     let entries=[{account:input.debitAccount,text:input.description.trim(),debit:input.amount,credit:0},{account:input.creditAccount,text:input.description.trim(),debit:0,credit:input.amount}];
     let ruleMetadata:Record<string,unknown>={};
     if(input.useRules){
-      if(evidence.mapping.documentType!=="STATEMENT"||input.merchant.trim()!==context.merchant||input.description.trim()!==context.description||input.amount!==Math.abs(context.amount??NaN)||input.date!==context.date)throw new Error("Lesin gildi hafa verið leiðrétt. Taktu hakið af staðfestum reglum og staðfestu handvirka tillögu.");
+      if(evidence.mapping.documentType!=="STATEMENT"||input.merchant.trim()!==context.merchant||input.description.trim()!==tableBookingText(context,input.kind)||input.amount!==Math.abs(context.amount??NaN)||input.date!==context.date)throw new Error("Lesin gildi hafa verið leiðrétt. Taktu hakið af staðfestum reglum og staðfestu handvirka tillögu.");
       const proposed=await suggestTableBooking(tx,companyId,context,input.kind,input.amount);
       if(!proposed.suggestion)throw new Error("Engin ótvíræð staðfest regla fannst lengur. Endurhlaðið yfirferð.");
-      entries=proposed.suggestion.entries.map(e=>({...e}));
+      entries=proposed.suggestion.entries.map(e=>({...e,text:tableRuleEntryText(input.description,context.description,e.text)}));
       if(entries.find(e=>e.debit>0)?.account!==input.debitAccount || (entries.some(e=>e.credit>0)&&entries.find(e=>e.credit>0)?.account!==input.creditAccount))throw new Error("Reikningslyklar víkja frá staðfestri tillögu. Taktu hakið af reglum fyrir handvirka breytingu.");
       const credit=entries.reduce((s,e)=>s+e.credit,0);
       if(credit===0)entries.push({account:input.creditAccount,text:input.description.trim(),debit:0,credit:input.amount});

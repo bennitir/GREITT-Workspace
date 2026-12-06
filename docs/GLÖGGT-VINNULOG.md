@@ -1,5 +1,32 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-06/07 — Næturvinna eftir eigandapróf (frá beb0ebd)
+
+- Hrein, samræmd grein `codex/shared-receipt-tables` staðfest við upphaf. Fyrri útfærsla endurnýtt; Production óbreytt.
+- Frumgildi lína 14/15 staðfest skrifvarið: hreyfingargerð „Innlegg í banka“, framkvæmdaraðili/tilvísun „Útborgun“, fjárhæðir 3.282/13.922 kr. Almenn tillöguregla nýtir þessi sjálfstæðu textagildi fremur en almenna aðgerðarmerkingu „Álagning“. Formerki eitt ræður hvorki flokkun né greiðslustefnu. Ósamræmd stefna verður óstaðfest; leiðrétting endurgreiðslu er áfram leiðrétting. Formúlur eru ekki flokkunarheimild.
+- Áður staðfestar en óunnar línur fá nýja tillögu úr óbreyttum frumgildum við birtingu; vistuð drög, staðfest flokkun og eldri bókanir eru ekki endurskrifuð. Bókari staðfestir með vistun draga. Uppgjörs-/tvíritavarnir haldast.
+- Bókunartexti nýtir lesinn gjaldflokk/lýsingu, gjaldgrunn og tímabil með íslensku mánaðarheiti. Þetta er afleiddur bókunartexti; upprunaleg vörulýsing í reglusamsvörun og frumgildi haldast. Staðfest regla er endurmetin á þjóni og textinn varðveittur í bókunarlínunum.
+- Bókunarform notar skýrt `dd.mm.yyyy` textainntak með dagatalsstaðfestingu, óháð tungumáli vafrans. Tengdar hreyfingar sýna dagsetningu, tímabil, tegund, fjárhæð og vinnustöðu. Þétta yfirlitið og sjálfstæð afgreiðsla hverrar einingar haldast.
+- Viðvörun um innskattsleyfi ökutækis er aðeins sýnd þegar lesin VSK-fjárhæð er jákvæð. Fyrirliggjandi dagsett innskattsvörn/ökutækjagreining óbreytt. Engar breytingar á fjölskyldupakka, bílalánum, G01, schema eða heimildum.
+- Afmörkuð leit að tryggingayfirliti í Desktop/OneDrive/Downloads fann ekki staðfest tryggingaskjal. VIS01004 reyndist vísitölutafla og tvö líkleg reikningsyfirlit bankayfirlit. Leitin ekki víkkuð; raunskjal tryggingafélags enn óstaðfest. Tilbúin tryggingahreyfing prófuð með almennum dálkum, ekki útgefandasérreglu.
+- Staðfest hingað til: 13 samhengi-/eigandapróf (7 ný) og 11 parser-/frumgildapróf standast; valkvætt raunskjals-einingapróf sleppt þar sem raunskjalið er prófað í viðmóti. Nýtt viðmótspróf og síðasta TypeScript/ESLint staðfesting í vinnslu; ekki merkt lokið hér.
+- Fyrsta UTC-klukkustaðfesting þessarar næturlotu var 22:50:49. Nákvæmur upphafstími áður en klukka var lesin er ekki mældur. Tími og bið verða aðgreind eftir því sem staðfestar klukkur leyfa.
+
+### Staðfesting við framhald 22:59
+
+- Síðasta `context-test.ps1`-keyrsla skoðuð áður en annað próf var keyrt: **PASS**, próffyrirtæki/fylgiskjal 10. Hún var ekki endurtekin eftir þessa staðfestingu. Línur 14/15 staðfestar í raunverulegu viðmóti sem tillögur að endurgreiðslu inn á banka, rétt dagsetning og lýsandi texti. Vistun tilbúinnar tryggingaendurgreiðslu staðfest á efnahagslykla, án sjálfvirkrar bókunar; önnur lína áfram óunnin. Fyrri kostnaðarregla virkar áfram með nýjum texta.
+- Skjámynd línu 15 yfirfarin: tengdar hreyfingar sýna dagsetningu, tímabil, tegund, fjárhæð og vinnustöðu með sér tengli. Frumgögn og áður bókaðar prófeiningar óbreytt, engin AI-notkun/hydration-villa. Sama localhost og eigandaaðgangur endurnýtt; engin ný eigandainnskráning eða prófunarþjónn.
+- Tvær fyrri viðmótskeyrslur stöðvuðust í prófunarskrift, fyrst vegna línuvals sem treysti á orðamörk milli HTML-reita, síðan vegna samnefnds `meta[name=description]`. Prófið var afmarkað að réttu frumuefni/input áður en PASS náðist; engin öryggisregla sniðgengin.
+- Við lokayfirferð varðveittur sértexti VSK-/innskattslína samhliða nýjum bókunartexta. Níu ný einingapróf standast, ásamt sex samhengi-/ökutækjaprófum og ellefu lestrar-/frumgildaprófum: 26 aðgreind próf staðfest í þessari lotu. Aðeins viðkomandi prófskrá endurkeyrð eftir síðustu textaleiðréttingu. TypeScript/ESLint höfðu staðist; full Webpack-lokasmíð nýjustu útgáfu kemur á eftir.
+- Klukka staðfest 23:03:24 UTC: mælt bil frá 22:50:49 um 13 mínútur, með verkfæra-/heimildabið. Ekki lögð fram tilbúin mæling á vinnu fyrir fyrsta klukkupunkt eða nettóvinnutíma.
+
+### Afmörkuð afhending — bíður samþykkis eiganda
+
+1. Eigandi staðfestir endurgreiðslulínur, bókunartexta og hlutavinnslu á fyrirliggjandi localhost-yfirliti með sama aðgangi.
+2. Eftir skýrt samþykki: afhenda nákvæman samþykktan commit af vinnugrein. Engin migration/schema-breyting fylgir þessum breytingum. Ekki keyra prófunarskriftir eða prófgagnastofnun í Production.
+3. Staðfesta raunverulegar Storage MIME-/aðgangsstillingar fyrir XLSX/CSV án veikingar fyrirtækjaaðskilnaðar; þær hafa ekki verið staðfestar í staðbundinni geymsluhermun.
+4. Eftir afhendingu: eitt afmarkað móttöku-/yfirferðarpróf með varðveislu frumskrár og engri sjálfvirkri bókun/AI. Eldri bókanir eru ekki endurbyggðar. Vercel/Turbopack á Windows er ekki talið staðfest af Webpack-prófi.
+
 ## 2026-12-06 — Framhald eftir eigandapróf: samhengi töfluhreyfinga
 
 - Haldið áfram á `codex/shared-receipt-tables` frá `62b8bdf`; fyrirliggjandi breytingar í þremur skrám varðveittar. Ekki nýtt innflutningskerfi eða gagnalíkan.

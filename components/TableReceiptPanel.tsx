@@ -23,10 +23,10 @@ export default async function TableReceiptPanel({ receiptId, companyId, canPrepa
   });
   const selected=documents.find(d=>d.id===selectedDocumentId);
   if(selected){
-    const result=await suggestTableBooking(prisma,companyId,selected.context,selected.evidence.kind,Math.abs(selected.context.amount??0));
+    const result=await suggestTableBooking(prisma,companyId,selected.context,selected.drafted||selected.finished?selected.evidence.kind:selected.context.kind,Math.abs(selected.context.amount??0));
     selected.suggestion=result.suggestion?{entries:result.suggestion.entries,vatStatus:result.suggestion.vatStatus,sources:result.suggestion.used.map(r=>({id:r.id,documentId:r.sourceDocumentId,receiptId:r.sourceReceiptId,role:r.role}))}:null;
     selected.vehicles=result.vehicle.matches;
-    selected.vatBlocked=result.vehicle.vehicleRelated&&!result.vehicle.allowInputVat;
+    selected.vatBlocked=result.vehicle.vehicleRelated&&!result.vehicle.allowInputVat&&(selected.context.sourceVatAmount??0)>0;
   }
   return <TableReceiptReview key={`${receipt.id}:${source.revision}`} companyId={companyId} receiptId={receipt.id} source={source} documents={documents} accounts={accounts} canPrepare={canPrepare} canReview={canReview} savedMappings={savedMappings} selectedDocumentId={selectedDocumentId}/>;
 }

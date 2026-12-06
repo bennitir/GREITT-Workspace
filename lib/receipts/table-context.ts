@@ -7,8 +7,9 @@ import { companyBlocksVehicleInputVat, vehicleAllowsVatEvaluation } from "../cor
 // confirmed before these fields were introduced. It never rewrites source data.
 const contextAliases = {
   merchant: ["vidskiptaadili", "soluadili", "birgir", "thjonustuadili", "supplier", "merchant", "vendor"],
-  operator: ["framkvaemdaadili", "issuer"],
+  operator: ["framkvaemdaradili", "issuer"],
   period: ["timabil", "period"], subject: ["gjaldgrunnur", "bilnumer", "okutaeki", "registrationnumber", "subject"],
+  charge: ["gjaldflokkur", "thjonusta", "service", "chargecategory", "tryggingategund"],
   effectiveDate: ["gildisdagur", "duedate", "gjalddagi"],
   net: ["nettoupphaed", "netto", "netamount", "fjarhaedanvsk"], vat: ["vsk", "vskfjarhaed", "vatamount"], rate: ["vskhlutfall", "vatrate"],
   paymentMethod: ["greidslumati", "paymentmethod"],
@@ -28,11 +29,29 @@ export function tableContext(source: TableSource, evidence: TableRowEvidence) {
   const summary=fields.map(c=>`${c.label}: ${c.value}${c.formula?" (formúla, óstaðfest)":""}`).join("\n");
   const net=tableNumber(find("net"),evidence.mapping.numberFormat),vat=tableNumber(find("vat"),evidence.mapping.numberFormat),rate=tableNumber(find("rate"),evidence.mapping.numberFormat);
   const vatBreakdown=net!==null&&vat!==null&&rate!==null?{netAmount:net,vatAmount:vat,vatRate:rate}:null;
-  return { ...derived,merchant,period:text("period"),subject:text("subject"),effectiveDate:tableDate(find("effectiveDate"),source.date1904)??text("effectiveDate"),paymentMethod:text("paymentMethod"),fields,summary,vatBreakdown };
+  return { ...derived,merchant,charge:text("charge"),period:text("period"),subject:text("subject"),effectiveDate:tableDate(find("effectiveDate"),source.date1904)??text("effectiveDate"),paymentMethod:text("paymentMethod"),fields,summary,vatBreakdown,sourceVatAmount:vat };
 }
 export type TableContext=ReturnType<typeof tableContext>;
 export function tableDateText(value:string|null|undefined){return /^\d{4}-\d{2}-\d{2}$/.test(value??"")?`${value!.slice(8,10)}.${value!.slice(5,7)}.${value!.slice(0,4)}`:value||"—";}
 export function tablePeriodText(value:string){return /^\d{4}(0[1-9]|1[0-2])$/.test(value)?`${value.slice(4)}/${value.slice(0,4)}`:value||"—";}
+export function tableBookingText(context:TableContext,kind:string=context.kind){
+  const months=["janúar","febrúar","mars","apríl","maí","júní","júlí","ágúst","september","október","nóvember","desember"];
+  const period=/^\d{4}(0[1-9]|1[0-2])$/.test(context.period)?`${months[Number(context.period.slice(4))-1]} ${context.period.slice(0,4)}`:context.period;
+  const prefix=({PAYMENT:"Greiðsla",REFUND:"Endurgreiðsla",CORRECTION:"Leiðrétting",INTEREST:"Vextir"} as Record<string,string>)[kind];
+  const subject=context.charge||context.description;
+  return [prefix,...(prefix&&/^(greidsla|endurgreidsla|payment|refund)$/.test(normalizeHeading(subject))||normalizeHeading(subject)===normalizeHeading(prefix??"")?[]:[subject]),context.subject,period].filter(Boolean).join(" – ");
+}
+export function tableDateInput(value:string){
+  const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value.trim());
+  if(!match)throw new Error("Skráðu dagsetningu sem dd.mm.yyyy.");
+  const iso=`${match[3]}-${match[2]}-${match[1]}`;
+  const date=new Date(iso);
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso)throw new Error("Dagsetning er ekki gild.");
+  return iso;
+}
+export function tableRuleEntryText(bookingText:string,sourceDescription:string,entryText:string){
+  return entryText===sourceDescription?bookingText.trim():`${bookingText.trim()} · ${entryText}`;
+}
 export function tableCanonicalMetadata(context:TableContext,kind:string){
   return {analysisSource:"DETERMINISTIC_TABLE",canonicalExtraction:{
     purchaseLines:["COST","ASSESSMENT","INTEREST"].includes(kind)&&context.amount!==null?[{description:context.description,lineTotal:Math.abs(context.amount)}]:[],

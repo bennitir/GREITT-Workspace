@@ -112,11 +112,19 @@ export function deriveTableRow(source: TableSource, row: SourceRow) {
   const invalidSide = (key: "debit" | "credit", parsed: number | null) => cell(key)?.value != null && cell(key)?.value !== "" && parsed === null;
   const amount = columns.amount !== undefined ? tableNumber(cell("amount"), numberFormat)
     : invalidSide("debit", debit) || invalidSide("credit", credit) || (debit === null && credit === null) ? null : (debit ?? 0) - (credit ?? 0);
-  const labels = [text("action"), text("category"), text("kind"), text("description")].map(normalizeHeading);
+    const header=source.sheets[source.mapping.sheet].rows.find(r=>r.number===source.mapping.header);
+    const extra=row.cells.flatMap((c,i)=>!c.formula&&/^(framkvaemdaradili|operator|issuer|greidslustefna|cashdirection)$/.test(normalizeHeading(String(header?.cells[i]?.value??"")))?[String(c.value??"")]:[]);
+    const labels = ["action","category","kind","description","reference"].map(k=>cell(k as TableColumn)?.formula?"":text(k as TableColumn)).concat(extra).map(normalizeHeading);
   const label = labels.join("");
+    const bankIn=labels.some(l=>/innleggibanka|innabanka|innareikning|bankdeposit|creditedtobank/.test(l));
+    const bankOut=labels.some(l=>/uttekturbanka|utafbanka|bankwithdrawal|debitedfrombank/.test(l));
+    const refund=labels.some(l=>/endurgreidsl|refund/.test(l))||(bankIn&&labels.some(l=>/utborgun|payout/.test(l)));
   const kind: TableKind = labels.some(l=>/^(upphafsstada|lokastada|stada|samtals|samtala|balance|total)/.test(l)) ? "BALANCE"
-    : /leidretting|correction|breyting/.test(label) ? "CORRECTION"
+      : bankIn&&bankOut ? "UNKNOWN"
+      : /leidretting|correction|breyting/.test(label) ? "CORRECTION"
+      : refund ? "REFUND" : bankIn||bankOut ? "PAYMENT"
     : /endurgreidsla|refund/.test(label) ? "REFUND" : /vextir|interest/.test(label) ? "INTEREST"
     : /greidsl|payment/.test(label) ? "PAYMENT" : /alagning|assessment/.test(label) ? "ASSESSMENT" : /kostnadur|cost/.test(label) ? "COST" : "UNKNOWN";
-  return { date: tableDate(cell("date"), source.date1904), description: text("description"), reference: text("reference"), amount, kind, hasFormula: row.cells.some(c => Boolean(c.formula)) };
+    const cashDirection: "IN"|"OUT"|"NONE"=bankIn===bankOut?"NONE":bankIn?"IN":"OUT";
+    return { date: tableDate(cell("date"), source.date1904), description: text("description"), reference: text("reference"), amount, kind, cashDirection, hasFormula: row.cells.some(c => Boolean(c.formula)) };
 }
