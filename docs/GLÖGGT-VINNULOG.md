@@ -19,13 +19,18 @@
 - Tvær fyrri viðmótskeyrslur stöðvuðust í prófunarskrift, fyrst vegna línuvals sem treysti á orðamörk milli HTML-reita, síðan vegna samnefnds `meta[name=description]`. Prófið var afmarkað að réttu frumuefni/input áður en PASS náðist; engin öryggisregla sniðgengin.
 - Við lokayfirferð varðveittur sértexti VSK-/innskattslína samhliða nýjum bókunartexta. Níu ný einingapróf standast, ásamt sex samhengi-/ökutækjaprófum og ellefu lestrar-/frumgildaprófum: 26 aðgreind próf staðfest í þessari lotu. Aðeins viðkomandi prófskrá endurkeyrð eftir síðustu textaleiðréttingu. TypeScript/ESLint höfðu staðist; full Webpack-lokasmíð nýjustu útgáfu kemur á eftir.
 - Klukka staðfest 23:03:24 UTC: mælt bil frá 22:50:49 um 13 mínútur, með verkfæra-/heimildabið. Ekki lögð fram tilbúin mæling á vinnu fyrir fyrsta klukkupunkt eða nettóvinnutíma.
+- Kóðacommit `3756a43` varðveitir lokabreytingar og próf (8 skrár, +154/-23). Git-samanburður við `beb0ebd` staðfesti að `lib/personal-finance`, `lib/vehicle`, `lib/core/vehicle-vat.ts` og Prisma-schema eru óbreytt. G01 ekki breytt; engin Production-gögn snert.
+- Lokastaðfesting 23:10 UTC: Webpack-lokasmíð **PASS / exit 0**, TypeScript og 72/72 síður. ESLint og `git diff --check` standast. Aðeins fyrri PDF-safnaviðvaranir komu fram; Windows/Turbopack ekki endurprófað. Gagnagrunnstenging í build var sérstaklega óvirk, engin migration eða Production-afhending.
+- Sama localhost svaraði HTTP 200 eftir smíð: `http://127.0.0.1:3126/fylgiskjol/2`. Fyrri eigandaaðgangur staðfestur í raunprófinu; aðgangi/lykilorði ekki breytt í þessari lotu. Þjónar ekki endurræstir. Nýr eigandaprófunaraðgangur ekki stofnaður.
+- Mælt tímabil 22:50:49–23:10:30 UTC, um 20 mínútur liðinn tími með verkfæra-/heimildabið; tími fyrir fyrsta klukkupunkt er ómældur. Lokaskráning og Git-flutningur koma á eftir. Lokaskráning fer í eftirfarandi docs-commit; endanlegt auðkenni, push og samræmi við GitHub staðfest í verklokasvari.
+- Óstaðfest áfram: samþykki eiganda á lokaprófi, raunskjal tryggingafélags (ekkert slíkt fannst), raunverulegar Storage-stillingar og Production-raunpróf. Tilbúið tryggingapróf er ekki fullyrðing um að öll útgefandasnið hafi verið prófuð. Engin frekari leit eða þróunarlota hafin.
 
 ### Afmörkuð afhending — bíður samþykkis eiganda
 
 1. Eigandi staðfestir endurgreiðslulínur, bókunartexta og hlutavinnslu á fyrirliggjandi localhost-yfirliti með sama aðgangi.
-2. Eftir skýrt samþykki: afhenda nákvæman samþykktan commit af vinnugrein. Engin migration/schema-breyting fylgir þessum breytingum. Ekki keyra prófunarskriftir eða prófgagnastofnun í Production.
-3. Staðfesta raunverulegar Storage MIME-/aðgangsstillingar fyrir XLSX/CSV án veikingar fyrirtækjaaðskilnaðar; þær hafa ekki verið staðfestar í staðbundinni geymsluhermun.
-4. Eftir afhendingu: eitt afmarkað móttöku-/yfirferðarpróf með varðveislu frumskrár og engri sjálfvirkri bókun/AI. Eldri bókanir eru ekki endurbyggðar. Vercel/Turbopack á Windows er ekki talið staðfest af Webpack-prófi.
+2. Fyrir virkjun, eftir samþykki: staðfesta raunverulegar Storage MIME-/aðgangsstillingar fyrir `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` og `text/csv`, með núverandi stærðarmörkum/fyrirtækjaaðskilnaði. Geymsluhermun staðfestir þær ekki. Leggja nauðsynlegar Production-stillingabreytingar sérstaklega fyrir eiganda áður en þeim er beitt.
+3. Staðfesta samþykktan branch-haus með kóðacommit `3756a43`, samræma við main án force-push og afhenda samþykkta útgáfu í Vercel. Sannreyna Git-SHA og `Ready` áður en virkjað er; endurnýta rétta tilbúna smíð ef hún er þegar til. Engin migration/schema-breyting fylgir. Ekki keyra prófunarskriftir eða prófgagnastofnun í Production.
+4. Eftir virkjun: afmarkað móttöku-/yfirferðarpróf XLSX og CSV með samanburði frumskrár og einni handvirkri vistun óbókaðra draga. Staðfesta að hinar hreyfingarnar séu áfram óunnar, engin AI-vinnsla/sjálfvirk bókun. Eldri bókanir eru ekki endurbyggðar. Staðbundin Windows/Turbopack-takmörkun er áfram óstaðfest; Webpack-próf staðfestir ekki Turbopack.
 
 ## 2026-12-06 — Framhald eftir eigandapróf: samhengi töfluhreyfinga
 
