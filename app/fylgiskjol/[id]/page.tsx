@@ -617,8 +617,8 @@ perf("next review lookup / ready to render");
   
     return (
   <main className="w-full max-w-[1400px] mx-auto p-4">
-    {isTableReceipt && <TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping ?? false} selectedDocumentId={selectedDocumentId} />}
-    <div id="bokun" />
+    {isTableReceipt && <div id="bokun"><TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping ?? false} selectedDocumentId={selectedDocumentId} /></div>}
+    {!isTableReceipt && <div id="bokun" />}
     <div className="mb-4 flex flex-wrap items-center gap-3 border-b pb-4">
       <span className="font-semibold">
         {receipt.company.name}
@@ -650,7 +650,7 @@ perf("next review lookup / ready to render");
           <span>
             <strong>Skjal:</strong>{" "}
             {receipt.fileName
-              ? `${receipt.fileName.slice(0, 6)}...pdf`
+              ? isTableReceipt ? receipt.fileName : `${receipt.fileName.slice(0, 6)}...pdf`
               : "Óþekkt skjal"}
           </span>
 
@@ -799,7 +799,7 @@ perf("next review lookup / ready to render");
       <div className={`grid grid-cols-1 items-start gap-4 mt-6 ${isManualBookedReceipt ? "" : "lg:grid-cols-2"}`}>
         {/* VINSTRI DÁLKUR - OCR */}
         <div className="space-y-4">
-        {isManualBookedReceipt ? (
+        {isTableReceipt ? <div className="rounded-lg border p-4"><h2 className="text-xl font-semibold">Lesið töflufrumskjal</h2><p className="mt-2">Eitt frumskjal með {receipt.documentCount ?? receipt.aiDetectedDocuments.length} sjálfstæðum bókunareiningum. Lesið án OCR eða AI.</p><Link className="text-blue-700 underline" href={`/fylgiskjol/${receipt.id}/frumskjal`}>{receipt.fileName ?? "Opna óbreytt frumskjal"}</Link></div> : isManualBookedReceipt ? (
           <div className="rounded-lg border border-green-200 bg-green-50 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

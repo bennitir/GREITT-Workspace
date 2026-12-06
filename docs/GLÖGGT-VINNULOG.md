@@ -1,5 +1,17 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-06 — Framhald eftir eigandapróf: samhengi töfluhreyfinga
+
+- Haldið áfram á `codex/shared-receipt-tables` frá `62b8bdf`; fyrirliggjandi breytingar í þremur skrám varðveittar. Ekki nýtt innflutningskerfi eða gagnalíkan.
+- Lesið samhengi er nú sótt úr óbreyttum frumfrumum líka fyrir áður staðfest yfirlit: viðskiptaaðili, tímabil, gjaldgrunnur, gildisdagur og nánari útreikningsforsendur. Óviðkomandi sjálfgefinn viðskiptaaðili er ekki notaður. Bókari staðfestir eða leiðréttir forútfyllt gildi.
+- Þétt hreyfingatafla kemur í stað margra stórra spjalda; einstök hreyfing opnast í núverandi fylgiskjalayfirferð. Íslensk dagsetninga-/talnabirting, raunverulegt skráarheiti og töflustaða koma í stað villandi PDF-/OCR-birtingar. Aðrar hreyfingar með sama aðila/gjaldgrunn/tímabil eru vísbendingar, ekki sjálfvirk uppgjörstenging.
+- Sömu `confirmed-rules`, yfirferðarheimildir og rekjanlegar eldri bókanir og hefðbundin fylgiskjöl gefa tillögur. Engar breytingar á eldri bókunum. Tillaga er endurmetin á þjóni við vistun óbókaðra draga; bókari getur valið handvirka færslu. Greiðslur/endurgreiðslur fá ekki kostnaðartillögu. VSK krefst lesins VSK-stofns og staðfestrar reglu, ekki ályktunar úr gjaldskrá/akstri.
+- Fyrirliggjandi `WorkResource`-ökutæki, bílnúmeragreining og dagsett innskattsleyfi eru endurnýtt. Engin ný ökutækjaskrá, engin krafa um fjölskyldueiningu og engar fyrirspurnir um fjölskyldumeðlimi. Fyrirtækjaafmörkun helst á reglum, sögu, lyklum og ökutækjum.
+- Staðfest hingað til: 48 afmörkuð próf standast (þar á meðal 6 ný samhengi-/reglupróf og fyrirliggjandi ökutækja-/fjölskylduafturfararpróf). TypeScript og ESLint á útfærsluskrám standast. Ein TypeScript-villa í eyðublaðsviðburði lagfærð áður en staðfest var. `git diff --check` stenst.
+- Nýtt afmarkað raunpróf `scripts/local-testing/table-context.browser.cjs` notar fyrri localhost-þjón og sama eigandaaðgang. Það les eigandaskjalið skrifvarið en vistar drög í sérstöku staðbundnu próffyrirtæki. Fyrsta keyrsla stöðvaðist vegna rangrar innskráningarbiðar í prófunarskrift; biðin leiðrétt. Raunpróf er enn óstaðfest við þennan varðveislupunkt.
+- Tími: framhald merkt 15:23 af eiganda, en samfelldur virkur vinnutími frá því er ekki mældur. UTC-klukka staðfest 20:39:56 í þessari lotu; hlé/notkunarmörk eru ekki talin staðfestur vinnutími. Nánari lokatími bætist við niðurstöður.
+- Production, schema og G01 óbreytt. Engin AI-köll eða sjálfvirk bókun. Fyrri Webpack-smíð stendur sem grunnstaðfesting; nýjar breytingar eru ekki enn staðfestar með fullri lokasmíð. Fyrri Windows/Turbopack-takmörkun er óleyst og ekki endurprófuð hér.
+
 ## 2026-12-06 — Sameiginleg fylgiskjalamóttaka: staðbundin útfærsla og raunpróf
 
 ### Umfang og varðveisla fyrri vinnu
