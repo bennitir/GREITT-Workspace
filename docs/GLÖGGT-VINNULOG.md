@@ -12,6 +12,16 @@
 - Tími: framhald merkt 15:23 af eiganda, en samfelldur virkur vinnutími frá því er ekki mældur. UTC-klukka staðfest 20:39:56 í þessari lotu; hlé/notkunarmörk eru ekki talin staðfestur vinnutími. Nánari lokatími bætist við niðurstöður.
 - Production, schema og G01 óbreytt. Engin AI-köll eða sjálfvirk bókun. Fyrri Webpack-smíð stendur sem grunnstaðfesting; nýjar breytingar eru ekki enn staðfestar með fullri lokasmíð. Fyrri Windows/Turbopack-takmörkun er óleyst og ekki endurprófuð hér.
 
+### Lokastaðfesting eftir varðveislupunkt
+
+- Kóði, próf og framvinduskrá varðveitt í `a2821dc` (9 skrár, +282/-26).
+- Afmarkað raunpróf **PASS**: fyrri eigandaaðgangur skráðist inn; fyrirliggjandi XLSX-yfirlit opnað skrifvarið. Lína 5 sýndi Skattinn, 28.09.2026, 09/2026, BJE62, 30.531 kr. og óbreyttar forsendur (6,95 og 4393) með frumuheimildum. Engin tilbúin VSK-meðferð. Skjámynd yfirfarin; rétt XLSX-ending og „Lesið töflufrumskjal“ sýnileg.
+- Sérstakt próffyrirtæki 9/fylgiskjal 9 staðfesti í raunverulegu viðmóti að fyrirliggjandi staðfest regla forútfyllir kostnaðarlykil og myndar rekjanleg, óbókuð drög við skýra vistun bókara. Greiðslulína fær ekki sömu kostnaðarreglu. Engin fjölskyldueining virkjuð. Frumgögn borin saman fyrir/eftir og óbreytt; allar áður bókaðar prófeiningar óbreyttar. Engin AI-notkun, sjálfvirk bókun eða hydration-villa.
+- Staðbundni eigandaaðgangurinn og þjónarnir voru endurnýttir án endurræsingar eða breytinga á innskráningarkóða. Eigandaviðmót: `http://127.0.0.1:3126/fylgiskjol/2`. Raunprófið breytti ekki eigandahreyfingum.
+- Óstaðfest áfram: lokasamþykki eiganda á bættu vinnuflæði; Production/raunverulegar Storage-stillingar og Windows/Turbopack. Full Webpack-smíð nýju breytinganna í gangi við skráningu kl. 22:23 UTC. Fyrri 92 próf og fyrri raunpróf voru ekki endurtekin; 48 afmörkuð próf og nýtt viðmótspróf ná yfir þessa viðbót. Regla er aðeins boðin þegar staðfest þekking passar ótvírætt; engin ágiskun ef vantar heimildir.
+- Tímaskráning: klukkustaðfest bil 20:39:56–22:23:43 UTC, um 104 mínútur liðinn lotutími með heimilda-/verkfærabið. Þetta er ekki mældur nettóvinnutími og ekki fullyrðing um samfellda vinnu frá 15:23.
+- Lokasmíð nýju breytinganna staðfest 22:25 UTC: `npm run build -- --webpack`, exit 0, TypeScript og 72/72 síður. Aðeins fyrirliggjandi PDF-safnaviðvaranir (`pdfjs.version` / `unpdf import.meta`). Build notaði sérstaklega óvirka gagnagrunnsslóð og staðbundnar þjónustustillingar; engin Production-afhending. Liðinn klukkustaðfestur lotutími að lokaskráningu um 106 mínútur; Git-afhending kemur á eftir. Lokaskráning varðveitt í eftirfarandi docs-commit og bæði commit send á `origin/codex/shared-receipt-tables`; endanleg commit-auðkenni og samræming staðfest í verklokasvari.
+
 ## 2026-12-06 — Sameiginleg fylgiskjalamóttaka: staðbundin útfærsla og raunpróf
 
 ### Umfang og varðveisla fyrri vinnu
