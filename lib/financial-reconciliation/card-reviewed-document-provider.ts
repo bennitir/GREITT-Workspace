@@ -1,4 +1,5 @@
 import { normalizePartyText } from "./candidates";
+import { isTableMovement } from "../receipts/table-bank-policy";
 import {
   evaluateReviewedDocumentPair,
   type ReviewedDocumentCandidateInput,
@@ -191,6 +192,7 @@ function exactAmountDateFallbackCandidate(
   card: ReviewedDocumentCardInput,
   document: CardReviewedDocumentInput,
 ): Omit<CardReviewedDocumentCandidate, "strength" | "mutuallyUnique"> | null {
+  if (isTableMovement(document.extractionMetadata)) return null;
   const cardKey = cardReviewedDocumentExactSearchKey({ date: card.date, amount: card.amount });
   const documentKey = document.effectiveDate
     ? cardReviewedDocumentExactSearchKey({ date: document.effectiveDate, amount: document.totalAmount })
@@ -261,6 +263,7 @@ export function evaluateCardReviewedDocumentPair(
   document: CardReviewedDocumentInput,
   learningPatterns: readonly ReviewedDocumentLearningPattern[] = [],
 ): Omit<CardReviewedDocumentCandidate, "strength" | "mutuallyUnique"> | null {
+  if (isTableMovement(document.extractionMetadata)) return null;
   if (!Number.isSafeInteger(card.id) || !Number.isSafeInteger(card.paymentCardId)) return null;
   if (!Number.isFinite(card.date.getTime())) return null;
 

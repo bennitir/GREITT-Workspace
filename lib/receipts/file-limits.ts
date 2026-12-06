@@ -4,7 +4,7 @@ export const RECEIPT_SIZE_MESSAGE =
 export const RECEIPT_EMPTY_MESSAGE =
   "Tómar skrár eru ekki gild fylgiskjöl. Veldu aðra skrá.";
 export const RECEIPT_FILE_TYPE_MESSAGE =
-  "Aðeins PDF- og myndskrár eru leyfðar.";
+  "Veldu PDF, mynd, XLSX eða CSV.";
 
 // The browser picker is only a convenience. The server additionally checks
 // the uploaded bytes before parsing the document or writing it to Storage.
@@ -48,7 +48,9 @@ function metadataMatches(
 }
 
 function isSupportedReceiptFile(file: File): boolean {
-  return Object.values(RECEIPT_MEDIA_RULES).some((rule) => metadataMatches(file, rule));
+  return Object.values(RECEIPT_MEDIA_RULES).some((rule) => metadataMatches(file, rule)) ||
+    metadataMatches(file, { extensions: ["xlsx"], declaredMimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] }) ||
+    metadataMatches(file, { extensions: ["csv"], declaredMimes: ["text/csv", "text/plain", "application/vnd.ms-excel"] });
 }
 
 function ascii(bytes: Uint8Array, offset: number, length: number): string {

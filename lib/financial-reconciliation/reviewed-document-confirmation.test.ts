@@ -19,6 +19,7 @@ function fixture() {
     status: "UNRECONCILED",
   };
   const document = {
+    extractionMetadata: null as unknown,
     id: 175,
     receiptId: 175,
     reviewedAt: new Date("2026-08-01T12:00:00.000Z"),
@@ -194,5 +195,35 @@ test("a different confirmed owner blocks both the bank transaction and the revie
     });
     await assert.rejects(confirm(input, f.db));
     assert.equal(f.state.audits.length, 0);
+  }
+});
+
+test("table partial payments cannot settle a larger obligation; a standalone payment row can match exactly", async () => {
+  const f=fixture();
+  f.state.document.extractionMetadata={tableRow:{version:"TABLE_ROW_V1",kind:"PAYMENT",draft:{cashDirection:"OUT"}}};
+  f.state.bank.amount=decimal(-100);
+  f.state.document.totalAmount=1000;
+  await assert.rejects(confirm(input,f.db),/EXACT_AMOUNT/);
+  assert.equal(f.state.reconciliations.length,0);
+  f.state.document.totalAmount=100;
+  const first=await confirm(input,f.db),again=await confirm(input,f.db);
+  assert.equal(again.idempotent,true);assert.equal(first.reconciliationId,again.reconciliationId);
+  assert.equal(f.state.reconciliations.length,1);assert.equal(f.state.audits.length,1);
+});
+
+test("table refund direction is confirmed independently of the statement sign", async()=>{
+  const f=fixture();
+  f.state.document.extractionMetadata={tableRow:{version:"TABLE_ROW_V1",kind:"REFUND",draft:{cashDirection:"IN"}}};
+  await assert.rejects(confirm(input,f.db),/TABLE_PAYMENT_DIRECTION/);
+  assert.equal(f.state.audits.length,0);assert.equal(f.state.bank.status,"UNRECONCILED");
+  f.state.bank.amount=decimal(29755);
+  await confirm(input,f.db);await confirm(input,f.db);
+  assert.equal(f.state.reconciliations.length,1);assert.equal(f.state.audits.length,1);
+});
+
+test("table charges, totals and unconfirmed directions cannot masquerade as payments",async()=>{
+  for(const kind of ["ASSESSMENT","COST","INTEREST","BALANCE","UNKNOWN","PAYMENT"]){
+    const f=fixture();f.state.document.extractionMetadata={tableRow:{version:"TABLE_ROW_V1",kind,draft:{cashDirection:kind==="PAYMENT"?"NONE":"OUT"}}};
+    await assert.rejects(confirm(input,f.db),/TABLE_PAYMENT_DIRECTION/);assert.equal(f.state.reconciliations.length,0);
   }
 });

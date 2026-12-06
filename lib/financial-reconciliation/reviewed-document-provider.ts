@@ -1,4 +1,5 @@
 import { normalizePartyText } from "./candidates";
+import { tableBankMatchAllowed } from "../receipts/table-bank-policy";
 import {
   matchReviewedDocumentLearningPattern,
   type ReviewedDocumentLearningPattern,
@@ -30,6 +31,7 @@ export type ReviewedDocumentBankInput = {
 };
 
 export type ReviewedDocumentCandidateInput = {
+  extractionMetadata?: unknown;
   documentId: number;
   receiptId: number;
   reviewedAt: Date;
@@ -221,6 +223,7 @@ export function evaluateReviewedDocumentPair(
   if (!Number.isFinite(document.reviewedAt.getTime())) return null;
   if (!document.effectiveDate || !Number.isFinite(document.effectiveDate.getTime())) return null;
   if (document.hasPrimaryFinancialEvent) return null;
+  if (!tableBankMatchAllowed(document.extractionMetadata, bank.amount)) return null;
 
   const evidenceKind = evidenceKindForReviewedDocumentType(document.documentType);
   if (!evidenceKind) return null;

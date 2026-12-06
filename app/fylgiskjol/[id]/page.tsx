@@ -36,6 +36,8 @@ import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
 import ReceiptDuplicateEvidence from "@/components/ReceiptDuplicateEvidence";
 import { submitSuggestion } from "@/app/actions/suggestionActions";
 import TraceDetails from "./TraceDetails";
+import TableReceiptPanel from "@/components/TableReceiptPanel";
+import { isTableFile, tableSource } from "@/lib/receipts/table-source";
 
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -200,6 +202,7 @@ perf("accounts");
 
 
 const companyAccess = await getCompanyAccess(companyId);
+if (!companyAccess.allowed) notFound();
 perf("company access");
 const canBook = companyAccess.canBook ?? false;
 const canDelete = companyAccess.canDelete ?? false;
@@ -304,6 +307,14 @@ const canEdit = companyAccess.canWrite ?? false;
 perf("receipt graph query");
 if (!receipt) {
   notFound();
+}
+const isTableReceipt = isTableFile(receipt.fileName) || Boolean(tableSource(receipt.deterministicData));
+if (isTableReceipt && !selectedDocumentId) {
+  return <main className="mx-auto max-w-[1400px] p-4">
+    <h1 className="text-2xl font-bold">{receipt.fileName ?? "Töflufylgiskjal"}</h1>
+    <div className="my-3 flex gap-5"><Link className="text-blue-700 underline" href="/fylgiskjol">Fylgiskjöl</Link><Link className="text-blue-700 underline" href={`/fylgiskjol/${receipt.id}/frumskjal`}>Óbreytt frumskrá</Link></div>
+    <TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping} />
+  </main>;
 }
 
 // Rekjanleiki: lesum það sem GLÖGGT hefur þegar varðveitt.
@@ -606,6 +617,8 @@ perf("next review lookup / ready to render");
   
     return (
   <main className="w-full max-w-[1400px] mx-auto p-4">
+    {isTableReceipt && <TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping ?? false} selectedDocumentId={selectedDocumentId} />}
+    <div id="bokun" />
     <div className="mb-4 flex flex-wrap items-center gap-3 border-b pb-4">
       <span className="font-semibold">
         {receipt.company.name}
@@ -697,7 +710,7 @@ perf("next review lookup / ready to render");
         )}
       </div>
     </TraceDetails>
-{!isManualBookedReceipt &&
+{!isTableReceipt && !isManualBookedReceipt &&
   !receipt.aiDetectedDocuments.some(
     (document) =>
       document.voucherNumber !== null ||
@@ -941,7 +954,7 @@ perf("next review lookup / ready to render");
 </div>
         </div>
 
-        {originalFileUrl && (
+        {originalFileUrl && !isTableReceipt && (
           <div className="lg:sticky lg:top-4">
             <ReceiptReviewSourceViewer
               sourceUrl={originalFileUrl}
@@ -1167,7 +1180,7 @@ perf("next review lookup / ready to render");
                                   )}
                               </div>
 
-                              {canEdit &&
+                              {canEdit && !isTableReceipt &&
                                 !document.duplicateMarkedAt &&
                                 !document.disposedAt &&
                                 (!latestInsightItem ||
@@ -1221,7 +1234,7 @@ perf("next review lookup / ready to render");
                                   </div>
                                 )}
 
-                              {canEdit &&
+                              {canEdit && !isTableReceipt &&
                                 !document.duplicateMarkedAt &&
                                 !document.disposedAt &&
                                 (!latestInsightItem ||
@@ -2023,7 +2036,7 @@ perf("next review lookup / ready to render");
   </div>
 ) : document.documentRole === "BOOKABLE" ? (
   <>
-    {canEdit &&
+    {canEdit && !isTableReceipt &&
       !document.reviewedAt &&
       !document.approvedAt &&
       document.voucherNumber == null &&
@@ -2114,7 +2127,7 @@ perf("next review lookup / ready to render");
       accounts={accounts}
       vatRegistered={receipt.company.vatRegistered}
       vatDeduction={readVatDeductionForUi(document.extractionMetadata)}
-      wholeKronur={ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY}
+      wholeKronur={isTableReceipt || ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY}
       extractedVatAmount={readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
       date={document.date}
       totalAmount={document.totalAmount}

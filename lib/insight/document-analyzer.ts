@@ -634,6 +634,9 @@ function normalizeResult(
 export async function analyzeDocumentForInsight(
   input: AnalyzeInsightDocumentInput,
 ): Promise<InsightDocumentAnalysisResult> {
+  if (/\.(xlsx|csv)$/i.test(input.storagePath?.trim() || input.filePath?.trim() || "")) {
+    throw new Error("Töflufylgiskjöl eru unnin án AI.");
+  }
   const processingVersion =
     input.processingVersion.trim();
 

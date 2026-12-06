@@ -9,6 +9,7 @@ import { getCurrentInterfaceLanguage } from "@/lib/i18n/current-language";
 import { uiText } from "@/lib/i18n/ui";
 
 import ImageDocumentViewer from "./ImageDocumentViewer";
+import { isTableFile } from "@/lib/receipts/table-source";
 
 export default async function FrumskjalPage({
   params,
@@ -49,7 +50,7 @@ export default async function FrumskjalPage({
       : null;
   const selectedDocumentId = documentParam ? Number(documentParam) : null;
 
-  if (!access) {
+  if (!access.allowed) {
     notFound();
   }
 
@@ -153,7 +154,13 @@ export default async function FrumskjalPage({
           </div>
         )}
 
-        {isPdf ? (
+        {isTableFile(receipt.fileName) ? (
+          <div className="rounded border p-5">
+            <p>Frumskráin er varðveitt óbreytt. Frumugildi og bókunareiningar eru sýnd í töfluyfirferð.</p>
+            <Link className="mt-3 inline-block text-blue-700 underline" href={backHref}>Opna töfluyfirferð</Link>
+            <a className="ml-5 text-blue-700 underline" href={originalFileUrl} download>Sækja óbreytta frumskrá</a>
+          </div>
+        ) : isPdf ? (
           <div className="flex justify-center">
             <div className="w-full max-w-[900px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
               <object

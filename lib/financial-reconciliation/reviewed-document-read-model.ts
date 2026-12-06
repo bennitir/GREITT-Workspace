@@ -12,6 +12,7 @@ export type ReviewedDocumentReadEntityLink = {
 };
 
 export type ReviewedDocumentReadRow = {
+  extractionMetadata?: unknown;
   id: number;
   receiptId: number;
   reviewedAt: Date | null;
@@ -171,6 +172,7 @@ export function materializeCanonicalReviewedDocuments(
     );
 
     return [{
+      extractionMetadata: row.extractionMetadata,
       documentId: row.id,
       receiptId: row.receiptId,
       reviewedAt: row.reviewedAt,

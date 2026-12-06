@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "../../app/generated/prisma/client";
+import { isTableMovement } from "../receipts/table-bank-policy";
 import { buildReviewedDocumentLearningObservation } from "./reviewed-document-learning";
 
 export type ConfirmCardReviewedDocumentInput = {
@@ -72,6 +73,9 @@ export async function confirmCardReviewedDocumentReconciliation(
           throw new Error("PAIR_NOT_FOUND_IN_COMPANY");
         }
         if (!document.reviewedAt) throw new Error("DOCUMENT_NOT_REVIEWED");
+        // The table workflow confirms bank cash direction, not a card issuer's
+        // polarity convention. Do not silently reinterpret it as card evidence.
+        if (isTableMovement(document.extractionMetadata)) throw new Error("TABLE_MOVEMENT_REQUIRES_BANK_RECONCILIATION");
         if (document.reviewedContentRevision !== document.contentRevision) {
           throw new Error("DOCUMENT_REVIEW_STALE");
         }

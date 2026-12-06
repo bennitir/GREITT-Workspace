@@ -18,6 +18,7 @@ function fixture() {
     status: "UNRECONCILED",
   };
   const document = {
+    extractionMetadata: null as unknown,
     id: 601,
     receiptId: 601,
     reviewedAt: new Date("2026-03-10T12:00:00.000Z"),
@@ -134,6 +135,14 @@ function fixture() {
 
   return { db, get state() { return state; } };
 }
+
+test("table movement cannot bypass bank direction and ownership through card confirmation", async () => {
+  const f = fixture();
+  f.state.document.extractionMetadata = { tableRow: { version: "TABLE_ROW_V1", kind: "REFUND", draft: { cashDirection: "IN" } } };
+  await assert.rejects(confirm(input, f.db), /TABLE_MOVEMENT_REQUIRES_BANK_RECONCILIATION/);
+  assert.equal(f.state.reconciliations.length, 0);
+  assert.equal(f.state.audits.length, 0);
+});
 
 test("card/document confirmation creates canonical reconciliation, audit and learning fact", async () => {
   const f = fixture();

@@ -99,6 +99,7 @@ export default function ReceiptCreateForm() {
     });
 
     let savedCount = 0;
+    const savedReceipts: number[] = [];
     let skippedCount = 0;
     const otherErrors: string[] = [];
 
@@ -115,7 +116,8 @@ export default function ReceiptCreateForm() {
 
         receiptData.append("file", file);
 
-        await createReceipt(receiptData);
+        const result = await createReceipt(receiptData);
+        savedReceipts.push(result.receiptId);
         savedCount++;
       },
       () => {
@@ -173,7 +175,7 @@ export default function ReceiptCreateForm() {
       return;
     }
 
-    router.push("/fylgiskjol");
+    router.push(savedReceipts.length === 1 && /\.(xlsx|csv)$/i.test(files[0].name) ? `/fylgiskjol/${savedReceipts[0]}` : "/fylgiskjol");
     router.refresh();
   }
 
@@ -297,7 +299,7 @@ export default function ReceiptCreateForm() {
           }}
         >
           <p className="mb-2 text-sm text-slate-700">
-            Dragðu PDF- eða myndskrár hingað eða veldu þær úr tölvunni.
+            Dragðu PDF, myndir, XLSX eða CSV hingað eða veldu úr tölvunni.
             Nýtt val bætist við fyrri skrár.
           </p>
           <input
@@ -305,7 +307,7 @@ export default function ReceiptCreateForm() {
             ref={fileInputRef}
             name="file"
             type="file"
-            accept="application/pdf,image/*"
+            accept="application/pdf,image/*,.xlsx,.csv"
             multiple
             disabled={isSubmitting}
             onChange={(event) => {

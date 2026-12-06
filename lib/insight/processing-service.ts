@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isTableFile } from "@/lib/receipts/table-source";
 
 type JsonPrimitive = string | number | boolean | null;
 
@@ -130,8 +131,12 @@ async function validateTargets(
     },
     select: {
       id: true,
+      fileName: true,
     },
   });
+  if (receipts.some(receipt => isTableFile(receipt.fileName))) {
+    throw new Error("Töflufylgiskjöl eru unnin án AI og fara ekki í Innsýn-vinnsluröð.");
+  }
 
   const validReceiptIds = new Set(
     receipts.map((receipt) => receipt.id),

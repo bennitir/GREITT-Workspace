@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isTableFile } from "@/lib/receipts/table-source";
 import { extractPersonKennitolur } from "@/lib/core/kennitala";
 import { extractTextFromPdfBuffer } from "@/lib/core/pdf-text";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -172,6 +173,10 @@ export async function queueInsightForDocument(
 
   if (!document) {
     throw new Error("Skjalið fannst ekki.");
+  }
+
+  if (isTableFile(document.receipt.fileName)) {
+    return { created: false, requiresPrivacyConfirmation: false, personCount: 0, jobId: null, itemId: null, status: "AI_DISABLED", message: "Töflufylgiskjöl eru unnin án AI." };
   }
 
   if (

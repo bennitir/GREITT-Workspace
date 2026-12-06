@@ -1,4 +1,5 @@
 import { assertNoHouseholdExpense } from "./household-expense-service";
+import { tableBankMatchAllowed } from "../receipts/table-bank-policy";
 import { Prisma, type PrismaClient } from "../../app/generated/prisma/client";
 import {
   buildReviewedDocumentLearningObservation,
@@ -89,6 +90,9 @@ export async function confirmBankReviewedDocumentReconciliation(
           throw new Error("PAIR_NOT_FOUND_IN_COMPANY");
         }
         await assertNoHouseholdExpense(tx, companyId, bankTransactionId);
+        if (!tableBankMatchAllowed(document.extractionMetadata, bank.amount.toString())) {
+          throw new Error("TABLE_PAYMENT_DIRECTION_OR_ROLE_MISMATCH");
+        }
         if (!document.reviewedAt) throw new Error("DOCUMENT_NOT_REVIEWED");
         if (document.reviewedContentRevision !== document.contentRevision) {
           throw new Error("DOCUMENT_REVIEW_STALE");

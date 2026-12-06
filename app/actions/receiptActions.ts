@@ -28,7 +28,10 @@ import {
   tryParseDeterministicPageReceiptBundle,
   extractDeterministicPurchaseLinesForTemplate,
 } from "@/lib/receipts/ingestion";
-import { assertReceiptContent, assertReceiptSize } from "@/lib/receipts/file-limits";
+import { assertReceiptSize } from "@/lib/receipts/file-limits";
+import { validateReceiptUpload } from "@/lib/receipts/file-content";
+import { isTableFile, tableSource, tableHasUnconfirmedSheets } from "@/lib/receipts/table-source";
+import { assertTableBookingEntries, tableRowEvidence } from "@/lib/receipts/table-workflow";
 import {
   requireActiveCompanyWriteAccess,
   requireActiveCompanyPrepareBookkeepingAccess,
@@ -246,7 +249,7 @@ async function saveReceiptFile(
 ) {
   assertReceiptSize(file.size);
   const buffer = providedBuffer ?? Buffer.from(await file.arrayBuffer());
-  const verifiedContentType = assertReceiptContent(file, buffer);
+  const verifiedContentType = validateReceiptUpload(file, buffer).contentType;
   const safeFileName = file.name
     .replace(/ð/gi, "d")
     .replace(/þ/gi, "th")
@@ -498,7 +501,7 @@ export async function createReceipt(formData: FormData) {
 
   assertReceiptSize(file.size);
   const buffer = Buffer.from(await file.arrayBuffer());
-  assertReceiptContent(file, buffer);
+  const validatedUpload = validateReceiptUpload(file, buffer);
   const fileHash = crypto
     .createHash("sha256")
     .update(buffer)
@@ -525,7 +528,7 @@ export async function createReceipt(formData: FormData) {
   }
   const workflow = await getBookkeepingWorkflowSettings(companyId);
   const analysisScheduled =
-    processingMode === "AUTO" && workflow.preparationMode !== "MANUAL";
+    !validatedUpload.table && processingMode === "AUTO" && workflow.preparationMode !== "MANUAL";
 
   const existingFile = await prisma.receipt.findFirst({
     where: {
@@ -542,7 +545,10 @@ export async function createReceipt(formData: FormData) {
   // Gögn fyrst: PDF-textalag og einfaldar deterministic vísbendingar eru lesnar
   // áður en nokkurt AI-kall fer af stað. Myndir/skönnuð PDF halda áfram örugglega
   // með tómt snapshot og fá sjónrænan lestur síðar.
-  const sourceSnapshot = await buildReceiptSourceSnapshot({
+  const sourceSnapshot = validatedUpload.table ? {
+    sourceText: null, sourceTextHash: null, sourceTextSource: "TABLE_SOURCE_V1",
+    deterministicData: JSON.parse(JSON.stringify({ tableSource: validatedUpload.table })),
+  } : await buildReceiptSourceSnapshot({
     fileName: file.name,
     buffer,
   });
@@ -559,7 +565,7 @@ export async function createReceipt(formData: FormData) {
           : null,
         description:
           String(formData.get("description") || "").trim() ||
-          "Ólesið fylgiskjal",
+          (validatedUpload.table ? "Tafla bíður yfirferðar" : "Ólesið fylgiskjal"),
         amount: formData.get("amount") ? Number(formData.get("amount")) : 0,
         receiptNumber: receiptNumber || null,
         companyId,
@@ -689,6 +695,9 @@ export async function createReceipt(formData: FormData) {
 export async function createManualReceipt(formData: FormData) {
   await requireActiveCompanyPrepareBookkeepingAccess();
   const file = formData.get("file");
+  if (file instanceof File && isTableFile(file.name)) {
+    throw new Error("Notaðu Nýtt fylgiskjal fyrir XLSX og CSV svo hver hreyfing fari í sérstaka yfirferð áður en bókað er.");
+  }
 
 
   const cookieStore = await cookies();
@@ -1217,6 +1226,10 @@ async function analyzeReceiptWithAIInternal(
 
   if (!receipt) {
     throw new Error("Fylgiskjal fannst ekki.");
+  }
+
+  if (isTableFile(receipt.fileName) || tableSource(receipt.deterministicData)) {
+    throw new Error("Töflufylgiskjöl eru lesin án AI. Opnaðu töfluyfirferð fylgiskjalsins.");
   }
 
   // Varðveitum handvirkt staðfest lánsnúmer yfir endurlestur.
@@ -6078,6 +6091,10 @@ export async function applyConfirmedBookingSuggestions(
   }
 
   markStage("authorization_and_document");
+  if (tableRowEvidence(document.extractionMetadata)) {
+    const accounts = await prisma.account.findMany({ where: { companyId, isActive: true }, select: { number: true, entryRole: true } });
+    assertTableBookingEntries(document.extractionMetadata, document.bookingEntries, accounts);
+  }
   // Deferred: PDF recovery belongs to learning, not the review commit.
   const prepareLearningMetadata = async () => {
     // Öryggisnet fyrir eldri safnskjöl: ef UI-hydration hefur ekki þegar lesið
@@ -7529,6 +7546,10 @@ if (!document.date) {
 }
 
   perf("prechecks");
+  if (tableRowEvidence(document.extractionMetadata)) {
+    const accounts = await prisma.account.findMany({ where: { companyId: document.receipt.companyId, isActive: true }, select: { number: true, entryRole: true } });
+    assertTableBookingEntries(document.extractionMetadata, document.bookingEntries, accounts);
+  }
 
   if (document.receiptNumber) {
     await prepareReceiptNumberDocumentInstancesForBooking({
@@ -7946,7 +7967,7 @@ const remainingUnapproved =
     },
   });
 
-if (remainingUnapproved === 0) {
+if (remainingUnapproved === 0 && !tableHasUnconfirmedSheets(tableSource(document.receipt.deterministicData))) {
   await tx.receipt.update({
     where: {
       id: document.receiptId,
@@ -8044,6 +8065,9 @@ export async function approveManualReceipt(
     throw new Error("Fylgiskjal fannst ekki.");
   }
 
+  if (isTableFile(receipt.fileName) || tableSource(receipt.deterministicData)) {
+    throw new Error("Bóka þarf hverja töflueiningu sérstaklega eftir yfirferð.");
+  }
   if (receipt.status === "APPROVED") {
   throw new Error("Þetta fylgiskjal hefur þegar verið bókað.");
 }
@@ -8717,6 +8741,7 @@ export async function updateDetectedDocumentEntries(
       (account) => account.number
     )
   );
+  assertTableBookingEntries(document.extractionMetadata, entries, document.receipt.company.accounts);
 
   if (document.receipt.company.vatRegistered !== true) {
     const vatAccountNumbers = new Set(
@@ -8959,6 +8984,10 @@ export async function rebuildDetectedDocumentBookingSuggestion(documentId: numbe
 
   await requireCompanyBookAccess(document.receipt.companyId);
 
+  if (tableRowEvidence(document.extractionMetadata)) {
+    throw new Error("Leiðréttu töfluhreyfingu í bókunarlínum og töfluyfirferð. Frumgögn hennar eru ekki endurbyggð úr vörusögu.");
+  }
+
   if (
     document.documentRole !== "BOOKABLE" ||
     document.reviewedAt ||
@@ -9085,6 +9114,7 @@ export async function deleteDetectedDocument(documentId: number) {
       where: { id: documentId, receipt: { companyId } },
       select: {
         receiptId: true,
+        extractionMetadata: true,
         contentRevision: true,
         reviewedAt: true,
         approvedAt: true,
@@ -9092,6 +9122,7 @@ export async function deleteDetectedDocument(documentId: number) {
       },
     });
     if (!document) throw new Error("Greint fylgiskjal fannst ekki.");
+    if (tableRowEvidence(document.extractionMetadata)) throw new Error("Varðveittu töfluhreyfingu án bókunar í töfluyfirferð svo rekjanleiki í frumskjal haldist.");
     assertUnpostedDocument(document);
     const parent = await tx.receipt.findFirst({
       where: { id: document.receiptId, companyId },

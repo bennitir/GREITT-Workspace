@@ -67,6 +67,12 @@ function canonicalFacts(overrides: Partial<CardCanonicalDocumentFacts> = {}): Ca
   };
 }
 
+test("table movements are excluded from card matching and exact-amount fallback", () => {
+  const movement = document({ extractionMetadata: { tableRow: { version: "TABLE_ROW_V1", kind: "PAYMENT" } } });
+  assert.equal(evaluateCardReviewedDocumentPair(card(), movement), null);
+  assert.deepEqual(buildCardReviewedDocumentCandidateGraph([card()], [movement]), []);
+});
+
 test("Visa merchant suffix + exact amount/date produces a unique strong candidate", () => {
   const resolutions = buildCardReviewedDocumentCandidateGraph([card()], [document()]);
   assert.equal(resolutions.length, 1);
