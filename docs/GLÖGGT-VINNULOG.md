@@ -1,5 +1,47 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-06 — Sameiginleg fylgiskjalamóttaka: staðbundin útfærsla og raunpróf
+
+### Umfang og varðveisla fyrri vinnu
+
+- Haldið áfram í `C:\GLÖGGT` á `codex/shared-receipt-tables`, frá `aa86ffc`. Fyrirliggjandi breytingar frá 05.12 varðveittar og nýttar; verkefnið ekki endurræst. Aðgangsleiðin er núverandi **Nýtt fylgiskjal** og núverandi fylgiskjalayfirferð, engar sérstakar prufusíður.
+- PDF/myndir halda fyrri innihaldsprófun. XLSX/CSV fara í afmarkaðan töflulestur með sömu SheetJS-safneiningu og fyrirliggjandi Excel-innflutningur. Engin ný þjónusta eða sjálfstætt innflutningskerfi.
+- Engin breyting á Prisma-schema, migration, Production-gagnagrunni eða Production-afhending. G01 óbreytt. Allar nýjar gagnaskriftir vegna raunprófa takmarkaðar við einangraðan staðbundinn prófunargrunn; eldri raunbókunum ekki breytt.
+
+### Hönnun og rekjanleiki
+
+- Frumskrá vistast óbreytt með SHA-256. `Receipt.deterministicData.tableSource` varðveitir vinnublöð, frumulén, gagnagerðir, nákvæm lesin gildi, birtingartexta og formúlutexta. Formúlur eru ekki keyrðar. Afleiddar dagsetningar/fjárhæðir og handvirk bókunardrög eru aðskilin frá frumgildum.
+- Sjálfvirk tillaga að fyrirsagnarlínu, dálkum og talnasniði; bókari leiðréttir og staðfestir. Staðfestar dálkatengingar eru endurnýtanlegar innan sama fyrirtækis, með samþykki bókara, í fyrirliggjandi `AuditEvent`. Staðfesting hvers vinnublaðs er útgáfustýrð og endurtekning/samtímis staðfesting myndar ekki fleiri einingar.
+- Hreyfingayfirlit myndar eina óbókaða `AiDetectedDocument`-einingu á hverja gagnalínu. Einstakur reikningur úr töflu myndar eina einingu með vísunum í allar frumlínur; kerfið leggur ekki reikningslínur og samtölur sjálfkrafa saman. `extractionMetadata.tableRow` tengir hverja einingu við skráarhash, vinnublað, línur, dálkatengingar, frumgildi og afleiðslu.
+- Kostnaður, álagning, greiðsla, leiðrétting, endurgreiðsla og vextir eru aðgreind. Formerki eitt ákvarðar hvorki tegund né greiðslustefnu. Bókari velur reikningslykla og bókunarfjárhæð í heilum krónum; frávik/óvissa krefst skýringar. Engin þögul námundun frumgilda og engin sjálfvirk bókun. Stöður/samtölur má afgreiða sem varðveitta heimild án bókunar.
+- Hver eining hefur sjálfstæð drög, yfirferð, bókun og afstemmingu. Hlutavinnsla helst eftir endurhleðslu; óunnin vinnublöð halda frumskjalinu opnu. Flokkun/greiðslustefnu óbókaðra draga má leiðrétta með skýringu og nýrri yfirferð, en ekki bókaðra eða afstemmdra eininga. Töflulínum er ekki eytt og þær eru ekki endurbyggðar úr vörusögu.
+- Talnabirting er samræmd á þjóni og í vafra, óháð ICU-stuðningi vafrans við íslensku. Þetta leiðréttir staðfesta hydration-villu; lesin gildi eru ekki breytt við birtingu.
+
+### Tvíritavarnir, öryggi og heimildir
+
+- Fyrri skráarhash-vörn gildir áfram. Línufingrafar notar alla upprunalega dálka og þolir breytta dálkaröð/línustaðsetningu í skarandi yfirlitum. Mögulegt tvírit verður sýnilegt til yfirferðar og fær ekki ný drög sjálfkrafa. Breytt/ófullnægjandi auðkenni krefjast áfram bókaraákvörðunar; þetta er ekki fullyrðing um að öll merkingarleg tvírit greinist.
+- Greiðslur/endurgreiðslur nota uppgjörslykla, ekki nýja kostnaðar- eða tekjufærslu. Fyrirliggjandi bankatenging er aðeins heimil fyrir staðfesta greiðslu/endurgreiðslu, rétta stefnu og nákvæma fjárhæð; ein hlutagreiðsla má ekki afgreiða stærri heildarskuld. Fyrri eignarhalds-, endurtekningar- og ofráðstöfunarvarnir haldast. Nýjar töflueiningar fara ekki um kortatengingar sem túlka formerki með öðrum hætti.
+- Þjónsaðgerðir staðfesta virkt fyrirtæki og viðeigandi undirbúnings-/yfirferðarheimild; fyrirliggjandi bókunar- og afstemmingarheimildir gilda áfram. Allar fyrirspurnir um gögn, reikningslykla og endurnýtanlegar tengingar eru fyrirtækjaafmarkaðar.
+- XLSX: ZIP-bygging, raunveruleg afþjöppun, CRC, stærðarmörk og fjöldi færslna/frumna yfirfarin áður en lesari tekur við. Makróskrám, innfelldum hlutum, ytri tengslum, DTD/entities, dulkóðun og ZIP64 hafnað. CSV er UTF-8 með tilvitnunum, línuskiptum og aðgreiningu sem textagildum. Sameiginleg 3 MiB skráarmörk haldast; mest 20 MiB afþjappað, 20 blöð, 10.000 línur, 100 dálkar og 100.000 frumur. Mest 1.000 hreyfingar staðfestar á vinnublaði.
+- Töfluskrár fara ekki í AI-röð, endurlestur með AI eða Innsýn-greiningu. Vörnin er á þjónshlið, ekki eingöngu falinn hnappur.
+
+### Staðfest próf
+
+- Viðmiðunarskjal lesið skrifvarið: `Hreyfingar_02.12.2026_20_42.xlsx`, fannst undir `Stulli\reikningar sept-okt\reikningar sem bárust í pósti`. SHA-256 `ee6e6a91063b9563da55dc7bfc8bfb5fbe6683141ba674d7e6e94c77cb0ce3a0`. Frumskrá og vistuð skrá borin saman bæti fyrir bæti. Einkagögn/skjámyndir eru ekki sett í Git.
+- Raunverulegt GLÖGGT-viðmót keyrt staðbundið á porti 3126, Chrome/Playwright, með fyrirliggjandi PostgreSQL 17 á porti 55434 og einangruðum grunni `gloggt_table_receipts_20261205`. Aðeins skráageymsluþjónustan var hermd staðbundið; síður, aðgerðir, heimildir, lotur og gagnagrunnsskrif voru raunveruleg. Prófunarskriftir eru undir `scripts/local-testing/`.
+- Grunnraunpróf: PASS. Sjálfvirk dálkagreining viðmiðunarskjals, 20 sjálfstæðar hreyfingar, handvirk drög, skýr yfirferð og ein handvirk bókun í próffyrirtæki. 19 einingar áfram óunnar eftir endurhleðslu. Fyrirtækjaaðskilnaður prófaður bæði í síðu og endurspilaðri þjónsaðgerð; VIEWER hafnað þótt gömul capability-gildi væru enn sönn. Endurtekin skrá, engin AI-vinnsla og talnabirting/hydration staðfest.
+- Viðbótarraunpróf: PASS. CSV-innhleðsla, endurnýttar dálkatengingar, tvær samtímis staðfestingar (aðeins önnur gildir), skarandi yfirlit merkt sem mögulegt tvírit, leiðrétt flokkun með audit-sögu, samtala varðveitt án bókunar og einn reikningur með þremur frumlínum. Áður bókuð prófeining borin saman fyrir/eftir og óbreytt. Engin sjálfvirk bókun og engin AI-notkun.
+- 92 afmörkuð sjálfvirk próf staðfest í lokaprófunum: töflulestur/frumgildi, eldri PDF-/myndavarnir, skráarmörk, bankatengingar/hlutagreiðslur/endurgreiðslur, kortavarnir og fyrirliggjandi afstemmingarsamningar. Í sameiginlegri keyrslu náðust 85 próf en ein prófskrá stöðvaðist samhliða endurmyndun Prisma-client; sú skrá var keyrð sérstaklega og öll 7 prófin stóðust án kóðabreytinga. Ekki fullyrt um nákvæma orsök fyrri stöðvunar.
+- TypeScript án incremental-cache og ESLint á nýju útfærsluskránum standast. `git diff --check` stenst. Fyrra viðbótarraunpróf stöðvaðist á óljósu heiti valreits; aðgengisheitinu var bætt við og allt viðbótarraunprófið síðan staðfest.
+
+### Óstaðfest og afhendingarmörk
+
+- Production og raunverulegar Supabase Storage MIME-/aðgangsstillingar hafa ekki verið prófaðar eða breytt. Bankastaðfestingarprófin nota hermt transaction-lag; bankatenging gegnum raunverulegt bankaviðmót og handvirkt samþykkispróf eiganda bíða. G01 var ekki opnað eða sniðgengið. Ekki var framkvæmt sjálfstætt raunpróf með mörgum vinnublöðum eða öllum 1.000 hreyfingum hámarksins.
+- Fullt `npm run build` stöðvaðist fyrst á Google-leturhleðslu innan sandkassa og síðan, með netheimild, á Turbopack CSS-undirferli á Windows. `npm run build -- --webpack` lauk með exit 0, TypeScript og öllum 72 static-síðunum, kl. um 09:36. Fyrirliggjandi viðvaranir um `pdfjs.version` og `unpdf import.meta` voru ekki leystar í þessu afmarkaða verkefni. Turbopack-smíð er enn óstaðfest; Webpack-próf er ekki fullyrðing um að hún standist.
+- Tímaskráning 06.12: fyrri lota um 08:32–09:38 UTC (66 mínútur); lokafrágangur 14:18–14:24 UTC (7 mínútur að lokaskráningu, Git-flutningur kemur á eftir). Þetta er liðinn lotutími með smíða-/heimildabið, ekki sérstaklega mældur nettóvinnutími. Bið 09:38–14:18 og næturbið eru ekki taldar vinna. Nákvæmur virkur tími fyrri vinnu 05.12 liggur ekki fyrir.
+- Kóðacommit `c20853cd0e8236cbbfcae5301706e1a9ed59be50` varðveitir útfærsluna og prófin (28 skrár, +1004/-22). Lokafrágangur 14:18 staðfesti það commit og að aðeins þessi vinnulógur væri ócommit-aður. Vinnulógur varðveittur í eftirfarandi skjalfestingarcommit og greinin `codex/shared-receipt-tables` send á GitHub; main óbreytt. Production-afhending bíður samþykkis eiganda. Engin gagnagrunnsbreyting er nauðsynleg fyrir útfærsluna.
+- Staðbundið viðmót ræst aftur fyrir eiganda, án endurkeyrslu prófa eða lokasmíðar: `http://127.0.0.1:3126/fylgiskjol/2`; ný móttaka `/fylgiskjol/nytt`. Venjuleg innskráning sérstaks staðbundins prófbókara og opnun Töfluyfirferðar staðfest. Aðgangsupplýsingar eru í `.scratch/table-receipts/EIGANDI-ADGANGUR.txt` og fara ekki í Git. Bakgrunnsþjónn bindur aðeins 127.0.0.1, notar sama einangraða prófunargrunn og staðbundna skráageymsluhermun. Frumskjal viðmiðunaryfirlitsins endurhlaðið í þá hermun með hash-staðfestingu. Þjónninn er fyrir þessa prófunarlotu; ný innhlöðnar skrár í hermun eru ekki varanleg Production-geymsla. Enginn forritakóði breyttist við þennan lokafrágang.
+
 ## 2026-12-05 — Nova-raunpróf og uppruni fjárhæða staðfest
 
 - Git-samræming lokið: staðbundið main fast-forwardað úr `6b2e2f7` í `c1c9141` (staðfest raunpróf og upprunagreining). Push á GitHub main úr `cf9eb66` í `c1c9141` og á lagfæringargrein úr `624ef3f` í `c1c9141` tókst. Aðalmappan er á main. Eini munur frá virkum Production-source `624ef3f` er canonical vinnulógur; þessi viðbót skráir samræminguna í sérstöku skjalfestingarcommit. Engin ný Production-virkjun vegna skjalfestingar. Afmarkað námundunar-/vistunar-/hleðsluraunpróf stenst; lokabókun er áfram á ábyrgð bókara og var ekki framkvæmd.
