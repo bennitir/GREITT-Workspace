@@ -7,6 +7,31 @@ export function tableRowEvidence(metadata: unknown): TableRowEvidence | null {
   const row = (metadata as { tableRow?: TableRowEvidence }).tableRow;
   return row?.version === "TABLE_ROW_V1" ? row : null;
 }
+export function tableStatementDeferralIds(
+  documents: {
+    id: number;
+    extractionMetadata: unknown;
+    approvedAt: Date | null;
+    voucherNumber: number | null;
+    disposedAt: Date | null;
+    disposition: string | null;
+    needsAttentionAt: Date | null;
+    reviewedAt?: Date | null;
+    bookingEntries?: unknown[];
+  }[],
+) {
+  return documents
+    .filter((document) => {
+      const evidence = tableRowEvidence(document.extractionMetadata);
+      return evidence?.mapping?.documentType === "STATEMENT" &&
+      document.approvedAt === null &&
+      document.voucherNumber === null &&
+      document.disposedAt === null &&
+      document.disposition === null &&
+      document.needsAttentionAt === null;
+    })
+    .map((document) => document.id);
+}
 export function tableRows(source: TableSource) {
   return source.sheets[source.mapping.sheet].rows.filter(r => r.number > source.mapping.header && r.cells.some(c => c.value !== null && String(c.value).trim() !== ""));
 }

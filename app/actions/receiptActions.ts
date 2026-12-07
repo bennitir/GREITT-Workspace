@@ -31,7 +31,11 @@ import {
 import { assertReceiptSize } from "@/lib/receipts/file-limits";
 import { validateReceiptUpload } from "@/lib/receipts/file-content";
 import { isTableFile, tableSource, tableHasUnconfirmedSheets } from "@/lib/receipts/table-source";
-import { assertTableBookingEntries, tableRowEvidence } from "@/lib/receipts/table-workflow";
+import {
+  assertTableBookingEntries,
+  tableRowEvidence,
+  tableStatementDeferralIds,
+} from "@/lib/receipts/table-workflow";
 import {
   requireActiveCompanyWriteAccess,
   requireActiveCompanyPrepareBookkeepingAccess,
@@ -9308,6 +9312,71 @@ export async function markReceiptNeedsAttention(
   revalidatePath(`/fylgiskjol/${receiptId}`);
   revalidatePath("/fylgiskjol");
   revalidatePath("/stjornbord");
+}
+
+export async function deferTableStatement(receiptId: number) {
+  const companyId = await requireActiveCompanyBookAccess();
+  const changedCount = await prisma.$transaction(async (tx) => {
+    await lockDocumentIdentityCompany(tx, companyId);
+    const receipt = await tx.receipt.findFirst({
+      where: { id: receiptId, companyId },
+      select: {
+        status: true,
+        voucherNumber: true,
+        fileName: true,
+        deterministicData: true,
+        aiDetectedDocuments: {
+          select: {
+            id: true,
+            extractionMetadata: true,
+            approvedAt: true,
+            voucherNumber: true,
+            disposedAt: true,
+            disposition: true,
+            needsAttentionAt: true,
+          },
+        },
+      },
+    });
+
+    if (!receipt) {
+      throw new Error("Hreyfingayfirlit fannst ekki.");
+    }
+    if (!isTableFile(receipt.fileName) || !tableSource(receipt.deterministicData)) {
+      throw new Error("Aðgerðin gildir aðeins fyrir Excel- eða CSV-hreyfingayfirlit.");
+    }
+    if (receipt.status === "APPROVED" || receipt.voucherNumber != null) {
+      throw new Error("Ekki er hægt að breyta bókuðu hreyfingayfirliti.");
+    }
+
+    const documentIds = tableStatementDeferralIds(receipt.aiDetectedDocuments);
+    if (documentIds.length === 0) return 0;
+
+    const updated = await tx.aiDetectedDocument.updateMany({
+      where: {
+        id: { in: documentIds },
+        receiptId,
+        approvedAt: null,
+        voucherNumber: null,
+        disposedAt: null,
+        disposition: null,
+        needsAttentionAt: null,
+      },
+      data: {
+        needsAttentionAt: new Date(),
+      },
+    });
+
+    if (updated.count !== documentIds.length) {
+      throw new Error("Hreyfingayfirlitið breyttist samtímis. Endurhlaðið síðuna.");
+    }
+    return updated.count;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  revalidatePath(`/fylgiskjol/${receiptId}`);
+  revalidatePath("/fylgiskjol");
+  revalidatePath("/stjornbord");
+  return changedCount;
 }
 
 export async function restoreReceiptFromNeedsAttention(

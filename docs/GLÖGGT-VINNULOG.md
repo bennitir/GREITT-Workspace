@@ -1,5 +1,12 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-07 — Hópað til hliðar óbókaðar línur úr hreyfingayfirliti
+
+- Bætt við einni aðgerð á Excel-/CSV-hreyfingayfirliti sem setur allar óbókaðar `STATEMENT`-hreyfingar til hliðar, hvort sem þær eru óunnar, með bókunardrög eða yfirfarnar. Bókaðar/endanlega afgreiddar hreyfingar, reikningstöflur og línur sem þegar voru til hliðar eru ekki endurmerktar.
+- Aðgerðin breytir eingöngu `needsAttentionAt` fyrir viðeigandi undirskjöl. Yfirferð, bókunardrög, dagsetningar og frumskjal haldast óbreytt; engum gögnum er eytt og ekkert er bókað sjálfvirkt. Hreyfingarnar haldast í „Þarf nánari skoðun“ og má setja aftur í yfirferð hverja fyrir sig.
+- Hver undirhreyfing fær til-hliðar-merkið innan sömu fyrirtækjalæsingar og bókun notar. Hún er því ekki lengur með í dagsetningar-/bókunarröð; `Receipt.status` og önnur fylgiskjöl breytast ekki.
+- Staðfest: tvö markviss einingapróf PASS (óunnin/drög/yfirfarin, áður til hliðar, bókuð/afgreidd og reikningstöflur); TypeScript PASS; ESLint á töfluyfirferð, hjálparfalli, prófi og þýðingum PASS. ESLint á eldri heilu fylgiskjalsaðgerð/síðu skilar fyrirliggjandi villum á óskyldum línum. Engin Production-afhending eða gagnagrunnsskrif voru gerð við þróun.
+
 ## 2026-12-07 — Afmörkuð prentlagfæring, bíður lokaprófs eiganda
 
 - Vinnugrein `codex/receipt-print-cleanup`, frá `ec07ebf`. Git-saga og fyrirliggjandi snyrting yfirfarin; `image-cleanup.ts` og sameiginleg snyrting í yfirferð/prentun komu inn í `d002e9e` frá 26.09.2026. Engin ný sjálfvirk myndgreining þróuð.

@@ -24,6 +24,7 @@ import {
   deleteReceipt,
   markReceiptNeedsAttention,
   restoreReceiptFromNeedsAttention,
+  deferTableStatement,
   rebuildDetectedDocumentBookingSuggestion,
   repairDeleteLegacyReceipt,
 } from "@/app/actions/receiptActions";
@@ -38,6 +39,8 @@ import { submitSuggestion } from "@/app/actions/suggestionActions";
 import TraceDetails from "./TraceDetails";
 import TableReceiptPanel from "@/components/TableReceiptPanel";
 import { isTableFile, tableSource } from "@/lib/receipts/table-source";
+import { tableStatementDeferralIds } from "@/lib/receipts/table-workflow";
+import { tableStatementText } from "@/lib/i18n/table-statement";
 
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -310,9 +313,23 @@ if (!receipt) {
 }
 const isTableReceipt = isTableFile(receipt.fileName) || Boolean(tableSource(receipt.deterministicData));
 if (isTableReceipt && !selectedDocumentId) {
+  const tableRowsToDefer = tableStatementDeferralIds(receipt.aiDetectedDocuments);
+  const statementText = tableStatementText(interfaceLanguage);
   return <main className="mx-auto max-w-[1400px] p-4">
     <h1 className="text-2xl font-bold">{receipt.fileName ?? "Töflufylgiskjal"}</h1>
     <div className="my-3 flex gap-5"><Link className="text-blue-700 underline" href="/fylgiskjol">Fylgiskjöl</Link><Link className="text-blue-700 underline" href={`/fylgiskjol/${receipt.id}/frumskjal`}>Óbreytt frumskrá</Link></div>
+    {canBook && tableRowsToDefer.length > 0 && (
+      <section className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+        <p className="text-sm text-amber-900">{statementText.deferHelp}</p>
+        <form className="mt-3" action={async () => {
+          "use server";
+          await deferTableStatement(receipt.id);
+          redirect("/fylgiskjol");
+        }}>
+          <button type="submit" className="rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700">{statementText.defer}</button>
+        </form>
+      </section>
+    )}
     <TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping} />
   </main>;
 }
