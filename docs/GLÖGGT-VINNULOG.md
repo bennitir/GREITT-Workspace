@@ -13,6 +13,8 @@
 - **Lokapróf eiganda eftir:** myndmörk í viðmóti, sama snyrting í prentforskoðun og upplýsingaspjald bókaðrar myndar. Staðbundni grunnurinn inniheldur töflupróffylgiskjöl en ekki #637/#580; þau voru ekki flutt í gagnagrunn. Fyrirliggjandi bókuð staðbundin eining: `http://127.0.0.1:3126/fylgiskjol/2/frumskjal?document=21` (töfluskjal, staðfestir ekki myndaspjaldið). Móttaka prófmyndar: `http://127.0.0.1:3126/fylgiskjol/nytt`; myndafrit `.scratch/receipt-print/637.jpg` og `580.jpg`. Nákvæmt myndafylgiskjals-id liggur ekki fyrir fyrr en eigandi hefur valið/stofnað staðbundið próffylgiskjal. Ekki nota Production til þessa lokaprófs.
 - Engar breytingar á gagnagrunni, frumskrám, eldri bókunum eða VSK-meðferð. Engin AI-köll eða Production-afhending. Production-samþykkis verður óskað þegar niðurstaða lokaprófs eiganda liggur fyrir. Breytingar og þessi færsla varðveitt í eftirfarandi commit; auðkenni tilgreint í verklokasvari.
 - Tími: skrifvarin Production-skoðun var um 16:12–16:16; klukka lokafrágangs staðfest 16:33:32 UTC. Ekki mældur nettóvinnutími; heimilda-/verkfærabið ekki aðgreind með nákvæmni.
+- Lokafrágangur: handvirkt myndmörkastrik opnar nú áður vistaðar staðfestar myndmörk í stað þess að skrifa yfir þær með núllmörkum. Staðfest próf og full lokasmíð er áfram fyrir eiganda í staðbundnu umhverfi; engin Production-afhending hefur verið gerð.
+- Lokaprófanir þessa vinnulotu: einingapróf staðbundinnar myndmörkageymslu PASS, TypeScript PASS, breytingum á nýjum myndmörkastaði bætt við án gagnagrunns- eða frumskráarbreytinga. Heildar-ESLint á tveimur eldri skjáskrám er óbreytt frá samanburði við HEAD (12 villur, 5 viðvaranir); engin breyting viðkomandi þessara telja.
 
 ## 2026-12-07 — Production-afhending og raunpróf eiganda staðfest
 

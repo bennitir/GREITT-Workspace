@@ -2,13 +2,33 @@
 
 import { useState } from "react";
 import { loadImageForCanvas } from "@/lib/documents/image-cleanup";
-import { saveImageCrop } from "@/lib/documents/image-crop-preference";
+import { readImageCrop, saveImageCrop } from "@/lib/documents/image-crop-preference";
 
 export default function ReceiptCropControl({ sourceUrl, onChange }: { sourceUrl: string; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const [edges, setEdges] = useState([0, 0, 0, 0]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  async function openControl() {
+    setError("");
+    setBusy(true);
+    try {
+      const image = await loadImageForCanvas(sourceUrl);
+      const crop = readImageCrop(sourceUrl, image.naturalWidth, image.naturalHeight);
+      if (crop) {
+        setEdges([
+          crop.y * 100 / image.naturalHeight,
+          (image.naturalWidth - crop.x - crop.width) * 100 / image.naturalWidth,
+          (image.naturalHeight - crop.y - crop.height) * 100 / image.naturalHeight,
+          crop.x * 100 / image.naturalWidth,
+        ]);
+      } else {
+        setEdges([0, 0, 0, 0]);
+      }
+      setOpen(true);
+    } catch { setError("Ekki tókst að opna myndmörk í þessum vafra."); }
+    finally { setBusy(false); }
+  }
   async function apply(reset = false) {
     setBusy(true);
     setError("");
@@ -28,7 +48,7 @@ export default function ReceiptCropControl({ sourceUrl, onChange }: { sourceUrl:
     finally { setBusy(false); }
   }
   return <div className="border-b border-slate-200 px-3 py-2 text-sm">
-    <button type="button" className="text-blue-700 underline" onClick={() => setOpen(!open)}>Stilla myndmörk fyrir prentun</button>
+    <button type="button" disabled={busy} className="text-blue-700 underline" onClick={() => open ? setOpen(false) : void openControl()}>{open ? "Loka myndmörkum" : "Stilla myndmörk fyrir prentun"}</button>
     {open && <div className="mt-2 space-y-3">
       <p>Stilltu mörkin utan um allan strimilinn. Allur texti þarf að vera innan rammans. Snyrting gildir í þessum vafra, einnig við prentun. Frumskrá breytist ekki.</p>
       <div className="relative mx-auto w-fit max-w-full overflow-hidden">
