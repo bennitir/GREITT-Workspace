@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { readImageCrop } from "@/lib/documents/image-crop-preference";
 import {
   detectConfidentReceiptCrop,
   drawCropToCanvas,
@@ -589,7 +590,7 @@ async function preparePhotographedDocumentForPrint(
   meta: string,
 ) {
   const image = await loadImageForCanvas(sourceUrl);
-  const detectedCrop = detectConfidentReceiptCrop(
+  const detectedCrop = readImageCrop(sourceUrl, image.naturalWidth, image.naturalHeight) ?? detectConfidentReceiptCrop(
     image,
     image.naturalWidth,
     image.naturalHeight,

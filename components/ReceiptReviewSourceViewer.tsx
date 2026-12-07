@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import ReceiptCropControl from "./ReceiptCropControl";
+import { readImageCrop } from "@/lib/documents/image-crop-preference";
 import { updateDetectedDocumentMerchant } from "@/app/actions/receiptActions";
 import {
   detectConfidentReceiptCrop,
@@ -227,6 +229,7 @@ export default function ReceiptReviewSourceViewer({
   const currentViewKeyRef = useRef(viewKey);
   currentViewKeyRef.current = viewKey;
   const [expanded, setExpanded] = useState(false);
+  const [cropVersion, setCropVersion] = useState(0);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [panelOffset, setPanelOffset] = useState({ x: 0, y: 0 });
   const [cleanedImageUrl, setCleanedImageUrl] = useState<string | null>(null);
@@ -283,7 +286,7 @@ export default function ReceiptReviewSourceViewer({
       try {
         const image = await loadImageForCanvas(effectiveSourceUrl);
         if (cancelled) return;
-        const crop = detectConfidentReceiptCrop(
+        const crop = readImageCrop(effectiveSourceUrl, image.naturalWidth, image.naturalHeight) ?? detectConfidentReceiptCrop(
           image,
           image.naturalWidth,
           image.naturalHeight,
@@ -312,7 +315,7 @@ export default function ReceiptReviewSourceViewer({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [effectiveSourceUrl, isPdf]);
+  }, [effectiveSourceUrl, isPdf, cropVersion]);
 
   const pdfFallbackUrl = useMemo(() => {
     if (!isPdf) return effectiveSourceUrl;
@@ -618,6 +621,7 @@ export default function ReceiptReviewSourceViewer({
         </div>
       </div>
 
+      {!isPdf && <ReceiptCropControl key={sourceIdentity} sourceUrl={effectiveSourceUrl} onChange={() => setCropVersion(value => value + 1)} />}
       <div className={`relative overflow-hidden bg-slate-100 ${stageHeight}`}>
         <div
           className={`absolute inset-y-0 left-0 transition-[right] ${

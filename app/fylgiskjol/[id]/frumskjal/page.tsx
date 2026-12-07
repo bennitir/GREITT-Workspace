@@ -8,7 +8,8 @@ import { getCompanyAccess } from "@/lib/core/access-control";
 import { getCurrentInterfaceLanguage } from "@/lib/i18n/current-language";
 import { uiText } from "@/lib/i18n/ui";
 
-import ImageDocumentViewer from "./ImageDocumentViewer";
+import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
+import { formatDate, formatNumber } from "@/lib/locale";
 import { isTableFile } from "@/lib/receipts/table-source";
 
 export default async function FrumskjalPage({
@@ -64,6 +65,16 @@ export default async function FrumskjalPage({
       fileName: true,
       filePath: true,
       storagePath: true,
+      date: true, amount: true, merchantName: true, receiptNumber: true, voucherNumber: true,
+      entries: { orderBy: { id: "asc" }, select: { id: true, account: true, text: true, debit: true, credit: true } },
+      aiDetectedDocuments: {
+        orderBy: { id: "asc" },
+        select: {
+          id: true, date: true, totalAmount: true, merchantName: true, receiptNumber: true,
+          voucherNumber: true, pageNumber: true,
+          bookingEntries: { orderBy: { id: "asc" }, select: { id: true, account: true, text: true, debit: true, credit: true } },
+        },
+      },
       company: {
         select: {
           name: true,
@@ -75,6 +86,16 @@ export default async function FrumskjalPage({
   if (!receipt) {
     notFound();
   }
+
+  // Never infer one accounting unit from another in a multi-document source.
+  const selectedDocument = selectedDocumentId !== null
+    ? receipt.aiDetectedDocuments.find(document => document.id === selectedDocumentId)
+    : receipt.aiDetectedDocuments.length === 1 ? receipt.aiDetectedDocuments[0] : null;
+  if (selectedDocumentId !== null && !selectedDocument) notFound();
+  const voucherNumber = selectedDocument?.voucherNumber ??
+    (receipt.aiDetectedDocuments.length === 0 ? receipt.voucherNumber : null);
+  const bookingEntries = selectedDocument?.bookingEntries ??
+    (receipt.aiDetectedDocuments.length === 0 ? receipt.entries : []);
 
   let originalFileUrl = receipt.filePath ?? null;
 
@@ -111,7 +132,7 @@ export default async function FrumskjalPage({
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <h1 className="text-lg font-semibold text-slate-950">Frumskjal</h1>
               <span className="text-sm text-slate-500">
-                {receipt.company.name} · #{receipt.id}
+                {receipt.company.name} · {voucherNumber != null ? `Fylgiskjal #${voucherNumber}` : `Frumskjal #${receipt.id}`}
               </span>
             </div>
             {receipt.fileName && (
@@ -133,7 +154,7 @@ export default async function FrumskjalPage({
               rel="noopener noreferrer"
               className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
             >
-              {focusedPage ? t.openSourcePage : "Opna eitt og sér"} ↗
+              {focusedPage ? t.openSourcePage : "Opna óbreytt frumrit"} ↗
             </a>
             {focusedPage && (
               <a
@@ -160,34 +181,31 @@ export default async function FrumskjalPage({
             <Link className="mt-3 inline-block text-blue-700 underline" href={backHref}>Opna töfluyfirferð</Link>
             <a className="ml-5 text-blue-700 underline" href={originalFileUrl} download>Sækja óbreytta frumskrá</a>
           </div>
-        ) : isPdf ? (
-          <div className="flex justify-center">
-            <div className="w-full max-w-[900px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-              <object
-                data={focusedFileUrl}
-                type="application/pdf"
-                aria-label="Frumskjal"
-                className="block h-[calc(100vh-165px)] min-h-[620px] w-full bg-white"
-              >
-                <div className="p-6 text-center text-sm text-slate-700">
-                  Ekki tókst að sýna PDF hér.{" "}
-                  <a
-                    href={focusedFileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-blue-700 underline"
-                  >
-                    Opna skjalið í nýjum flipa
-                  </a>
-                </div>
-              </object>
-            </div>
-          </div>
+        ) : isPdf && !selectedDocument ? (
+          <object data={focusedFileUrl} type="application/pdf" aria-label="Frumskjal" className="h-[calc(100vh-165px)] min-h-[620px] w-full">
+            <a href={focusedFileUrl} target="_blank" rel="noopener noreferrer">Opna óbreytt PDF-frumrit</a>
+          </object>
         ) : (
-          <ImageDocumentViewer
-            src={originalFileUrl}
-            alt="Frumskjal"
+          <ReceiptReviewSourceViewer
+            sourceUrl={originalFileUrl}
+            isPdf={isPdf}
             language={interfaceLanguage}
+            info={{
+              merchant: selectedDocument?.merchantName ?? receipt.merchantName ?? "Óþekktur",
+              documentId: selectedDocument?.id ?? null,
+              canEditMerchant: false,
+              dateLabel: (selectedDocument?.date ?? receipt.date) ? formatDate((selectedDocument?.date ?? receipt.date)!) : "Óþekkt",
+              amountLabel: `${formatNumber(selectedDocument?.totalAmount ?? receipt.amount)} kr.`,
+              receiptNumber: selectedDocument?.receiptNumber ?? receipt.receiptNumber,
+              voucherNumber,
+              pageNumber: selectedDocument?.pageNumber ?? focusedPage,
+              documentPosition: null,
+              bookingLines: bookingEntries.map(entry => ({
+                id: entry.id, account: entry.account, text: entry.text,
+                debitLabel: entry.debit > 0 ? `${formatNumber(entry.debit)} kr.` : null,
+                creditLabel: entry.credit > 0 ? `${formatNumber(entry.credit)} kr.` : null,
+              })),
+            }}
           />
         )}
       </div>
