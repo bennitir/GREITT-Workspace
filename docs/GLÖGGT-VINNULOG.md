@@ -1,5 +1,17 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-07 — Production-afhending og raunpróf eiganda staðfest
+
+- Eigandi samþykkti afmarkaða afhendingu eftir localhost-yfirferð. Afhent útgáfa er `85fa4b79d7c2e2fe0364fae30f6709a92bb691be`, með kóðacommiti `3756a43`, af `codex/shared-receipt-tables`.
+- Production Storage yfirfarið skrifvarið: einkabucket `fylgiskjol`, `public=false`, `allowed_mime_types=null` og `file_size_limit=null`. Engin MIME-takmörkun í bucket lokaði á XLSX/CSV; innihaldsprófanir og 3 MiB mörk forritsins haldast. Engum Storage-, gagnagrunns- eða öryggisstillingum var breytt.
+- Vercel-smíð `AKy4LHpRsK2hHAHSCZNmE5oL36hZ` var staðfest Ready / Production Staged á nákvæmlega `85fa4b7`. Fyrirliggjandi smíð nýtt án nýrrar auðkenningar eða endurbyggingar eftir staðfestingu eiganda. Promote tókst; Ready / Production / Current staðfest um 07:58 UTC. `gloggt.is` vísar á `www.gloggt.is`, þar sem Nýtt fylgiskjal sýndi PDF, myndir, XLSX og CSV. Vercel: https://vercel.com/glo-e-ggt/greitt-workspace/AKy4LHpRsK2hHAHSCZNmE5oL36hZ
+- Fyrri Preview-smíð hafði hafnað gagnagrunnsstillingu í fyrirliggjandi Preview-vörn. Vörnin var ekki veikjuð og Preview-tengingunni ekki breytt; afhenta smíðin notar Production-umhverfið.
+- **Raunpróf eiganda staðfest 07.12.2026 kl. 08:06:** Excel-móttaka hjá Sturlu Ólafssyni tókst. Frumskjal: `1796630735680-Hreyfingar_02.12.2026_20_42.xlsx`. Eigandi staðfesti dálkatengingar og 20 sjálfstæðar óbókaðar bókunareiningar stofnuðust. Dagsetningar, tímabil, viðskiptaaðili, bílnúmer, fjárhæðir og flokkun hreyfinga birtust rétt samkvæmt yfirferð eiganda. Engin sjálfvirk bókun fór fram. Þetta er staðfesting eiganda, ekki endurtekin upphleðsla eða sjálfstæð gagnagrunnsskoðun aðstoðarmanns.
+- Vafratól aðstoðarmanns stöðvaðist við skráarval vegna óvissu um virka vefslóð; eigandi lauk ofangreindu raunprófi sjálfur. Engin upphleðsla, smíð eða fyrri próf endurtekin við lokafrágang. Engin ný kóðabreyting, AI-kall við töflulestur eða breyting á raunverulegum bókhaldsgögnum framkvæmd í lokafrágangi. Staðbundin prófunargögn og eigandaaðgangar voru ekki flutt í Production. Fjölskyldupakki, ökutækjavirkni og G01 óbreytt í þessari afhendingarlotu.
+- **Eftir hjá eiganda:** raunpróf raunverulegs tryggingayfirlits og endanleg bókun. Production-móttaka er staðfest, en hún jafngildir ekki staðfestingu á endanlegri bókun eða tryggingayfirliti.
+- Git við upphaf lokafrágangs: hrein vinnumappa á `85fa4b7`; eftir fetch voru staðbundin main / origin/main á `aa86ffc` og vinnugrein / origin-vinnugrein á `85fa4b7`, hvort par með 0/0 fráviki. Main er forfaðir afhentrar útgáfu. Samræming fer fram með fast-forward, án force-push eða endurskriftar sögu. Þessi docs-færsla fer í lokacommit á báðar greinar; endanlegt auðkenni og staðfest remote-samræmi fylgja verklokasvari. Production helst á `85fa4b7`; skjalfestingarcommit krefst ekki nýrrar Production-smíðar.
+- Tímaskráning: Production Current og lifandi móttaka staðfest um 07:58, raunpróf eiganda kl. 08:06. Klukka lokafrágangs lesin 08:14:06 UTC. Nákvæmur nettóvinnutími afhendingar og heimildabiðar var ekki mældur; ekki reiknað tilbúið samfelldt vinnubil.
+
 ## 2026-12-06/07 — Næturvinna eftir eigandapróf (frá beb0ebd)
 
 - Hrein, samræmd grein `codex/shared-receipt-tables` staðfest við upphaf. Fyrri útfærsla endurnýtt; Production óbreytt.
