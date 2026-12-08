@@ -1,5 +1,14 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-08 — UI-01 eigandapróf og Production-heimild
+
+- Production-afhending UI-01 á kóðacommit `726a16d` (`feat: complete UI-01 action feedback coverage`) staðfest af eiganda. Vercel-smíð tók 2 mínútur og 2 sekúndur; eigandi framkvæmdi Promote og staðfesti virka Production-útgáfu í Vercel. Þetta er skráning eigandastaðfestingar, ekki ný sjálfstæð Vercel-athugun; deployment-auðkenni var ekki gefið upp.
+- Eigandapróf á localhost staðfesti góða sýnilega svörun við vistun draga, yfirferð, bókun, hópfrestun og einingarofum. Innsláttur varðveittist við villu. Bankaflokkun stóðst sjálfvirkt próf en var ekki handvirkt prófuð vegna takmarkaðs aðgangs prófunarnotanda.
+- Eigandi hefur opnað fylgiskjal í Production; sérstök staðfesting á vinnslusvörun hnapps þar liggur ekki enn fyrir og er eftirfylgni. Nákvæmari villuskilaboð þegar orsök höfnunar er þekkt eru áframhaldandi umbótaverkefni.
+- Engin próf voru endurtekin. Síðasta markvissa ESLint-yfirferð gaf tvær `react-hooks/purity` villur fyrir `Date.now()` í `app/fylgiskjol/[id]/page.tsx` (línur 163 og 168), auk tveggja viðvarana um ónotuð `ApproveDocumentButton` / `approveDetectedDocument`. Sérstök ESLint-keyrsla prófunarskriftanna gaf níu `@typescript-eslint/no-require-imports` villur vegna CommonJS `require()` í `.cjs` skrám. ESLint er því ekki hreint; niðurstaðan er skráð án endurkeyrslu.
+- Fyrri Vercel Preview-villa stafaði af því að Preview-byggingarvörnin í `lib/core/preview-environment.ts` hafnaði `DATABASE_URL`-umhverfis-/gagnagrunnsstillingu sem uppfyllti ekki samþykkta PostgreSQL/TLS/Supabase Preview-verkefnisreglu; með `GLOGGT_PREVIEW_RLS_ENABLED=true` þarf einnig samþykktan runtime-notanda. Nákvæmt gildi/undirskilyrði sem féll liggur ekki fyrir og er ekki ágiskað. Vörnin var ekki veikjuð og Production-leyndarmál ekki notuð til að laga Preview.
+- Óbreytt afhendingarsvið: engar nýjar virknibreytingar, gagnagrunnsbreytingar eða breytingar á Excel-bókunarferli. Engin ný bygging, Promote eða prófun í þessari lokafrágangslotu. BOK-01 og AFS-01 eru ekki hafin og bíða sérstakra fyrirmæla eiganda.
+
 ## 2026-12-08 — UI-01 áframhald frá Astra: einangruð bókunar-, hópa- og rofapróf
 
 - Við upphaf: vinnugrein `codex/ui-01-action-feedback`, fyrirliggjandi ócommit-aðar breytingar í 76 skrám og tveimur nýjum prófunarskriftum voru varðveittar ósnertar. Engin endurtekin unnin eða yfirskrifuð grunnvinnu; nýjustu commit voru `e9acba1` og fyrri vinnulög lesin úr þessari canonical skrá.
@@ -9,7 +18,7 @@
 - `ui-action-workflows.browser.cjs`: PASS eftir leiðréttingu prófselectors og einangraðrar bankatengingar. Staðfest: CSV-dálkatenging; ójafnvægisvilla varðveitir innslátt og jafnvægisleikandi endurtilraun vistar tvær línur en týnir engar aðrar línur; yfirferð og bókun einnar gervieiningar; hópfrestun fyrir bókaða hreyfingu en ekki bókuð/lokalínu; rof virkjast/slökkt með staðfestum gagnagrunnsstöðum; verkefni stofnast; bankaflokkun skilar viðbragði; forsendaheimild, notkunarskjöl, upprunagögn og þegar bókaðar prófeiningar eru óbreyttar og engin AI-notkun eða browser villa.
 - TypeScript `tsc --noEmit --incremental false`: PASS. `git diff --check`: PASS. Markviss lint af ActionForm/Button, einum rofafyrirtæki og einum fylgiskjalaskjá: nýja shared UI-skrár standa, en fylgiskjalaskjár hafa fyrirliggjandi Lint viðvaranir/villur um `Date.now()` impure-render og ónotaða föll.
 - Prófunarskriftirnar höfðu einnig staðlaðar CommonJS lint-villur þegar þær voru keyrðar með heildar ESLint reglum; þær eru prófunaskriftir og notast við Node `require`, ekki viðmótskeyrsla.
-- Engin bygging/einsetning eða Production-smíð, Promote eða push framkvæmd í þessari lotu. Engin staðfesting eiganda til Production afhendingar liggur fyrir af UI-01.
+- Við lok þessarar fyrstu prófunarlotu var Production-afhending ekki hafin og samþykki eiganda þá ekki komið. Staða var síðar uppfærð í aðliggjandi lokafærslu: eigandi samþykkti, Promote-aði og staðfesti `726a16d` virkt í Production.
 
 ## 2026-12-08 — Morgunfrágangur: Production, raunvinna, VSK-skil og varðveitt framtíðarverkefni
 
