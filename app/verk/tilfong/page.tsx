@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 
 import { getCompanyAccess, getEffectiveUser } from "@/lib/core/access-control";
@@ -119,12 +121,12 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
       {access.canWrite && (
         <Card>
           <h2 className="text-lg font-bold text-slate-950">{t.newResource}</h2>
-          <form action={createWorkResource} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <ActionForm action={createWorkResource} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <WorkResourceCreateFields language={language} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" type="submit">{t.create}</button>
+              <ActionSubmitButton className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700" type="submit">{t.create}</ActionSubmitButton>
             </div>
-          </form>
+          </ActionForm>
         </Card>
       )}
 
@@ -175,7 +177,7 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                   {access.canWrite && (
                     <details className="mt-3 rounded-xl border bg-slate-50 p-3">
                       <summary className="cursor-pointer text-sm font-semibold text-slate-700">{t.editDetails}</summary>
-                      <form action={updateWorkResourceDetails} className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <ActionForm action={updateWorkResourceDetails} className="mt-3 grid gap-2 sm:grid-cols-2">
                         <input type="hidden" name="resourceId" value={resource.id} />
                         <label className="grid gap-1 text-xs font-medium text-slate-600 sm:col-span-2">
                           <span>{t.code}</span>
@@ -225,19 +227,19 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                           />
                         ) : null}
                         <p className="text-xs leading-5 text-slate-500 sm:col-span-2">{t.historicalCostHelp}</p>
-                        <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-2">{t.saveDetails}</button>
-                      </form>
+                        <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-2">{t.saveDetails}</ActionSubmitButton>
+                      </ActionForm>
                     </details>
                   )}
 
                   {access.canWrite && (
-                    <form action={updateWorkResourceStatus} className="mt-3 flex gap-2">
+                    <ActionForm action={updateWorkResourceStatus} className="mt-3 flex gap-2">
                       <input type="hidden" name="resourceId" value={resource.id} />
                       <select name="status" defaultValue={resource.status} className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
                         {WORK10_RESOURCE_STATUSES.map((status) => <option key={status} value={status}>{workResourceStatusText(status, language)}</option>)}
                       </select>
-                      <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{t.updateStatus}</button>
-                    </form>
+                      <ActionSubmitButton type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{t.updateStatus}</ActionSubmitButton>
+                    </ActionForm>
                   )}
 
                   {["MACHINE", "VEHICLE", "TOOL"].includes(resource.kind) && resource.qrToken ? (
@@ -265,7 +267,7 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                       </div>
                       <p className="mt-2 text-sm text-slate-600">{t.latestMeter}: <strong>{latestReading ? `${latestReading.value} ${latestReading.unit}` : resource.meterValue !== null ? `${resource.meterValue} ${resource.meterUnit ?? ""}` : "—"}</strong></p>
                       {access.canWrite && resource.isActive && (
-                        <form action={addWorkResourceMeterReading} className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <ActionForm action={addWorkResourceMeterReading} className="mt-3 grid gap-2 sm:grid-cols-2">
                           <input type="hidden" name="resourceId" value={resource.id} />
                           <label className="grid gap-1 text-xs font-medium text-slate-600"><span>{t.readingDate}</span><input type="date" name="readingAt" defaultValue={todayIso()} required className="rounded-lg border px-3 py-2 text-sm" /></label>
                           <label className="grid gap-1 text-xs font-medium text-slate-600"><span>{t.readingValue}</span><input name="value" inputMode="decimal" required className="rounded-lg border px-3 py-2 text-sm" /></label>
@@ -275,8 +277,8 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                             <input type="file" name="photo" accept="image/*" capture="environment" className="rounded-lg border bg-white px-3 py-2 text-sm" />
                             <span className="font-normal text-slate-500">{ops.meterPhotoHelp}</span>
                           </label>
-                          <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50 sm:col-span-2">{t.saveReading}</button>
-                        </form>
+                          <ActionSubmitButton type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50 sm:col-span-2">{t.saveReading}</ActionSubmitButton>
+                        </ActionForm>
                       )}
 
                       {resource.meterReadings.length > 0 ? (
@@ -315,11 +317,11 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                                   <div className="rounded-lg bg-slate-50 p-2"><div>{ops.lastDone}</div><strong className="mt-1 block text-slate-900">{key.lastCompletedMeterValue !== null ? `${key.lastCompletedMeterValue} ${resource.meterUnit ?? resource.baseUnit ?? ""}` : ops.neverDone}</strong></div>
                                 </div>
                                 {access.canWrite ? (
-                                  <form action={completeWorkResourceMaintenance} className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+                                  <ActionForm action={completeWorkResourceMaintenance} className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
                                     <input type="hidden" name="maintenanceKeyId" value={key.id} />
                                     <input name="note" maxLength={1000} placeholder={ops.maintenanceNote} className="rounded-lg border px-3 py-2 text-sm" />
-                                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{ops.completeMaintenance}</button>
-                                  </form>
+                                    <ActionSubmitButton type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{ops.completeMaintenance}</ActionSubmitButton>
+                                  </ActionForm>
                                 ) : null}
                               </div>
                             );
@@ -330,7 +332,7 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                       {access.canWrite && resource.isActive ? (
                         <details className="mt-3 rounded-xl bg-slate-50 p-3">
                           <summary className="cursor-pointer text-sm font-semibold text-slate-700">{ops.addMaintenanceKey}</summary>
-                          <form action={createWorkResourceMaintenanceKey} className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <ActionForm action={createWorkResourceMaintenanceKey} className="mt-3 grid gap-2 sm:grid-cols-2">
                             <input type="hidden" name="resourceId" value={resource.id} />
                             <label className="grid gap-1 text-xs font-medium text-slate-600"><span>{ops.maintenanceCode}</span><input name="code" required maxLength={60} placeholder="OLIA-250" className="rounded-lg border bg-white px-3 py-2 text-sm" /></label>
                             <label className="grid gap-1 text-xs font-medium text-slate-600"><span>{ops.maintenanceName}</span><input name="name" required maxLength={160} className="rounded-lg border bg-white px-3 py-2 text-sm" /></label>
@@ -338,8 +340,8 @@ export default async function WorkResourcesPage({ searchParams }: WorkResourcesP
                             <label className="grid gap-1 text-xs font-medium text-slate-600"><span>{ops.maintenanceWarning}</span><input name="warningLeadValue" inputMode="decimal" className="rounded-lg border bg-white px-3 py-2 text-sm" /></label>
                             <textarea name="description" rows={2} maxLength={1000} placeholder={ops.maintenanceDescription} className="rounded-lg border bg-white px-3 py-2 text-sm sm:col-span-2" />
                             <p className="text-xs leading-5 text-slate-500 sm:col-span-2">{ops.maintenanceIntervalHelp}</p>
-                            <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">{ops.createMaintenanceKey}</button>
-                          </form>
+                            <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">{ops.createMaintenanceKey}</ActionSubmitButton>
+                          </ActionForm>
                         </details>
                       ) : null}
                     </div>

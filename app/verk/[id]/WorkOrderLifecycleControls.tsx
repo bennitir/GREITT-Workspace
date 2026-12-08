@@ -1,4 +1,6 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
+
 
 import { completeWorkOrder, reopenWorkOrder } from "./actions";
 
@@ -20,14 +22,14 @@ export default function WorkOrderLifecycleControls({
   const action = mode === "complete" ? completeWorkOrder : reopenWorkOrder;
 
   return (
-    <form
+    <ActionForm
       action={action}
       onSubmit={(event) => {
         if (!window.confirm(confirmText)) event.preventDefault();
       }}
     >
       <input type="hidden" name="workOrderId" value={workOrderId} />
-      <button
+      <ActionSubmitButton
         type="submit"
         disabled={disabled}
         className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -37,7 +39,7 @@ export default function WorkOrderLifecycleControls({
         }`}
       >
         {actionLabel}
-      </button>
-    </form>
+      </ActionSubmitButton>
+    </ActionForm>
   );
 }

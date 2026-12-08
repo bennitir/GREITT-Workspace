@@ -4,7 +4,8 @@ import {
   formatDate,
   formatNumber,
 } from "@/lib/locale";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ActionSpinner } from "@/components/ui/ActionForm";
 import { useRouter } from "next/navigation";
 import { approveDetectedDocument } from "@/app/actions/receiptActions";
 
@@ -19,11 +20,14 @@ export default function ApproveDocumentButton({
 const [olderDocumentUrl, setOlderDocumentUrl] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [canBookAnyway, setCanBookAnyway] = useState(false);
+  const bookingLock = useRef(false);
+  const [booked, setBooked] = useState(false);
 
   function applyBookingResult(
     result: Awaited<ReturnType<typeof approveDetectedDocument>>
   ) {
     if (result.status === "BOOKED") {
+      setBooked(true);
       setError("");
       setOlderDocumentUrl("");
       setCanBookAnyway(false);
@@ -58,13 +62,15 @@ const [olderDocumentUrl, setOlderDocumentUrl] = useState("");
     return false;
   }
 
-  async function handleBook() {
+  async function handleBook(force = false) {
+    if (bookingLock.current || booked) return;
+    bookingLock.current = true;
     try {
       setError("");
       setIsLoading(true);
       setCanBookAnyway(false);
 
-      const result = await approveDetectedDocument(documentId);
+      const result = await approveDetectedDocument(documentId, undefined, force);
 
       if (applyBookingResult(result)) {
         router.refresh();
@@ -78,6 +84,7 @@ const [olderDocumentUrl, setOlderDocumentUrl] = useState("");
       setOlderDocumentUrl("");
       setCanBookAnyway(false);
     } finally {
+      bookingLock.current = false;
       setIsLoading(false);
     }
   }
@@ -86,15 +93,17 @@ const [olderDocumentUrl, setOlderDocumentUrl] = useState("");
   <div className="mt-3">
     <button
       type="button"
-      onClick={handleBook}
-      disabled={isLoading}
+      onClick={() => handleBook()}
+      disabled={isLoading || booked}
+      aria-busy={isLoading}
       className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
     >
-      {isLoading ? "Bóka..." : "Bóka fylgiskjal"}
+      {isLoading ? <><ActionSpinner />Bókun í gangi…</> : booked ? "Fylgiskjal bókað" : "Bóka fylgiskjal"}
     </button>
 
+    {booked && <p role="status" className="mt-2 text-emerald-700">Fylgiskjal bókað.</p>}
     {error && (
-      <div className="mt-3 rounded border border-yellow-300 bg-yellow-50 p-3 text-yellow-800">
+      <div role="alert" className="mt-3 rounded border border-yellow-300 bg-yellow-50 p-3 text-yellow-800">
         <div>⚠ {error}</div>
 
         <div className="mt-3 flex flex-wrap gap-2">
@@ -111,30 +120,7 @@ const [olderDocumentUrl, setOlderDocumentUrl] = useState("");
             <button
               type="button"
               disabled={isLoading}
-              onClick={async () => {
-                try {
-                  setError("");
-                  setIsLoading(true);
-
-                  const result = await approveDetectedDocument(
-                    documentId,
-                    undefined,
-                    true
-                  );
-
-                  if (applyBookingResult(result)) {
-                    router.refresh();
-                  }
-                } catch (err) {
-                  setError(
-                    err instanceof Error
-                      ? err.message
-                      : "Ekki tókst að bóka fylgiskjalið."
-                  );
-                } finally {
-                  setIsLoading(false);
-                }
-              }}
+              onClick={() => handleBook(true)}
               className="rounded bg-orange-700 px-3 py-2 text-white disabled:opacity-50"
             >
               Bóka samt

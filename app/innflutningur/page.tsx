@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { createImportBatch } from "@/app/actions/importActions";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -37,7 +39,7 @@ if (!access.canUpload) {
     Veldu CSV eða Excel skrá. Engin gögn verða bókuð við þetta skref.
   </p>
 
-  <form action={createImportBatch} className="mt-4 space-y-4">
+  <ActionForm action={createImportBatch} className="mt-4 space-y-4">
     <input
       type="file"
       name="file"
@@ -46,13 +48,13 @@ if (!access.canUpload) {
       className="block w-full rounded border p-3"
     />
 
-    <button
+    <ActionSubmitButton
       type="submit"
       className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
     >
       Lesa inn skrá
-    </button>
-  </form>
+    </ActionSubmitButton>
+  </ActionForm>
 </div>
     </main>
   );

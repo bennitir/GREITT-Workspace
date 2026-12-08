@@ -1,3 +1,5 @@
+
+import ActionForm from "@/components/ui/ActionForm";
 import { getEffectiveUser, requireCompanyWriteAccess } from "@/lib/core/access-control";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -273,7 +275,7 @@ export default async function NýttVerkPage() {
     <main className="space-y-6 p-8">
       <PageHeader title={t.newTitle} description={t.newDescription} />
       <Card>
-        <form action={createWorkOrder} className="space-y-6">
+        <ActionForm action={createWorkOrder} className="space-y-6">
           <input type="hidden" name="sourceLanguage" value={language} />
           <div className="grid gap-4 md:grid-cols-2">
             <div><label htmlFor="workNumber" className="block font-medium">{t.workNumber}</label><input id="workNumber" name="workNumber" type="text" maxLength={80} className="mt-2 w-full rounded-lg border px-4 py-3" placeholder={t.workNumberPlaceholder} /></div>
@@ -401,7 +403,7 @@ export default async function NýttVerkPage() {
           <div><label htmlFor="photoRequirement" className="block font-medium">{t.photoRequirement}</label><select id="photoRequirement" name="photoRequirement" defaultValue="NONE" className="mt-2 w-full rounded-lg border px-4 py-3"><option value="NONE">{t.photoNone}</option><option value="START">{t.photoStart}</option><option value="PROGRESS">{t.photoProgress}</option><option value="PART_COMPLETE">{t.photoPartComplete}</option><option value="WORK_COMPLETE">{t.photoWorkComplete}</option></select><p className="mt-1 text-xs text-slate-500">{t.photoRequirementHelp}</p></div>
           <div><label htmlFor="priority" className="block font-medium">{t.priority}</label><select id="priority" name="priority" defaultValue="NORMAL" className="mt-2 w-full rounded-lg border px-4 py-3"><option value="LOW">{t.priorityLow}</option><option value="NORMAL">{t.priorityNormal}</option><option value="HIGH">{t.priorityHigh}</option><option value="URGENT">{t.priorityUrgent}</option></select></div>
           <div className="flex gap-3"><Button type="submit">{t.saveWork}</Button><a href="/verk" className="rounded-lg border px-4 py-2 font-medium">{t.cancel}</a></div>
-        </form>
+        </ActionForm>
       </Card>
     </main>
   );

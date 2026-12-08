@@ -1,4 +1,5 @@
 "use client";
+import { ActionButton } from "@/components/ui/ActionForm";
 
 import { useRouter } from "next/navigation";
 import { reactivateCompany } from "@/app/actions/companyActions";
@@ -15,7 +16,7 @@ export default function ReactivateCompanyButton({ id, language = "is" }: Props) 
 
   async function handleReactivate() {
     const confirmed = window.confirm(t.reactivateConfirm);
-    if (!confirmed) return;
+    if (!confirmed) return false;
 
     await reactivateCompany(id);
     router.push(`/fyrirtaeki/${id}`);
@@ -23,12 +24,12 @@ export default function ReactivateCompanyButton({ id, language = "is" }: Props) 
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleReactivate}
+    <ActionButton
+
+      action={handleReactivate}
       className="rounded bg-green-600 px-4 py-2 text-white hover:bg-green-700"
     >
       {t.reactivate}
-    </button>
+    </ActionButton>
   );
 }

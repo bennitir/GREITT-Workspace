@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -46,11 +48,11 @@ export default async function MobileNotificationsPage() {
             ) : null}
           </div>
           {unread > 0 ? (
-            <form action={markAllMobileNotificationsRead} className="mt-4">
-              <button className="rounded-xl border bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+            <ActionForm action={markAllMobileNotificationsRead} className="mt-4">
+              <ActionSubmitButton className="rounded-xl border bg-white px-3 py-2 text-sm font-semibold text-slate-700">
                 {t.markAllRead}
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           ) : null}
         </header>
 
@@ -59,9 +61,9 @@ export default async function MobileNotificationsPage() {
             <p className="rounded-2xl border border-dashed p-5 text-sm text-slate-600">{t.noNotifications}</p>
           ) : (
             notifications.map((item) => (
-              <form action={openMobileNotification} key={item.id}>
+              <ActionForm action={openMobileNotification} key={item.id}>
                 <input type="hidden" name="notificationId" value={item.id} />
-                <button
+                <ActionSubmitButton
                   type="submit"
                   className={`w-full rounded-2xl border p-4 text-left shadow-sm ${item.readAt ? "bg-white" : "border-rose-200 bg-rose-50"}`}
                 >
@@ -76,8 +78,8 @@ export default async function MobileNotificationsPage() {
                     <span>{item.createdAt.toLocaleString(language === "is" ? "is-IS" : undefined)}</span>
                     <span className="font-semibold text-blue-700">{t.open} →</span>
                   </div>
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
             ))
           )}
         </section>

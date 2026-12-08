@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 
 import Card from "@/components/ui/Card";
@@ -73,7 +75,7 @@ export default async function WorkKeysPage({ searchParams }: WorkKeysPageProps) 
         <div className="grid gap-5 xl:grid-cols-2">
           <Card>
             <h2 className="text-lg font-bold text-slate-950">{t.newKey}</h2>
-            <form action={createWorkKey} className="mt-4 grid gap-3 md:grid-cols-2">
+            <ActionForm action={createWorkKey} className="mt-4 grid gap-3 md:grid-cols-2">
               <label className="grid gap-1 text-sm font-semibold text-slate-700">
                 <span>{t.code}</span>
                 <input name="code" required maxLength={120} className="rounded-lg border px-3 py-2" />
@@ -100,9 +102,9 @@ export default async function WorkKeysPage({ searchParams }: WorkKeysPageProps) 
                 </div>
               </fieldset>
               <div className="md:col-span-2">
-                <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">{t.create}</button>
+                <ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">{t.create}</ActionSubmitButton>
               </div>
-            </form>
+            </ActionForm>
           </Card>
 
           <Card>
@@ -110,10 +112,10 @@ export default async function WorkKeysPage({ searchParams }: WorkKeysPageProps) 
             <p className="mt-2 text-sm leading-6 text-slate-600">{t.importHelp}</p>
             <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium leading-5 text-blue-900">{t.importSafety}</p>
             <p className="mt-2 text-xs leading-5 text-slate-500">{t.importColumns}</p>
-            <form action={importWorkKeys} className="mt-4 grid gap-3">
+            <ActionForm action={importWorkKeys} className="mt-4 grid gap-3">
               <input name="file" type="file" accept=".csv,.xlsx,.xls" required className="block w-full rounded-lg border bg-white p-3 text-sm" />
-              <button type="submit" className="w-fit rounded-lg bg-slate-950 px-4 py-2 font-semibold text-white hover:bg-slate-800">{t.importButton}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="w-fit rounded-lg bg-slate-950 px-4 py-2 font-semibold text-white hover:bg-slate-800">{t.importButton}</ActionSubmitButton>
+            </ActionForm>
           </Card>
         </div>
       ) : null}
@@ -154,18 +156,18 @@ export default async function WorkKeysPage({ searchParams }: WorkKeysPageProps) 
                     ) : null}
                   </div>
                   {access.canWrite ? (
-                    <form action={setWorkKeyActive}>
+                    <ActionForm action={setWorkKeyActive}>
                       <input type="hidden" name="workKeyId" value={key.id} />
                       <input type="hidden" name="isActive" value={key.isActive ? "false" : "true"} />
-                      <button type="submit" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{key.isActive ? t.deactivate : t.activate}</button>
-                    </form>
+                      <ActionSubmitButton type="submit" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{key.isActive ? t.deactivate : t.activate}</ActionSubmitButton>
+                    </ActionForm>
                   ) : null}
                 </div>
 
                 {access.canWrite ? (
                   <details className="mt-3 rounded-xl border bg-slate-50 p-3">
                     <summary className="cursor-pointer text-sm font-semibold text-slate-700">{t.save}</summary>
-                    <form action={updateWorkKey} className="mt-3 grid gap-3 md:grid-cols-2">
+                    <ActionForm action={updateWorkKey} className="mt-3 grid gap-3 md:grid-cols-2">
                       <input type="hidden" name="workKeyId" value={key.id} />
                       <label className="grid gap-1 text-sm font-semibold text-slate-700"><span>{t.code}</span><input name="code" defaultValue={key.code} required maxLength={120} className="rounded-lg border bg-white px-3 py-2" /></label>
                       <label className="grid gap-1 text-sm font-semibold text-slate-700"><span>{t.name}</span><input name="name" defaultValue={key.name} required maxLength={200} className="rounded-lg border bg-white px-3 py-2" /></label>
@@ -180,8 +182,8 @@ export default async function WorkKeysPage({ searchParams }: WorkKeysPageProps) 
                           <label className="flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" name="startPhoto" value="true" defaultChecked={key.startRules.some((rule) => rule.kind === "START_PHOTO")} className="mt-1 h-4 w-4" /><span><strong>{t.startPhoto}</strong><span className="block text-xs font-normal text-slate-500">{t.startPhotoHelp}</span></span></label>
                         </div>
                       </fieldset>
-                      <div className="md:col-span-2"><button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">{t.save}</button></div>
-                    </form>
+                      <div className="md:col-span-2"><ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">{t.save}</ActionSubmitButton></div>
+                    </ActionForm>
                   </details>
                 ) : null}
               </article>

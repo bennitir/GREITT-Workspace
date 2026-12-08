@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -90,14 +92,14 @@ export default async function StjornbordPage({
       <main className="p-8">
         <h1 className="text-3xl font-bold">{t.dashboard.title}</h1>
 
-        <form action={clearActiveUser} className="mt-4">
-          <button
+        <ActionForm action={clearActiveUser} className="mt-4">
+          <ActionSubmitButton
             type="submit"
             className="rounded bg-slate-700 px-4 py-2 font-medium text-white hover:bg-slate-800"
           >
             {t.dashboard.backToAdmin}
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
 
         <p className="mt-2 text-slate-600">
           {t.dashboard.clientSubtitle}
@@ -410,7 +412,7 @@ export default async function StjornbordPage({
                     {user.isActive ? t.common.active : t.common.inactive}
                   </span>
 
-                  <form
+                  <ActionForm
                     action={async () => {
                       "use server";
 
@@ -420,7 +422,7 @@ export default async function StjornbordPage({
                       );
                     }}
                   >
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       className={`rounded-lg px-3 py-2 text-sm font-medium text-white ${
                         user.isActive
@@ -431,17 +433,17 @@ export default async function StjornbordPage({
                       {user.isActive
                         ? t.dashboard.deactivate
                         : t.dashboard.reactivate}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
 
-                  <form
+                  <ActionForm
                     action={async () => {
                       "use server";
 
                       await setActiveUser(user.id);
                     }}
                   >
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       disabled={!user.isActive}
                       className={`rounded-lg px-3 py-2 text-sm font-medium text-white ${
@@ -453,8 +455,8 @@ export default async function StjornbordPage({
                       {user.isActive
                         ? t.dashboard.testAsUser
                         : t.dashboard.userInactive}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 </div>
               </div>
             ))

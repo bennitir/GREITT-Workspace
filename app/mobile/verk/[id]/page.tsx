@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 
 import MobileOperationalTranslationSync from "@/components/MobileOperationalTranslationSync";
@@ -342,7 +344,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                         <span className="text-lg">{requiredPhotoExists ? "✓" : "📷"}</span>
                       </div>
                       {!requiredPhotoExists && actor.employee && !terminal ? (
-                        <form action={recordMobileWorkEvidencePhoto} className="mt-3 grid gap-2">
+                        <ActionForm action={recordMobileWorkEvidencePhoto} className="mt-3 grid gap-2">
                           <input type="hidden" name="workOrderId" value={work.id} />
                           <input type="hidden" name="workPartId" value={part.id} />
                           <input type="hidden" name="stage" value={requiredPhotoStage} />
@@ -350,8 +352,8 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                             <span>{t.takeRequiredPhoto}</span>
                             <input type="file" name="photo" accept="image/*" capture="environment" required className="rounded-lg border bg-white px-3 py-2 text-sm" />
                           </label>
-                          <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white">{t.savePhoto}</button>
-                        </form>
+                          <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white">{t.savePhoto}</ActionSubmitButton>
+                        </ActionForm>
                       ) : null}
                     </div>
                   ) : null}
@@ -389,22 +391,22 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                             />
                           ) : null}
                           <div className="mt-3 grid grid-cols-2 gap-2">
-                            <form action={stopMobileWorkPart}>
+                            <ActionForm action={stopMobileWorkPart}>
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
-                              <button type="submit" className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-3 text-sm font-bold text-emerald-900">{t.stopWork}</button>
-                            </form>
-                            <form action={pauseMobileWorkPart}>
+                              <ActionSubmitButton type="submit" className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-3 text-sm font-bold text-emerald-900">{t.stopWork}</ActionSubmitButton>
+                            </ActionForm>
+                            <ActionForm action={pauseMobileWorkPart}>
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
-                              <button type="submit" className="w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm font-bold text-amber-900">{t.pauseWork}</button>
-                            </form>
+                              <ActionSubmitButton type="submit" className="w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm font-bold text-amber-900">{t.pauseWork}</ActionSubmitButton>
+                            </ActionForm>
                           </div>
-                          <form action={completeMobileWorkPart} className="mt-2">
+                          <ActionForm action={completeMobileWorkPart} className="mt-2">
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="workPartId" value={part.id} />
-                            <button type="submit" disabled={blockers.length > 0 || completionPhotoBlocks} className="w-full rounded-xl bg-slate-900 px-3 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.completePart}</button>
-                          </form>
+                            <ActionSubmitButton type="submit" disabled={blockers.length > 0 || completionPhotoBlocks} className="w-full rounded-xl bg-slate-900 px-3 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.completePart}</ActionSubmitButton>
+                          </ActionForm>
                         </div>
                       ) : !terminal ? (
                         <div className="grid gap-2">
@@ -415,11 +417,11 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                             rules={work.workKeyRecord?.startRules ?? []}
                             disabled={blockers.length > 0 || part.status === "BLOCKED" || startPhotoBlocks}
                           />
-                          <form action={completeMobileWorkPart}>
+                          <ActionForm action={completeMobileWorkPart}>
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="workPartId" value={part.id} />
-                            <button type="submit" disabled={blockers.length > 0 || part.status === "BLOCKED" || completionPhotoBlocks} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">{t.completePart}</button>
-                          </form>
+                            <ActionSubmitButton type="submit" disabled={blockers.length > 0 || part.status === "BLOCKED" || completionPhotoBlocks} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">{t.completePart}</ActionSubmitButton>
+                          </ActionForm>
                         </div>
                       ) : null}
 
@@ -456,7 +458,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                       <p className="mt-2 text-xs leading-5 text-slate-600">{t.resourceUsageHelp}</p>
                       <div className="mt-3 space-y-3">
                         {measurableResources.map((resource) => (
-                          <form key={resource.id} action={recordMobileResourceUsage} className="rounded-xl bg-white p-3">
+                          <ActionForm key={resource.id} action={recordMobileResourceUsage} className="rounded-xl bg-white p-3">
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="workPartId" value={part.id} />
                             <input type="hidden" name="workResourceId" value={resource.id} />
@@ -464,10 +466,10 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                             <p className="mt-1 text-xs text-slate-500">{work10UnitText(resource.baseUnit || "PCS", resource.customUnit, actor.language)}</p>
                             <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
                               <input name="quantity" inputMode="decimal" required placeholder={t.quantity} className="min-w-0 rounded-lg border bg-white px-3 py-2 text-sm" />
-                              <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.recordUsage}</button>
+                              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.recordUsage}</ActionSubmitButton>
                             </div>
                             <input name="note" maxLength={1000} placeholder={t.note} className="mt-2 w-full rounded-lg border bg-white px-3 py-2 text-sm" />
-                          </form>
+                          </ActionForm>
                         ))}
                       </div>
                     </details>
@@ -479,7 +481,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                       <p className="mt-2 text-xs leading-5 text-slate-600">{t.meterHelp}</p>
                       <div className="mt-3 space-y-3">
                         {meterResources.map((resource) => (
-                          <form key={resource.id} action={recordMobileMeterReading} className="rounded-xl bg-white p-3">
+                          <ActionForm key={resource.id} action={recordMobileMeterReading} className="rounded-xl bg-white p-3">
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="workPartId" value={part.id} />
                             <input type="hidden" name="workResourceId" value={resource.id} />
@@ -487,7 +489,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                             <p className="mt-1 text-xs text-slate-500">{t.latestMeter}: {resource.meterValue !== null ? `${work10FormatQuantity(resource.meterValue, actor.language)} ${resource.meterUnit || resource.baseUnit || ""}` : "—"}</p>
                             <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
                               <input name="value" inputMode="decimal" required placeholder={t.meterValue} className="min-w-0 rounded-lg border bg-white px-3 py-2 text-sm" />
-                              <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.recordMeter}</button>
+                              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.recordMeter}</ActionSubmitButton>
                             </div>
                             <input name="note" maxLength={500} placeholder={t.note} className="mt-2 w-full rounded-lg border bg-white px-3 py-2 text-sm" />
                             <label className="mt-2 grid gap-2 text-xs font-semibold text-slate-600">
@@ -498,7 +500,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                               <input type="file" name="photo" accept="image/*" capture="environment" className="sr-only" />
                               <span className="font-normal leading-5 text-slate-500">{ops.meterPhotoHelp}</span>
                             </label>
-                          </form>
+                          </ActionForm>
                         ))}
                       </div>
                     </details>
@@ -508,7 +510,7 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                     <details className="mt-3 rounded-xl border bg-slate-50 p-3">
                       <summary className="cursor-pointer text-sm font-bold text-slate-800">{t.materialUsage}</summary>
                       <p className="mt-2 text-xs leading-5 text-slate-600">{t.materialHelp}</p>
-                      <form action={recordMobileMaterialUsage} className="mt-3 grid gap-2">
+                      <ActionForm action={recordMobileMaterialUsage} className="mt-3 grid gap-2">
                         <input type="hidden" name="workOrderId" value={work.id} />
                         <input type="hidden" name="workPartId" value={part.id} />
                         <label className="grid gap-1 text-xs font-semibold text-slate-600">
@@ -534,8 +536,8 @@ export default async function MobileWorkDetailPage({ params }: Props) {
                           <input name="quantity" required inputMode="decimal" className="rounded-lg border bg-white px-3 py-2 text-sm" />
                         </label>
                         <input name="note" maxLength={1000} placeholder={t.note} className="rounded-lg border bg-white px-3 py-2 text-sm" />
-                        <button type="submit" className="rounded-lg bg-emerald-600 px-3 py-3 text-sm font-bold text-white">{t.recordMaterial}</button>
-                      </form>
+                        <ActionSubmitButton type="submit" className="rounded-lg bg-emerald-600 px-3 py-3 text-sm font-bold text-white">{t.recordMaterial}</ActionSubmitButton>
+                      </ActionForm>
                       <div className="mt-3 text-[11px] leading-5 text-slate-500">
                         {inventoryItems.slice(0, 8).map((item) => {
                           const available = inventoryLocations.reduce(

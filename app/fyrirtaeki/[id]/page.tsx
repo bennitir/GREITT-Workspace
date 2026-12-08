@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { formatDate } from "@/lib/locale";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -184,7 +186,7 @@ export default async function FyrirtaekiDetailPage({
             {vehicleT.companyPolicyHelp}
           </p>
 
-          <form
+          <ActionForm
             action={updateCompanyVehicleVatPolicy}
             className="mt-4 space-y-3"
           >
@@ -217,18 +219,18 @@ export default async function FyrirtaekiDetailPage({
             </p>
 
             {company.isActive && canManageCompanySettings ? (
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
               >
                 {vehicleT.saveCompanyPolicy}
-              </button>
+              </ActionSubmitButton>
             ) : (
               <p className="text-sm text-slate-500">
                 {!company.isActive ? vehicleT.inactive : vehicleT.readOnly}
               </p>
             )}
-          </form>
+          </ActionForm>
         </div>
 
         <div className="mt-8 rounded-lg border p-4">
@@ -266,7 +268,7 @@ export default async function FyrirtaekiDetailPage({
 
             {company.isActive && (
               <div className="mt-2 flex gap-2">
-                <form
+                <ActionForm
                   action={async () => {
                     "use server";
 
@@ -276,7 +278,7 @@ export default async function FyrirtaekiDetailPage({
                     );
                   }}
                 >
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className={`rounded px-3 py-2 ${
                       company.receiptEntryMode === "AI"
@@ -285,10 +287,10 @@ export default async function FyrirtaekiDetailPage({
                     }`}
                   >
                     Sjálfvirk með AI
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
 
-                <form
+                <ActionForm
                   action={async () => {
                     "use server";
 
@@ -300,7 +302,7 @@ export default async function FyrirtaekiDetailPage({
                     redirect("/fylgiskjol/handvirkt");
                   }}
                 >
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className={`rounded px-3 py-2 ${
                       company.receiptEntryMode === "MANUAL"
@@ -309,14 +311,14 @@ export default async function FyrirtaekiDetailPage({
                     }`}
                   >
                     Handvirk skráning
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               </div>
             )}
           </div>
 
           {company.accounts.length === 0 ? (
-            <form
+            <ActionForm
               action={async () => {
                 "use server";
 
@@ -326,20 +328,20 @@ export default async function FyrirtaekiDetailPage({
               }}
               className="mt-4"
             >
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
               >
                 Setja upp GLÖGGT reikningslykil
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           ) : activeUser.role === "ADMIN" ? (
             <div className="mt-4 space-y-3">
               <div className="rounded border border-green-300 bg-green-50 p-3 text-green-700">
                 ✓ GLÖGGT reikningslykill uppsettur
               </div>
 
-              <form
+              <ActionForm
                 action={async () => {
                   "use server";
 
@@ -348,19 +350,19 @@ export default async function FyrirtaekiDetailPage({
                   );
                 }}
               >
-                <button
+                <ActionSubmitButton
                   type="submit"
                   className="rounded border border-blue-300 bg-blue-50 px-4 py-2 font-medium text-blue-800 hover:bg-blue-100"
                 >
                   Bæta við nýjum GLÖGGT grunnlyklum
-                </button>
+                </ActionSubmitButton>
 
                 <p className="mt-1 text-sm text-slate-500">
                   Bætir aðeins við lyklum sem vantar.
                   Eigin lyklar fyrirtækisins eru ekki
                   yfirskrifaðir.
                 </p>
-              </form>
+              </ActionForm>
             </div>
           ) : null}
 
@@ -389,7 +391,7 @@ export default async function FyrirtaekiDetailPage({
 
             {activeUser.role === "ADMIN" &&
               company.isActive && (
-                <form
+                <ActionForm
                   action={async () => {
                     "use server";
 
@@ -398,13 +400,13 @@ export default async function FyrirtaekiDetailPage({
                     );
                   }}
                 >
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className="rounded border border-blue-300 bg-blue-50 px-4 py-2 font-medium text-blue-800 hover:bg-blue-100"
                   >
                     Sækja frá Skattinum
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               )}
           </div>
 

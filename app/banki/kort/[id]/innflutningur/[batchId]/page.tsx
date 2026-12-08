@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatDate, formatNumber } from "@/lib/locale";
@@ -59,23 +61,23 @@ export default async function PaymentCardImportPreviewPage({ params }: Props) {
 
         <div className="mt-6 flex flex-wrap gap-3">
           {newRows.length > 0 && (
-            <form action={confirmPaymentCardImport}>
+            <ActionForm action={confirmPaymentCardImport}>
               <input type="hidden" name="batchId" value={batch.id} />
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded-lg bg-green-600 px-4 py-2 font-medium text-white"
               >
                 ✅ {t.confirmImport} ({newRows.length})
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           )}
 
-          <form action={cancelPaymentCardImport}>
+          <ActionForm action={cancelPaymentCardImport}>
             <input type="hidden" name="batchId" value={batch.id} />
-            <button type="submit" className="rounded-lg border px-4 py-2 font-medium">
+            <ActionSubmitButton type="submit" className="rounded-lg border px-4 py-2 font-medium">
               ← {t.cancelImport}
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         </div>
 
         {newRows.length === 0 && duplicateRows.length > 0 && errorRows.length === 0 && (

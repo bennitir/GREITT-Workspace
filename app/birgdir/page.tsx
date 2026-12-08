@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { getCompanyAccess, getEffectiveUser } from "@/lib/core/access-control";
 import { requireCompanyModule } from "@/lib/core/require-company-module";
@@ -347,7 +349,7 @@ export default async function BirgdirPage({ searchParams }: Props) {
               {t.cancelEdit}
             </Link>
           </div>
-          <form action={updateInventoryItem} className="mt-4 grid gap-3">
+          <ActionForm action={updateInventoryItem} className="mt-4 grid gap-3">
             <input type="hidden" name="itemId" value={editItem.id} />
             <div className="grid gap-3 md:grid-cols-3">
               <label className="grid gap-1 text-xs font-medium text-slate-600">
@@ -398,8 +400,8 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <input name="saleUnitPrice" inputMode="decimal" defaultValue={editItem.saleUnitPrice ?? ""} className="rounded-lg border bg-white px-3 py-2 text-sm" />
               </label>
             </div>
-            <button className="w-fit rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">{t.saveItem}</button>
-          </form>
+            <ActionSubmitButton className="w-fit rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">{t.saveItem}</ActionSubmitButton>
+          </ActionForm>
         </section>
       ) : null}
 
@@ -408,7 +410,7 @@ export default async function BirgdirPage({ searchParams }: Props) {
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.newItem}</h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">{t.createItemHelp}</p>
-            <form action={createInventoryItem} className="mt-4 grid gap-3">
+            <ActionForm action={createInventoryItem} className="mt-4 grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-3">
                 <label className="grid gap-1 text-xs font-medium text-slate-600">
                   <span>{t.sku}</span>
@@ -473,10 +475,10 @@ export default async function BirgdirPage({ searchParams }: Props) {
                   </select>
                 </label>
               </div>
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+              <ActionSubmitButton className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
                 {t.createItem}
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           </section>
 
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
@@ -489,7 +491,7 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 </div>
               ))}
             </div>
-            <form action={createInventoryLocation} className="mt-4 grid gap-3">
+            <ActionForm action={createInventoryLocation} className="mt-4 grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium text-slate-600">
                   <span>{t.locationCode}</span>
@@ -512,13 +514,13 @@ export default async function BirgdirPage({ searchParams }: Props) {
                   <option value="OTHER">{t.other}</option>
                 </select>
               </label>
-              <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">{t.createLocation}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">{t.createLocation}</ActionSubmitButton>
+            </ActionForm>
           </section>
 
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.movementSection}</h2>
-            <form action={recordInventoryAdjustment} className="mt-4 grid gap-3">
+            <ActionForm action={recordInventoryAdjustment} className="mt-4 grid gap-3">
               <label className="grid gap-1 text-xs font-medium text-slate-600">
                 <span>{t.item}</span>
                 <select name="itemId" required defaultValue="" className="rounded-lg border bg-white px-3 py-2 text-sm">
@@ -550,8 +552,8 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <span>{t.note}</span>
                 <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
               </label>
-              <button className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.recordMovement}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.recordMovement}</ActionSubmitButton>
+            </ActionForm>
           </section>
         </div>
       ) : null}
@@ -561,7 +563,7 @@ export default async function BirgdirPage({ searchParams }: Props) {
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.transferSection}</h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">{t.transferHelp}</p>
-            <form action={recordInventoryTransfer} className="mt-4 grid gap-3">
+            <ActionForm action={recordInventoryTransfer} className="mt-4 grid gap-3">
               <label className="grid gap-1 text-xs font-medium text-slate-600">
                 <span>{t.item}</span>
                 <select name="itemId" required defaultValue="" className="rounded-lg border bg-white px-3 py-2 text-sm">
@@ -593,14 +595,14 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <span>{t.note}</span>
                 <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
               </label>
-              <button className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">{t.recordTransfer}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">{t.recordTransfer}</ActionSubmitButton>
+            </ActionForm>
           </section>
 
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.commitmentSection}</h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">{t.commitmentHelp}</p>
-            <form action={createInventoryCommitment} className="mt-4 grid gap-3">
+            <ActionForm action={createInventoryCommitment} className="mt-4 grid gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium text-slate-600">
                   <span>{t.item}</span>
@@ -635,8 +637,8 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <span>{t.note}</span>
                 <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
               </label>
-              <button className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">{t.recordCommitment}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">{t.recordCommitment}</ActionSubmitButton>
+            </ActionForm>
 
             <div className="mt-5 border-t pt-4">
               <h3 className="text-sm font-bold">{t.activeCommitments}</h3>
@@ -650,10 +652,10 @@ export default async function BirgdirPage({ searchParams }: Props) {
                         <p className="font-semibold">{commitment.item.name} · {inventoryFormatNumber(commitment.quantity, language)} {work10UnitText(commitment.item.baseUnit, commitment.item.customUnit, language)}</p>
                         <p className="mt-1 text-xs text-slate-500">{inventoryCommitmentTypeText(commitment.commitmentType, language)} · {commitment.location.name}{commitment.note ? ` · ${commitment.note}` : ""}</p>
                       </div>
-                      <form action={releaseInventoryCommitment}>
+                      <ActionForm action={releaseInventoryCommitment}>
                         <input type="hidden" name="commitmentId" value={commitment.id} />
-                        <button className="text-xs font-semibold text-blue-700 hover:underline">{t.releaseCommitment}</button>
-                      </form>
+                        <ActionSubmitButton className="text-xs font-semibold text-blue-700 hover:underline">{t.releaseCommitment}</ActionSubmitButton>
+                      </ActionForm>
                     </div>
                   ))}
                 </div>
@@ -668,7 +670,7 @@ export default async function BirgdirPage({ searchParams }: Props) {
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.stocktakeSection}</h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">{t.stocktakeHelp}</p>
-            <form action={recordInventoryStocktake} className="mt-4 grid gap-3">
+            <ActionForm action={recordInventoryStocktake} className="mt-4 grid gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium text-slate-600">
                   <span>{t.item}</span>
@@ -711,14 +713,14 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <span>{t.note}</span>
                 <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
               </label>
-              <button className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800">{t.recordStocktake}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800">{t.recordStocktake}</ActionSubmitButton>
+            </ActionForm>
           </section>
 
           <section className="rounded-2xl border bg-white p-4 lg:p-5">
             <h2 className="text-lg font-bold">{t.lossSection}</h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">{t.lossHelp}</p>
-            <form action={recordInventoryLoss} className="mt-4 grid gap-3">
+            <ActionForm action={recordInventoryLoss} className="mt-4 grid gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium text-slate-600">
                   <span>{t.item}</span>
@@ -756,8 +758,8 @@ export default async function BirgdirPage({ searchParams }: Props) {
                 <span>{t.note}</span>
                 <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
               </label>
-              <button className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">{t.recordLoss}</button>
-            </form>
+              <ActionSubmitButton className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">{t.recordLoss}</ActionSubmitButton>
+            </ActionForm>
           </section>
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 "use client";
+import ActionForm from "@/components/ui/ActionForm";
 
 import PhoneInput from "@/components/ui/PhoneInput";
 import KennitalaInput from "@/components/ui/KennitalaInput";
@@ -12,9 +13,7 @@ export default function CompanyCreateForm({ language = "is" }: { language?: stri
   const router = useRouter();
   const t = adminText(language).companyCreate;
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+  async function handleSubmit(formData: FormData) {
 
     await createCompany({
       name: String(formData.get("name")),
@@ -31,7 +30,7 @@ export default function CompanyCreateForm({ language = "is" }: { language?: stri
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-xl space-y-5">
+    <ActionForm action={handleSubmit} className="max-w-xl space-y-5">
       <TextInput label={t.name} name="name" />
       <KennitalaInput label={t.idNumber} name="kennitala" />
       <TextInput label={t.vatNumber} name="vatNumber" />
@@ -40,6 +39,6 @@ export default function CompanyCreateForm({ language = "is" }: { language?: stri
       <TextInput label={t.email} name="email" type="email" />
       <TextInput label={t.contact} name="contact" />
       <Button type="submit">{t.create}</Button>
-    </form>
+    </ActionForm>
   );
 }

@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { requestPasswordReset } from "@/app/actions/passwordActions";
 
@@ -49,7 +51,7 @@ export default async function GleymtLykilordPage({
                 að velja nýtt lykilorð.
               </p>
 
-              <form action={requestPasswordReset} className="mt-6 space-y-5">
+              <ActionForm action={requestPasswordReset} className="mt-6 space-y-5">
                 <div>
                   <label
                     htmlFor="email"
@@ -68,13 +70,13 @@ export default async function GleymtLykilordPage({
                   />
                 </div>
 
-                <button
+                <ActionSubmitButton
                   type="submit"
                   className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700"
                 >
                   Senda endurstillingarhlekk
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
 
               <Link
                 href="/innskraning"

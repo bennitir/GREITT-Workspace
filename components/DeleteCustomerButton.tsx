@@ -1,4 +1,5 @@
 "use client";
+import { ActionButton } from "@/components/ui/ActionForm";
 
 import { deleteCustomer } from "@/app/actions/customerActions";
 import { useRouter } from "next/navigation";
@@ -15,8 +16,7 @@ export default function DeleteCustomerButton({ id }: Props) {
       "Ertu viss um að þú viljir eyða þessum viðskiptavini?"
     );
 
-    if (!confirmed) {
-      return;
+    if (!confirmed) { return false;
     }
 
     await deleteCustomer(id);
@@ -26,11 +26,11 @@ export default function DeleteCustomerButton({ id }: Props) {
   }
 
   return (
-    <button
-      onClick={handleDelete}
+    <ActionButton
+      action={handleDelete}
       className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
     >
       Eyða viðskiptavini
-    </button>
+    </ActionButton>
   );
 }

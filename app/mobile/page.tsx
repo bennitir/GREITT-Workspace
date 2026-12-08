@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -78,11 +80,11 @@ export default async function MobilePage({
           <header>
             <div className="flex items-start justify-between gap-3">
               <p className="text-sm font-bold tracking-wide text-slate-700">GLÖGGT MOBILE</p>
-              <form action={logoutMobileUser}>
-                <button type="submit" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm">
+              <ActionForm action={logoutMobileUser}>
+                <ActionSubmitButton type="submit" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm">
                   {t.logout}
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
             </div>
             <h1 className="mt-2 text-3xl font-bold text-slate-950">{t.chooseCompany}</h1>
             <p className="mt-2 text-base text-slate-600">{t.chooseCompanyHelp}</p>
@@ -96,13 +98,13 @@ export default async function MobilePage({
           ) : (
             <div className="mt-6 space-y-3">
               {companies.map((company) => (
-                <form key={company.id} action={chooseMobileCompany}>
+                <ActionForm key={company.id} action={chooseMobileCompany}>
                   <input type="hidden" name="companyId" value={company.id} />
-                  <button type="submit" className="w-full rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]">
+                  <ActionSubmitButton type="submit" className="w-full rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50 active:scale-[0.99]">
                     <div className="text-lg font-bold text-slate-950">{company.name}</div>
                     {company.kennitala ? <div className="mt-1 text-sm text-slate-500">{company.kennitala}</div> : null}
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               ))}
             </div>
           )}
@@ -164,11 +166,11 @@ export default async function MobilePage({
               <Link href="/mobile?velja=1" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm">
                 {t.switchCompany}
               </Link>
-              <form action={logoutMobileUser}>
-                <button type="submit" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm">
+              <ActionForm action={logoutMobileUser}>
+                <ActionSubmitButton type="submit" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm">
                   {t.logout}
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
             </div>
           </div>
 

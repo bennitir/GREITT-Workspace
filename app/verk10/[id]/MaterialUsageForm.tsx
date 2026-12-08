@@ -1,4 +1,6 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
+
 
 import { useMemo, useState } from "react";
 
@@ -75,7 +77,7 @@ export default function MaterialUsageForm({ workOrderId, workPartId, language, i
 
   return (
     <>
-      <form action={recordMaterialUsageFact} className="mt-3 grid gap-3">
+      <ActionForm action={recordMaterialUsageFact} className="mt-3 grid gap-3">
         <input type="hidden" name="workOrderId" value={workOrderId} />
         <input type="hidden" name="workPartId" value={workPartId} />
         <input type="hidden" name="inventoryItemId" value={selectedItem?.id ?? ""} />
@@ -211,16 +213,16 @@ export default function MaterialUsageForm({ workOrderId, workPartId, language, i
               <span>{t.usageNote}</span>
               <input name="note" maxLength={1000} className="rounded-lg border px-3 py-2 text-sm" />
             </label>
-            <button
+            <ActionSubmitButton
               type="submit"
               disabled={Boolean(selectedItem && !selectedLocation)}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t.recordUsage}
-            </button>
+            </ActionSubmitButton>
           </>
         ) : null}
-      </form>
+      </ActionForm>
 
       {pickerOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={() => setPickerOpen(false)}>

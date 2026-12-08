@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -135,11 +137,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Sea
                   </div>
                 )}
                 {box!=="sent" && <div className="flex flex-wrap gap-x-3 gap-y-2 text-sm font-semibold">
-                  {box==="inbox" && (!message.readAt ? <form action={markCompanyMessageRead.bind(null,message.id)}><button className="text-blue-700">{t.markRead}</button></form> : <form action={markCompanyMessageUnread.bind(null,message.id)}><button className="text-blue-700">{t.markUnread}</button></form>)}
-                  {box==="inbox" && <form action={archiveCompanyMessage.bind(null,message.id)}><button className="text-slate-700">{t.archive}</button></form>}
-                  {box==="archived" && <form action={restoreCompanyMessage.bind(null,message.id)}><button className="text-blue-700">{t.restore}</button></form>}
-                  {box==="trash" && <form action={restoreCompanyMessage.bind(null,message.id)}><button className="text-blue-700">{t.restoreFromTrash}</button></form>}
-                  {box!=="trash" && <form action={trashCompanyMessage.bind(null,message.id)}><button className="text-slate-500">{t.trash}</button></form>}
+                  {box==="inbox" && (!message.readAt ? <ActionForm action={markCompanyMessageRead.bind(null,message.id)}><ActionSubmitButton className="text-blue-700">{t.markRead}</ActionSubmitButton></ActionForm> : <ActionForm action={markCompanyMessageUnread.bind(null,message.id)}><ActionSubmitButton className="text-blue-700">{t.markUnread}</ActionSubmitButton></ActionForm>)}
+                  {box==="inbox" && <ActionForm action={archiveCompanyMessage.bind(null,message.id)}><ActionSubmitButton className="text-slate-700">{t.archive}</ActionSubmitButton></ActionForm>}
+                  {box==="archived" && <ActionForm action={restoreCompanyMessage.bind(null,message.id)}><ActionSubmitButton className="text-blue-700">{t.restore}</ActionSubmitButton></ActionForm>}
+                  {box==="trash" && <ActionForm action={restoreCompanyMessage.bind(null,message.id)}><ActionSubmitButton className="text-blue-700">{t.restoreFromTrash}</ActionSubmitButton></ActionForm>}
+                  {box!=="trash" && <ActionForm action={trashCompanyMessage.bind(null,message.id)}><ActionSubmitButton className="text-slate-500">{t.trash}</ActionSubmitButton></ActionForm>}
                 </div>}
               </div>
             </article>

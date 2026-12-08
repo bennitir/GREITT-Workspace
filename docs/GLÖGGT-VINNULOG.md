@@ -1,5 +1,16 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-08 — UI-01 áframhald frá Astra: einangruð bókunar-, hópa- og rofapróf
+
+- Við upphaf: vinnugrein `codex/ui-01-action-feedback`, fyrirliggjandi ócommit-aðar breytingar í 76 skrám og tveimur nýjum prófunarskriftum voru varðveittar ósnertar. Engin endurtekin unnin eða yfirskrifuð grunnvinnu; nýjustu commit voru `e9acba1` og fyrri vinnulög lesin úr þessari canonical skrá.
+- Framvinda: samræmd ActionForm/ActionSubmitButton/ActionButton útfærsla og víðtækar skjábreytingar voru teknar sem fyrirliggjandi Astra-verkunni. Markmið var að ljúka sannprófunum og leiðrétta aðeins prófunarnákvæmni, ekki að endurgera þegar staðfest virkni fannst.
+- Staðfestir einangraðir prófunarstaðir: `<http://127.0.0.1:3126>`, PostgreSQL `127.0.0.1:55434/gloggt_table_receipts_20261205`, eigandaaðgangur í `.scratch/table-receipts/owner-access.json`. Engar Production-gagnabreytingar, AI-köll eða sjálfvirkar bókanir voru gerðar.
+- `ui-action-feedback.browser.cjs`: PASS, áður staðfest í þessari vinnslu. Raunveruleg innskráning, strax niðurstöðuform, læsing og endurtekin submit, viðhald innsláttar við villa, breyting/endurreyting stillinga og Excel-yfirferð.
+- `ui-action-workflows.browser.cjs`: PASS eftir leiðréttingu prófselectors og einangraðrar bankatengingar. Staðfest: CSV-dálkatenging; ójafnvægisvilla varðveitir innslátt og jafnvægisleikandi endurtilraun vistar tvær línur en týnir engar aðrar línur; yfirferð og bókun einnar gervieiningar; hópfrestun fyrir bókaða hreyfingu en ekki bókuð/lokalínu; rof virkjast/slökkt með staðfestum gagnagrunnsstöðum; verkefni stofnast; bankaflokkun skilar viðbragði; forsendaheimild, notkunarskjöl, upprunagögn og þegar bókaðar prófeiningar eru óbreyttar og engin AI-notkun eða browser villa.
+- TypeScript `tsc --noEmit --incremental false`: PASS. `git diff --check`: PASS. Markviss lint af ActionForm/Button, einum rofafyrirtæki og einum fylgiskjalaskjá: nýja shared UI-skrár standa, en fylgiskjalaskjár hafa fyrirliggjandi Lint viðvaranir/villur um `Date.now()` impure-render og ónotaða föll.
+- Prófunarskriftirnar höfðu einnig staðlaðar CommonJS lint-villur þegar þær voru keyrðar með heildar ESLint reglum; þær eru prófunaskriftir og notast við Node `require`, ekki viðmótskeyrsla.
+- Engin bygging/einsetning eða Production-smíð, Promote eða push framkvæmd í þessari lotu. Engin staðfesting eiganda til Production afhendingar liggur fyrir af UI-01.
+
 ## 2026-12-08 — Morgunfrágangur: Production, raunvinna, VSK-skil og varðveitt framtíðarverkefni
 
 - Heimildir: afhendingarskýrsla `docs/afhending/GLOGGT-AFHENDING-2026-12-07.md`, nýjustu færslur þessa canonical vinnulógs og staðfestingar eiganda 08.12.2026. Skýrslan frá 07.12. er tekin óbreytt inn í Git sem söguleg afhending; nýrri staðfestingar hér ganga framar eldri óvissu hennar um VSK-skil og Production. Engar eldri vinnulógsfærslur yfirskrifaðar.

@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import IcelandicDateInput from "@/components/ui/IcelandicDateInput";
 import { createBankTransaction } from "@/app/banki/actions";
 type Props = {
@@ -18,7 +20,7 @@ export default async function NyBankafaerslaPage({ params }: Props) {
           Bankareikningur nr. {id}
         </p>
 
-        <form action={createBankTransaction} className="mt-6 space-y-4">
+        <ActionForm action={createBankTransaction} className="mt-6 space-y-4">
   <input
     type="hidden"
     name="bankAccountId"
@@ -65,13 +67,13 @@ export default async function NyBankafaerslaPage({ params }: Props) {
     />
   </div>
 
-  <button
+  <ActionSubmitButton
     type="submit"
     className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white"
   >
     Vista bankafærslu
-  </button>
-</form>
+  </ActionSubmitButton>
+</ActionForm>
 
       </div>
     </main>

@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import MobileAwareShell from "@/components/MobileAwareShell";
 import BackNavigationRefresh from "@/components/BackNavigationRefresh";
@@ -204,17 +206,17 @@ export default async function RootLayout({
           >
             {activeUserId &&
               sessionUser.role === "ADMIN" && (
-                <form
+                <ActionForm
                   action={clearActiveUser}
                   className="fixed right-4 top-4 z-50"
                 >
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white shadow hover:bg-slate-900"
                   >
                     Til baka í admin
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               )}
 
             {children}

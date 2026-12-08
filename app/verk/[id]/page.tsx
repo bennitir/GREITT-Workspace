@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -368,15 +370,15 @@ export default async function Verk10DetailPage({ params }: Props) {
                 {t.operationalTranslationsHelp}
               </p>
             </div>
-            <form action={ensureWork10OperationalTranslations} className="shrink-0">
+            <ActionForm action={ensureWork10OperationalTranslations} className="shrink-0">
               <input type="hidden" name="workOrderId" value={work.id} />
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
               >
                 {t.operationalTranslationsAction}
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           </div>
         </Card>
       )}
@@ -402,7 +404,7 @@ export default async function Verk10DetailPage({ params }: Props) {
             <div id="forgangur">
               <dt className="text-slate-500">{t.priority}</dt>
               {companyAccess.canWrite && !workIsCompleted ? (
-                <form action={updateWorkOrderPriority} className="mt-2 space-y-2">
+                <ActionForm action={updateWorkOrderPriority} className="mt-2 space-y-2">
                   <input type="hidden" name="workOrderId" value={work.id} />
                   <div className="flex gap-2">
                     <select name="priority" defaultValue={work.priority} className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm font-semibold">
@@ -410,10 +412,10 @@ export default async function Verk10DetailPage({ params }: Props) {
                         <option key={priority} value={priority}>{work10PriorityText(priority, language)}</option>
                       ))}
                     </select>
-                    <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.savePriority}</button>
+                    <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.savePriority}</ActionSubmitButton>
                   </div>
                   <p className="text-xs leading-5 text-slate-500">{t.priorityAlertHelp}</p>
-                </form>
+                </ActionForm>
               ) : (
                 <dd className="mt-1 font-semibold">{work10PriorityText(work.priority, language)}</dd>
               )}
@@ -480,7 +482,7 @@ export default async function Verk10DetailPage({ params }: Props) {
           </dl>
 
           {companyAccess.canWrite && !workIsCompleted ? (
-            <form action={updateWorkOrderPlanning} className="mt-5 space-y-3 border-t pt-4">
+            <ActionForm action={updateWorkOrderPlanning} className="mt-5 space-y-3 border-t pt-4">
               <input type="hidden" name="workOrderId" value={work.id} />
               <div>
                 <h3 className="font-bold text-slate-900">{t.planningTitle}</h3>
@@ -565,8 +567,8 @@ export default async function Verk10DetailPage({ params }: Props) {
                   <option value="WORK_COMPLETE">{t.photoWorkComplete}</option>
                 </select>
               </label>
-              <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">{t.savePlanning}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">{t.savePlanning}</ActionSubmitButton>
+            </ActionForm>
           ) : null}
         </Card>
 
@@ -667,36 +669,36 @@ export default async function Verk10DetailPage({ params }: Props) {
 
                         {companyAccess.canWrite && (
                           <div className="flex gap-1">
-                            <form action={moveWorkPart}>
+                            <ActionForm action={moveWorkPart}>
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
                               <input type="hidden" name="direction" value="UP" />
-                              <button
+                              <ActionSubmitButton
                                 type="submit"
                                 disabled={partIndex === 0}
                                 className="rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                               >
                                 ↑ {t.workflowMoveUp}
-                              </button>
-                            </form>
-                            <form action={moveWorkPart}>
+                              </ActionSubmitButton>
+                            </ActionForm>
+                            <ActionForm action={moveWorkPart}>
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
                               <input type="hidden" name="direction" value="DOWN" />
-                              <button
+                              <ActionSubmitButton
                                 type="submit"
                                 disabled={partIndex === work.workParts.length - 1}
                                 className="rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
                               >
                                 ↓ {t.workflowMoveDown}
-                              </button>
-                            </form>
+                              </ActionSubmitButton>
+                            </ActionForm>
                           </div>
                         )}
                       </div>
 
                       {companyAccess.canWrite && (
-                        <form action={updateWorkPartStatus} className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <ActionForm action={updateWorkPartStatus} className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
                           <input type="hidden" name="workOrderId" value={work.id} />
                           <input type="hidden" name="workPartId" value={part.id} />
                           <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">
@@ -721,13 +723,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                               ))}
                             </select>
                           </label>
-                          <button
+                          <ActionSubmitButton
                             type="submit"
                             className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
                           >
                             {t.workflowSaveStatus}
-                          </button>
-                        </form>
+                          </ActionSubmitButton>
+                        </ActionForm>
                       )}
 
                       <div className="mt-4 rounded-lg border bg-white p-3">
@@ -769,16 +771,16 @@ export default async function Verk10DetailPage({ params }: Props) {
                                     </span>
                                   </div>
                                   {companyAccess.canWrite && (
-                                    <form action={removeWorkPartDependency}>
+                                    <ActionForm action={removeWorkPartDependency}>
                                       <input type="hidden" name="workOrderId" value={work.id} />
                                       <input type="hidden" name="dependencyId" value={dependency.id} />
-                                      <button
+                                      <ActionSubmitButton
                                         type="submit"
                                         className="text-xs font-semibold text-slate-500 hover:text-rose-700"
                                       >
                                         {t.workflowRemoveDependency}
-                                      </button>
-                                    </form>
+                                      </ActionSubmitButton>
+                                    </ActionForm>
                                   )}
                                 </div>
                               );
@@ -787,7 +789,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                         )}
 
                         {companyAccess.canWrite && predecessorOptions.length > 0 && (
-                          <form action={addWorkPartDependency} className="mt-3 flex flex-col gap-2 sm:flex-row">
+                          <ActionForm action={addWorkPartDependency} className="mt-3 flex flex-col gap-2 sm:flex-row">
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="successorPartId" value={part.id} />
                             <select
@@ -803,13 +805,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                                 </option>
                               ))}
                             </select>
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                             >
                               {t.workflowAddDependency}
-                            </button>
-                          </form>
+                            </ActionSubmitButton>
+                          </ActionForm>
                         )}
                         <p className="mt-2 text-xs leading-5 text-slate-500">
                           {t.workflowDependencyHelp}
@@ -825,12 +827,12 @@ export default async function Verk10DetailPage({ params }: Props) {
               <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
                 <h3 className="font-semibold text-slate-900">{t.activateWorkPartsTitle}</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">{t.activateWorkPartsHelp}</p>
-                <form action={persistLegacyFirstWorkPart} className="mt-3">
+                <ActionForm action={persistLegacyFirstWorkPart} className="mt-3">
                   <input type="hidden" name="workOrderId" value={work.id} />
-                  <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                  <ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
                     {t.activateWorkPartsAction}
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               </div>
             )}
 
@@ -838,7 +840,7 @@ export default async function Verk10DetailPage({ params }: Props) {
               <div className="mt-4 rounded-xl border bg-white p-4">
                 <h3 className="font-semibold text-slate-900">{t.addWorkPartTitle}</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">{t.addWorkPartHelp}</p>
-                <form action={createWorkPart} className="mt-4 space-y-3">
+                <ActionForm action={createWorkPart} className="mt-4 space-y-3">
                   <input type="hidden" name="workOrderId" value={work.id} />
                   <div>
                     <label htmlFor="workPartTitle" className="text-sm font-medium">{t.workPartTitleLabel}</label>
@@ -868,10 +870,10 @@ export default async function Verk10DetailPage({ params }: Props) {
                       </select>
                     </label>
                   </div>
-                  <button type="submit" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                  <ActionSubmitButton type="submit" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
                     {t.addWorkPartAction}
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               </div>
             )}
           </Card>
@@ -892,14 +894,14 @@ export default async function Verk10DetailPage({ params }: Props) {
               <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
                 <p className="text-sm font-medium text-blue-950">{t.assignmentNeedsPart}</p>
                 {companyAccess.canWrite && !workIsCompleted && companyPeople.length > 0 ? (
-                  <form action={persistLegacyFirstWorkPart} className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <ActionForm action={persistLegacyFirstWorkPart} className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <input type="hidden" name="workOrderId" value={work.id} />
                     <select name="employeeId" required defaultValue="" className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
                       <option value="" disabled>{t.choosePerson}</option>
                       {companyPeople.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                     </select>
-                    <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.savePartAndAssign}</button>
-                  </form>
+                    <ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.savePartAndAssign}</ActionSubmitButton>
+                  </ActionForm>
                 ) : null}
               </div>
             ) : (
@@ -952,11 +954,11 @@ export default async function Verk10DetailPage({ params }: Props) {
                                   ) : null}
                                 </div>
                                 {companyAccess.canWrite && (
-                                  <form action={isPerson ? removePersonFromWorkPart : removeWorkResourceFromWorkPart}>
+                                  <ActionForm action={isPerson ? removePersonFromWorkPart : removeWorkResourceFromWorkPart}>
                                     <input type="hidden" name="workOrderId" value={work.id} />
                                     <input type="hidden" name="assignmentId" value={assignment.id} />
-                                    <button type="submit" className="text-xs font-semibold text-slate-500 hover:text-rose-700">{t.removeAssignment}</button>
-                                  </form>
+                                    <ActionSubmitButton type="submit" className="text-xs font-semibold text-slate-500 hover:text-rose-700">{t.removeAssignment}</ActionSubmitButton>
+                                  </ActionForm>
                                 )}
                               </div>
                             );
@@ -969,20 +971,20 @@ export default async function Verk10DetailPage({ params }: Props) {
                           {availablePeople.length > 0 && (
                             <div className="rounded-lg border border-blue-100 bg-white p-2 lg:col-span-2">
                               <p className="px-1 text-xs font-semibold text-blue-800">{t.assignPersonTitle}</p>
-                              <form action={assignPersonToWorkPart} className="mt-2 flex min-w-0 gap-2">
+                              <ActionForm action={assignPersonToWorkPart} className="mt-2 flex min-w-0 gap-2">
                                 <input type="hidden" name="workOrderId" value={work.id} />
                                 <input type="hidden" name="workPartId" value={part.id} />
                                 <select name="employeeId" required defaultValue="" className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
                                   <option value="" disabled>{t.choosePerson}</option>
                                   {availablePeople.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                                 </select>
-                                <button type="submit" className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.assignPersonAction}</button>
-                              </form>
+                                <ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">{t.assignPersonAction}</ActionSubmitButton>
+                              </ActionForm>
                             </div>
                           )}
 
                           {availableTeams.length > 0 && (
-                            <form action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
+                            <ActionForm action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
                               <select name="workResourceId" required defaultValue="" className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
@@ -991,12 +993,12 @@ export default async function Verk10DetailPage({ params }: Props) {
                                   <option key={resource.id} value={resource.id}>{resource.name} · {resource.code}</option>
                                 ))}
                               </select>
-                              <button type="submit" className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{resourceT.assignTeam}</button>
-                            </form>
+                              <ActionSubmitButton type="submit" className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{resourceT.assignTeam}</ActionSubmitButton>
+                            </ActionForm>
                           )}
 
                           {availableEquipment.length > 0 && (
-                            <form action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
+                            <ActionForm action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
                               <select name="workResourceId" required defaultValue="" className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
@@ -1005,12 +1007,12 @@ export default async function Verk10DetailPage({ params }: Props) {
                                   <option key={resource.id} value={resource.id}>{workResourceKindText(resource.kind, language)} · {resource.name} · {resource.code}{resource.baseUnit ? ` · ${work10UnitText(resource.baseUnit, resource.customUnit, language)}` : ""}</option>
                                 ))}
                               </select>
-                              <button type="submit" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700">{resourceT.assignResource}</button>
-                            </form>
+                              <ActionSubmitButton type="submit" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700">{resourceT.assignResource}</ActionSubmitButton>
+                            </ActionForm>
                           )}
 
                           {availableContractors.length > 0 && (
-                            <form action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
+                            <ActionForm action={assignWorkResourceToWorkPart} className="flex min-w-0 gap-2">
                               <input type="hidden" name="workOrderId" value={work.id} />
                               <input type="hidden" name="workPartId" value={part.id} />
                               <select name="workResourceId" required defaultValue="" className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm">
@@ -1019,8 +1021,8 @@ export default async function Verk10DetailPage({ params }: Props) {
                                   <option key={resource.id} value={resource.id}>{resource.name} · {resource.code}</option>
                                 ))}
                               </select>
-                              <button type="submit" className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800">{resourceT.assignContractor}</button>
-                            </form>
+                              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800">{resourceT.assignContractor}</ActionSubmitButton>
+                            </ActionForm>
                           )}
                         </div>
                       )}
@@ -1116,7 +1118,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                                       <p className="mt-1 text-xs leading-5 text-slate-500">
                                         {workIsCompleted ? t.voidFactHelp : t.deleteFactHelp}
                                       </p>
-                                      <form action={voidPersonLaborFact} className="mt-3 grid gap-2">
+                                      <ActionForm action={voidPersonLaborFact} className="mt-3 grid gap-2">
                                         <input type="hidden" name="workOrderId" value={work.id} />
                                         <input type="hidden" name="factId" value={fact.id} />
                                         {workIsCompleted ? (
@@ -1133,13 +1135,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                                             />
                                           </label>
                                         ) : null}
-                                        <button
+                                        <ActionSubmitButton
                                           type="submit"
                                           className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700"
                                         >
                                           {workIsCompleted ? t.confirmVoidFact : t.confirmDeleteFact}
-                                        </button>
-                                      </form>
+                                        </ActionSubmitButton>
+                                      </ActionForm>
                                     </div>
                                   </details>
                                 )}
@@ -1179,7 +1181,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                       ) : null}
 
                       {companyAccess.canWrite && !workIsCompleted && (
-                        <form action={recordPersonLaborFact} className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <ActionForm action={recordPersonLaborFact} className="mt-3 grid gap-2 sm:grid-cols-2">
                           <input type="hidden" name="workOrderId" value={work.id} />
                           <input type="hidden" name="workPartId" value={part.id} />
                           <select
@@ -1239,13 +1241,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                             aria-label={t.laborNote}
                             className="rounded-lg border bg-white px-3 py-2 text-sm"
                           />
-                          <button
+                          <ActionSubmitButton
                             type="submit"
                             className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 sm:col-span-2"
                           >
                             {t.recordLaborAction}
-                          </button>
-                        </form>
+                          </ActionSubmitButton>
+                        </ActionForm>
                       )}
 
 
@@ -1283,7 +1285,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                                         <p className="mt-1 text-xs leading-5 text-slate-500">
                                           {workIsCompleted ? t.voidFactHelp : t.deleteFactHelp}
                                         </p>
-                                        <form action={voidWorkPartUsageFact} className="mt-3 grid gap-2">
+                                        <ActionForm action={voidWorkPartUsageFact} className="mt-3 grid gap-2">
                                           <input type="hidden" name="workOrderId" value={work.id} />
                                           <input type="hidden" name="factId" value={fact.id} />
                                           {workIsCompleted ? (
@@ -1300,13 +1302,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                                               />
                                             </label>
                                           ) : null}
-                                          <button
+                                          <ActionSubmitButton
                                             type="submit"
                                             className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700"
                                           >
                                             {workIsCompleted ? t.confirmVoidFact : t.confirmDeleteFact}
-                                          </button>
-                                        </form>
+                                          </ActionSubmitButton>
+                                        </ActionForm>
                                       </div>
                                     </details>
                                   )}
@@ -1332,7 +1334,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                         ) : null}
 
                         {companyAccess.canWrite && !workIsCompleted && usableResources.length > 0 && (
-                          <form action={recordWorkResourceUsageFact} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          <ActionForm action={recordWorkResourceUsageFact} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                             <input type="hidden" name="workOrderId" value={work.id} />
                             <input type="hidden" name="workPartId" value={part.id} />
                             <select name="workResourceId" required defaultValue="" className="rounded-lg border bg-white px-3 py-2 text-sm">
@@ -1350,8 +1352,8 @@ export default async function Verk10DetailPage({ params }: Props) {
                               <input name="quantity" required inputMode="decimal" className="rounded-lg border bg-white px-3 py-2 text-sm" />
                             </label>
                             <input name="note" maxLength={1000} placeholder={resourceT.note} className="rounded-lg border bg-white px-3 py-2 text-sm lg:col-span-2" />
-                            <button type="submit" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700 sm:col-span-2 lg:col-span-3">{resourceT.recordUsage}</button>
-                          </form>
+                            <ActionSubmitButton type="submit" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-700 sm:col-span-2 lg:col-span-3">{resourceT.recordUsage}</ActionSubmitButton>
+                          </ActionForm>
                         )}
                       </div>
 
@@ -1395,7 +1397,7 @@ export default async function Verk10DetailPage({ params }: Props) {
                                         <p className="mt-1 text-xs leading-5 text-slate-500">
                                           {workIsCompleted ? t.voidFactHelp : t.deleteFactHelp}
                                         </p>
-                                        <form action={voidWorkPartUsageFact} className="mt-3 grid gap-2">
+                                        <ActionForm action={voidWorkPartUsageFact} className="mt-3 grid gap-2">
                                           <input type="hidden" name="workOrderId" value={work.id} />
                                           <input type="hidden" name="factId" value={fact.id} />
                                           {workIsCompleted ? (
@@ -1412,13 +1414,13 @@ export default async function Verk10DetailPage({ params }: Props) {
                                               />
                                             </label>
                                           ) : null}
-                                          <button
+                                          <ActionSubmitButton
                                             type="submit"
                                             className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700"
                                           >
                                             {workIsCompleted ? t.confirmVoidFact : t.confirmDeleteFact}
-                                          </button>
-                                        </form>
+                                          </ActionSubmitButton>
+                                        </ActionForm>
                                       </div>
                                     </details>
                                   )}

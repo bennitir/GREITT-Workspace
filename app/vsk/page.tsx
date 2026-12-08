@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import {
   formatDate,
   formatNumber,
@@ -829,7 +831,7 @@ export default async function VskPage({
 
             {!vatPeriod &&
               canCreateVatPeriod && (
-                <form
+                <ActionForm
                   action={async () => {
                     "use server";
 
@@ -841,13 +843,13 @@ export default async function VskPage({
                   }}
                   className="mt-3"
                 >
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white"
                   >
                     {t.createPeriod}
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               )}
 
             {!settlementTypeConfirmed && (

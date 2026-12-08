@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import Card from "@/components/ui/Card";
@@ -63,15 +65,15 @@ export default async function EmployeesPage() {
           </div>
           <details className="w-full max-w-xl rounded-xl border bg-slate-50 p-4">
             <summary className="cursor-pointer font-semibold">＋ {t.newEmployee}</summary>
-            <form action={createEmployee} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <ActionForm action={createEmployee} className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm"><span>{t.fullName}</span><input name="fullName" required placeholder={t.personPlaceholder} className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.employeeNumber}</span><input name="employeeNumber" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.kennitala}</span><input name="kennitala" inputMode="numeric" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.email}</span><input name="email" type="email" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.phone}</span><input name="phone" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.preferredLanguage}</span><select name="preferredLanguage" defaultValue="is" className="rounded-lg border bg-white px-3 py-2"><option value="is">{t.languages.is}</option><option value="en">{t.languages.en}</option><option value="pl">{t.languages.pl}</option><option value="sr">{t.languages.sr}</option></select></label>
-              <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.createEmployee}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.createEmployee}</ActionSubmitButton>
+            </ActionForm>
           </details>
         </div>
 
@@ -106,7 +108,7 @@ export default async function EmployeesPage() {
             {unlinkedUsers.map((membership) => (
               <div key={membership.id} className="flex items-center justify-between gap-3 rounded-xl border bg-white p-3">
                 <div className="min-w-0"><p className="truncate font-semibold">{membership.user.name}</p><p className="truncate text-sm text-slate-500">{membership.user.email}</p></div>
-                <form action={createEmployeeFromUser}><input type="hidden" name="userId" value={membership.userId} /><button type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{t.createFromUser}</button></form>
+                <ActionForm action={createEmployeeFromUser}><input type="hidden" name="userId" value={membership.userId} /><ActionSubmitButton type="submit" className="rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-50">{t.createFromUser}</ActionSubmitButton></ActionForm>
               </div>
             ))}
           </div>

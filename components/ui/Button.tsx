@@ -1,5 +1,7 @@
 "use client";
 
+import { ActionSubmitButton } from "./ActionForm";
+
 type ButtonProps = {
   children: React.ReactNode;
   variant?: "primary" | "danger" | "secondary";
@@ -25,13 +27,13 @@ export default function Button({
   };
 
   return (
-    <button
+    <ActionSubmitButton
       type={type}
       onClick={onClick}
       disabled={disabled}
       className={`rounded-lg px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]}`}
     >
       {children}
-    </button>
+    </ActionSubmitButton>
   );
 }

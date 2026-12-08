@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { getCompanyAccess } from "@/lib/core/access-control";
 import { createInsightJobForDocument } from "@/app/actions/insightActions";
 import DeleteDetectedDocumentButton from "@/components/DeleteDetectedDocumentButton";
@@ -321,13 +323,13 @@ if (isTableReceipt && !selectedDocumentId) {
     {canBook && tableRowsToDefer.length > 0 && (
       <section className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
         <p className="text-sm text-amber-900">{statementText.deferHelp}</p>
-        <form className="mt-3" action={async () => {
+        <ActionForm className="mt-3" action={async () => {
           "use server";
           await deferTableStatement(receipt.id);
           redirect("/fylgiskjol");
         }}>
-          <button type="submit" className="rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700">{statementText.defer}</button>
-        </form>
+          <ActionSubmitButton type="submit" className="rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700">{statementText.defer}</ActionSubmitButton>
+        </ActionForm>
       </section>
     )}
     <TableReceiptPanel receiptId={receipt.id} companyId={companyId} canPrepare={companyAccess.canUpload} canReview={companyAccess.canReviewBookkeeping} />
@@ -734,7 +736,7 @@ perf("next review lookup / ready to render");
       document.disposedAt !== null ||
       document.duplicateMarkedAt !== null
   ) && (
-    <form
+    <ActionForm
       action={async () => {
         "use server";
         await analyzeReceiptWithAI(receipt.id);
@@ -742,21 +744,21 @@ perf("next review lookup / ready to render");
       }}
       className="m-0"
     >
-      <button
+      <ActionSubmitButton
         type="submit"
         className="rounded bg-blue-600 px-4 py-2 text-white"
       >
         {receipt.aiDetectedDocuments.length > 0
           ? t.rereadDocument
           : t.readDocument}
-      </button>
-    </form>
+      </ActionSubmitButton>
+    </ActionForm>
     )}
     {!isManualBookedReceipt &&
       !receipt.aiDetectedDocuments.some(
         (document) => document.reviewedAt !== null || document.disposedAt !== null
       ) && (
-  <form
+  <ActionForm
   action={async () => {
     "use server";
     await deleteReceipt(receipt.id);
@@ -764,13 +766,13 @@ perf("next review lookup / ready to render");
   }}
   className="mt-0"
 >
-  <button
+  <ActionSubmitButton
     type="submit"
     className="rounded bg-red-600 px-4 py-2 text-white"
   >
     Eyða fylgiskjali
-  </button>
-</form>
+  </ActionSubmitButton>
+</ActionForm>
 )}
   </>
 )}
@@ -1224,7 +1226,7 @@ perf("next review lookup / ready to render");
                                         Hætta við
                                       </Link>
 
-                                      <form
+                                      <ActionForm
                                         action={async () => {
                                           "use server";
 
@@ -1240,13 +1242,13 @@ perf("next review lookup / ready to render");
                                           );
                                         }}
                                       >
-                                        <button
+                                        <ActionSubmitButton
                                           type="submit"
                                           className="rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                                         >
                                           Halda áfram með allt skjalið
-                                        </button>
-                                      </form>
+                                        </ActionSubmitButton>
+                                      </ActionForm>
                                     </div>
                                   </div>
                                 )}
@@ -1258,7 +1260,7 @@ perf("next review lookup / ready to render");
                                   latestAttemptFailed) &&
                                 insightPrivacyParam !==
                                   String(document.id) && (
-                                  <form
+                                  <ActionForm
                                     action={async () => {
                                       "use server";
 
@@ -1280,15 +1282,15 @@ perf("next review lookup / ready to render");
                                       );
                                     }}
                                   >
-                                    <button
+                                    <ActionSubmitButton
                                       type="submit"
                                       className="rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                                     >
                                       {latestAttemptFailed
                                         ? "Reyna Innsýn aftur"
                                         : "Keyra Innsýn"}
-                                    </button>
-                                  </form>
+                                    </ActionSubmitButton>
+                                  </ActionForm>
                                 )}
                             </div>
 
@@ -1484,7 +1486,7 @@ perf("next review lookup / ready to render");
                             </p>
 
                             {canBook ? (
-                              <form
+                              <ActionForm
                                 action={async (formData) => {
                                   "use server";
 
@@ -1565,13 +1567,13 @@ perf("next review lookup / ready to render");
                                   </select>
                                 </div>
 
-                                <button
+                                <ActionSubmitButton
                                   type="submit"
                                   className="rounded bg-amber-700 px-4 py-2 font-semibold text-white hover:bg-amber-800"
                                 >
                                   Staðfesta lán og endurlesa
-                                </button>
-                              </form>
+                                </ActionSubmitButton>
+                              </ActionForm>
                             ) : (
                               <p className="mt-3 text-sm">
                                 Notandi með bókunarheimild þarf að staðfesta
@@ -1615,7 +1617,7 @@ perf("next review lookup / ready to render");
                                 </div>
                               ) : canBook ? (
                                 <div className="mt-3 space-y-3 rounded border border-violet-200 bg-white p-3">
-                                  <form action={async (formData) => {
+                                  <ActionForm action={async (formData) => {
                                     "use server";
                                     const result = await confirmInsurancePolicyProfile(
                                       document.id, link.entity.id,
@@ -1644,13 +1646,13 @@ perf("next review lookup / ready to render");
                                       </select>
                                     </div>
                                     <div className="md:col-span-2">
-                                      <button type="submit" className="rounded bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-800">Staðfesta skírteini</button>
+                                      <ActionSubmitButton type="submit" className="rounded bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-800">Staðfesta skírteini</ActionSubmitButton>
                                     </div>
-                                  </form>
+                                  </ActionForm>
 
                                   <details className="rounded border border-slate-200 bg-slate-50 p-3">
                                     <summary className="cursor-pointer text-sm font-semibold text-slate-800">+ Stofna nýjan kostnaðarreikning</summary>
-                                    <form action={async (formData) => {
+                                    <ActionForm action={async (formData) => {
                                       "use server";
                                       const result = await createAndConfirmInsurancePolicyProfile(
                                         document.id,
@@ -1682,9 +1684,9 @@ perf("next review lookup / ready to render");
                                         </div>
                                       </div>
                                       <div className="md:col-span-2">
-                                        <button type="submit" className="rounded bg-slate-800 px-4 py-2 font-semibold text-white hover:bg-slate-900">Stofna lykil, staðfesta skírteini og endurlesa</button>
+                                        <ActionSubmitButton type="submit" className="rounded bg-slate-800 px-4 py-2 font-semibold text-white hover:bg-slate-900">Stofna lykil, staðfesta skírteini og endurlesa</ActionSubmitButton>
                                       </div>
-                                    </form>
+                                    </ActionForm>
                                   </details>
                                 </div>
                               ) : (
@@ -1720,7 +1722,7 @@ perf("next review lookup / ready to render");
                               </p>
 
                               {canBook && !confirmedAccount && (
-                                <form
+                                <ActionForm
                                   action={async () => {
                                     "use server";
 
@@ -1746,13 +1748,13 @@ perf("next review lookup / ready to render");
                                     aftengja þessa tillögu og láta GLÖGGT lesa
                                     skjalið aftur með strangari lánsnúmerareglu.
                                   </p>
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="mt-2 rounded bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
                                   >
                                     Röng lánatenging – aftengja og endurlesa
-                                  </button>
-                                </form>
+                                  </ActionSubmitButton>
+                                </ActionForm>
                               )}
 
                               {confirmedAccount ? (
@@ -1763,7 +1765,7 @@ perf("next review lookup / ready to render");
                                   </strong>
                                 </div>
                               ) : canBook ? (
-                                <form
+                                <ActionForm
                                   action={async (formData) => {
                                     "use server";
                                     const accountNumber = String(
@@ -1810,19 +1812,19 @@ perf("next review lookup / ready to render");
                                       ))}
                                   </select>
 
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="mt-2 rounded bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800"
                                   >
                                     Staðfesta skuldareikning láns
-                                  </button>
+                                  </ActionSubmitButton>
 
                                   <p className="mt-2 text-xs text-blue-800">
                                     GLÖGGT mun nota þessa tengingu fyrir sama lán
                                     framvegis. Lestu skjalið aftur eftir staðfestingu
                                     til að búa til öruggar bókunarlínur.
                                   </p>
-                                </form>
+                                </ActionForm>
                               ) : (
                                 <p className="mt-2 text-sm text-blue-900">
                                   Skuldareikningur lánsins hefur ekki verið staðfestur.
@@ -1848,7 +1850,7 @@ perf("next review lookup / ready to render");
                               getur þú stofnað hann hér. Lykillinn er aðeins stofnaður eftir
                               þína staðfestingu og skjalið er síðan lesið aftur.
                             </p>
-                            <form
+                            <ActionForm
                               action={async (formData) => {
                                 "use server";
                                 const result = await createAccountForDetectedDocument(
@@ -1895,12 +1897,12 @@ perf("next review lookup / ready to render");
                                 </select>
                               </div>
                               <div className="md:col-span-3">
-                                <button type="submit"
+                                <ActionSubmitButton type="submit"
                                   className="rounded bg-amber-700 px-4 py-2 font-semibold text-white hover:bg-amber-800">
                                   + Stofna nýjan lykil og endurlesa
-                                </button>
+                                </ActionSubmitButton>
                               </div>
-                            </form>
+                            </ActionForm>
                           </div>
                         )}
 
@@ -1966,7 +1968,7 @@ perf("next review lookup / ready to render");
                                 Fyrir greiðsluáætlun getur þú stofnað sértækan skuldalykil og
                                 færa þessa skuldalínu á hann áður en skjalið er merkt yfirfarið.
                               </p>
-                              <form
+                              <ActionForm
                                 action={async (formData) => {
                                   "use server";
                                   await createLiabilityAccountForDetectedDocument(document.id, {
@@ -1996,13 +1998,13 @@ perf("next review lookup / ready to render");
                                     className="mt-1 w-full rounded border border-indigo-300 bg-white px-3 py-2"
                                   />
                                 </div>
-                                <button
+                                <ActionSubmitButton
                                   type="submit"
                                   className="rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                                 >
                                   + Stofna skuldalykil
-                                </button>
-                              </form>
+                                </ActionSubmitButton>
+                              </ActionForm>
                               <p className="mt-2 text-xs text-indigo-800">
                                 GLÖGGT stofnar lykilinn aðeins eftir þína staðfestingu og breytir
                                 eingöngu ótvíræðu skuldalínunni. Kostnaðarlínur og greiðsluáætlun haldast óbreyttar.
@@ -2064,7 +2066,7 @@ perf("next review lookup / ready to render");
             Ef tillagan inniheldur rangar OCR-/hauslínur má hreinsa hana og
             endurbyggja úr staðfestum bókunum og vörusögu án AI.
           </p>
-          <form
+          <ActionForm
             action={async () => {
               "use server";
               await rebuildDetectedDocumentBookingSuggestion(document.id);
@@ -2072,13 +2074,13 @@ perf("next review lookup / ready to render");
             }}
             className="mt-2"
           >
-            <button
+            <ActionSubmitButton
               type="submit"
               className="rounded border border-sky-300 bg-white px-3 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100"
             >
               Endurbyggja tillögu úr staðfestum gögnum
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
           {(() => {
             const diagnostic = readBookingSuggestionDiagnosticForUi(
               document.extractionMetadata,
@@ -2226,7 +2228,7 @@ perf("next review lookup / ready to render");
 
     {canBook &&
       (document.needsAttentionAt ? (
-        <form
+        <ActionForm
           action={async () => {
             "use server";
             await restoreReceiptFromNeedsAttention(receipt.id, document.id);
@@ -2236,15 +2238,15 @@ perf("next review lookup / ready to render");
           <p className="text-sm text-amber-900">
             {t.deferredForAttentionHelp}
           </p>
-          <button
+          <ActionSubmitButton
             type="submit"
             className="mt-2 rounded border border-amber-500 bg-white px-4 py-2 font-semibold text-amber-800 hover:bg-amber-100"
           >
             {t.restoreToReview}
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       ) : (
-        <form
+        <ActionForm
           action={async () => {
             "use server";
             await markReceiptNeedsAttention(receipt.id, document.id);
@@ -2252,16 +2254,16 @@ perf("next review lookup / ready to render");
           }}
           className="mt-3"
         >
-          <button
+          <ActionSubmitButton
             type="submit"
             className="rounded bg-amber-500 px-4 py-2 font-semibold text-white hover:bg-amber-600"
           >
             {t.deferForAttention}
-          </button>
+          </ActionSubmitButton>
           <p className="mt-1 text-xs text-slate-600">
             {t.deferForAttentionHelp}
           </p>
-        </form>
+        </ActionForm>
       ))}
     {(() => {
       const nextDocument = getNextUnresolvedDocument(document.id);
@@ -2289,7 +2291,7 @@ perf("next review lookup / ready to render");
 {document.approvedAt &&
   !document.voucherNumber &&
   (!activeUser || activeUser.role === "ADMIN") && (
-    <form
+    <ActionForm
       action={async () => {
         "use server";
 
@@ -2298,13 +2300,13 @@ perf("next review lookup / ready to render");
       }}
       className="mt-3"
     >
-      <button
+      <ActionSubmitButton
         type="submit"
         className="rounded bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800"
       >
         Eyða gömlu ónúmeruðu prufubókuninni
-      </button>
-    </form>
+      </ActionSubmitButton>
+    </ActionForm>
   )}
   </>
 ) : (
@@ -2343,7 +2345,7 @@ perf("next review lookup / ready to render");
                                 language={interfaceLanguage}
                               />
                               <div className="mt-3 flex flex-wrap gap-2">
-                                <form
+                                <ActionForm
                                   action={async () => {
                                     "use server";
 
@@ -2380,15 +2382,15 @@ perf("next review lookup / ready to render");
                                     redirect("/fylgiskjol");
                                   }}
                                 >
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700"
                                   >
                                     {t.confirmDuplicate}
-                                  </button>
-                                </form>
+                                  </ActionSubmitButton>
+                                </ActionForm>
 
-                                <form
+                                <ActionForm
                                   action={async () => {
                                     "use server";
                                     await rejectDetectedDocumentDuplicate(document.id);
@@ -2397,13 +2399,13 @@ perf("next review lookup / ready to render");
                                     );
                                   }}
                                 >
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="rounded border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 hover:bg-slate-50"
                                   >
                                     {t.rejectDuplicate}
-                                  </button>
-                                </form>
+                                  </ActionSubmitButton>
+                                </ActionForm>
                               </div>
                             </div>
                           )}
@@ -2411,7 +2413,7 @@ perf("next review lookup / ready to render");
                         {document.documentRole === "BOOKABLE" &&
                           !document.duplicateMarkedAt &&
                           (!document.environmentReviewRequired || document.environmentConfirmedAt) && (
-                        <form
+                        <ActionForm
                           action={async () => {
                             "use server";
 
@@ -2455,18 +2457,18 @@ perf("next review lookup / ready to render");
                           }}
                           className="mt-3"
                         >
-                          <button
+                          <ActionSubmitButton
   type="submit"
   disabled={document.bookingEntries.length === 0}
   className="rounded bg-green-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
 >
   Merkja yfirfarið
-</button>
-                        </form>
+</ActionSubmitButton>
+                        </ActionForm>
                         )}
 
                         {canBook && document.documentRole === "INSIGHT_SOURCE" && (
-                          <form
+                          <ActionForm
                             action={async () => {
                               "use server";
 
@@ -2502,17 +2504,17 @@ perf("next review lookup / ready to render");
                             <p className="text-sm text-indigo-900">
                               Skjalið verður varðveitt fyrir Innsýn en engin bókun eða fylgiskjalsnúmer verður stofnað.
                             </p>
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="mt-2 rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                             >
                               Varðveita fyrir Innsýn – ekki bóka
-                            </button>
-                          </form>
+                            </ActionSubmitButton>
+                          </ActionForm>
                         )}
 
                         {canBook && document.documentRole === "SUPPORTING" && (
-                          <form
+                          <ActionForm
                             action={async () => {
                               "use server";
 
@@ -2548,13 +2550,13 @@ perf("next review lookup / ready to render");
                             <p className="text-sm text-blue-900">
                               Skjalið styður annan fjárhagsatburð og verður varðveitt án sjálfstæðrar bókunar.
                             </p>
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="mt-2 rounded bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800"
                             >
                               Afgreiða sem stuðningsskjal
-                            </button>
-                          </form>
+                            </ActionSubmitButton>
+                          </ActionForm>
                         )}
 
                         {canBook &&
@@ -2562,7 +2564,7 @@ perf("next review lookup / ready to render");
                           (document.environmentReviewRequired ||
                             (document.documentRole === "REVIEW" &&
                               document.documentType === "ACCOUNTING_DOCUMENT")) && (
-                            <form
+                            <ActionForm
                               action={async (formData) => {
                                 "use server";
                                 const reason = String(
@@ -2593,13 +2595,13 @@ perf("next review lookup / ready to render");
                                 placeholder="T.d. reikningur er skráður á maka en varðar sameiginlegan kostnað þessa umhverfis."
                                 className="mt-2 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
                               />
-                              <button
+                              <ActionSubmitButton
                                 type="submit"
                                 className="mt-2 rounded bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-700"
                               >
                                 Staðfesta að skjalið tilheyri þessu umhverfi
-                              </button>
-                            </form>
+                              </ActionSubmitButton>
+                            </ActionForm>
                           )}
 
                         {document.environmentConfirmedAt && (
@@ -2620,7 +2622,7 @@ perf("next review lookup / ready to render");
                               <p className="mt-1">
                                 Skjalið var lesið áður en umhverfisstaðfesting var aðskilin frá bókunargreiningu. Ef núverandi gögn duga þarftu ekki að kalla aftur á AI: veldu fyrsta bókunarlykilinn hér og GLÖGGT stofnar aðeins handvirk drög. Mótreikningur er ekki giskaður.
                               </p>
-                              <form
+                              <ActionForm
                                 action={async (formData) => {
                                   "use server";
                                   const side =
@@ -2691,22 +2693,22 @@ perf("next review lookup / ready to render");
                                   />
                                 </div>
                                 <div className="md:col-span-2 flex flex-wrap items-center gap-3">
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="rounded bg-amber-700 px-4 py-2 font-semibold text-white hover:bg-amber-800"
                                   >
                                     Nota núverandi gögn og halda áfram
-                                  </button>
+                                  </ActionSubmitButton>
                                   <span className="text-xs text-amber-900">
                                     Ekkert AI-kall. Þú bætir mótreikningi við í næsta skrefi þegar greiðsluleið er staðfest.
                                   </span>
                                 </div>
-                              </form>
+                              </ActionForm>
                             </div>
                           )}
 
                         {canBook && document.documentRole !== "INSIGHT_SOURCE" && document.documentRole !== "SUPPORTING" && (
-                          <form
+                          <ActionForm
                             action={async (formData) => {
                               "use server";
 
@@ -2773,16 +2775,16 @@ perf("next review lookup / ready to render");
                               className="mt-2 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
                             />
 
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="mt-2 rounded bg-slate-700 px-4 py-2 font-semibold text-white hover:bg-slate-800"
                             >
                               Afgreiða utan þessa umhverfis
-                            </button>
-                          </form>
+                            </ActionSubmitButton>
+                          </ActionForm>
                         )}
 
-                        <form
+                        <ActionForm
                           action={async (formData) => {
                             "use server";
                             const text = String(formData.get("suggestionText") ?? "").trim();
@@ -2814,18 +2816,18 @@ perf("next review lookup / ready to render");
                           <p className="mt-1 text-xs text-violet-700">
                             Textinn þinn er varðveittur sem ábending og samhengi — ekki sem stafsetningar- eða málfarsþjálfunargagn.
                           </p>
-                          <button
+                          <ActionSubmitButton
                             type="submit"
                             className="mt-2 rounded bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-800"
                           >
                             Senda ábendingu
-                          </button>
-                        </form>
+                          </ActionSubmitButton>
+                        </ActionForm>
 
                         {document.documentRole !== "INSIGHT_SOURCE" &&
                           document.documentRole !== "SUPPORTING" && (
                           document.needsAttentionAt ? (
-                          <form
+                          <ActionForm
                             action={async () => {
                               "use server";
                               await restoreReceiptFromNeedsAttention(
@@ -2838,15 +2840,15 @@ perf("next review lookup / ready to render");
                             <p className="text-sm text-amber-900">
                               {t.deferredForAttentionHelp}
                             </p>
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="mt-2 rounded border border-amber-500 bg-white px-4 py-2 font-semibold text-amber-800 hover:bg-amber-100"
                             >
                               {t.restoreToReview}
-                            </button>
-                          </form>
+                            </ActionSubmitButton>
+                          </ActionForm>
                         ) : (
-                          <form
+                          <ActionForm
                             action={async () => {
                               "use server";
                               await markReceiptNeedsAttention(
@@ -2857,16 +2859,16 @@ perf("next review lookup / ready to render");
                             }}
                             className="mt-2"
                           >
-                            <button
+                            <ActionSubmitButton
                               type="submit"
                               className="rounded bg-amber-500 px-4 py-2 font-semibold text-white hover:bg-amber-600"
                             >
                               {t.deferForAttention}
-                            </button>
+                            </ActionSubmitButton>
                             <p className="mt-1 text-xs text-slate-600">
                               {t.deferForAttentionHelp}
                             </p>
-                          </form>
+                          </ActionForm>
                         )
                         )}
 </>

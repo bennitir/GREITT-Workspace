@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { createUser } from "@/app/actions/userActions";
 import Link from "next/link";
 import { adminText } from "@/lib/i18n/admin";
@@ -16,7 +18,7 @@ export default async function NyrNotandiPage() {
       </div>
 
       <div className="max-w-2xl rounded-lg border bg-white p-6">
-        <form action={createUser} className="space-y-5">
+        <ActionForm action={createUser} className="space-y-5">
           <div>
             <label className="mb-1 block font-semibold">{t.newUser.name}</label>
             <input type="text" name="name" required className="w-full rounded border px-3 py-2" />
@@ -41,10 +43,10 @@ export default async function NyrNotandiPage() {
             </select>
           </div>
 
-          <button type="submit" className="rounded bg-blue-600 px-4 py-2 font-medium text-white">
+          <ActionSubmitButton type="submit" className="rounded bg-blue-600 px-4 py-2 font-medium text-white">
             {t.newUser.create}
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       </div>
     </main>
   );

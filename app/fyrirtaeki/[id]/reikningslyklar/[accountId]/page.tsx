@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { defaultAccounts } from "@/app/data/accounts";
@@ -490,7 +492,7 @@ export default async function ReikningslykillEditPage({
           </div>
         )}
 
-        <form
+        <ActionForm
           action={async (formData) => {
             "use server";
 
@@ -657,12 +659,12 @@ export default async function ReikningslykillEditPage({
 
           {company.isActive && (
             <div className="flex flex-wrap gap-3 border-t pt-5">
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700"
               >
                 Vista VSK-stillingar
-              </button>
+              </ActionSubmitButton>
 
               <Link
                 href={`/fyrirtaeki/${company.id}/reikningslyklar`}
@@ -672,7 +674,7 @@ export default async function ReikningslykillEditPage({
               </Link>
             </div>
           )}
-        </form>
+        </ActionForm>
 
         <section className="mt-6 rounded-lg border bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3">

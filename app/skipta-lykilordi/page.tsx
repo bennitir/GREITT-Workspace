@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import PasswordInput from "@/components/ui/PasswordInput";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -80,7 +82,7 @@ export default async function SkiptaLykilordiPage({
             </p>
           </div>
 
-          <form
+          <ActionForm
             action={changeRequiredPassword}
             className="space-y-6"
           >
@@ -129,13 +131,13 @@ export default async function SkiptaLykilordiPage({
 />
             </div>
 
-            <button
+            <ActionSubmitButton
               type="submit"
               className="w-full rounded-xl bg-blue-700 px-6 py-4 text-lg font-bold text-white transition hover:bg-blue-800"
             >
               Vista nýtt lykilorð
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
 
           <p className="mt-6 text-center text-sm text-slate-500">
             Eftir breytinguna verður gamla tímabundna

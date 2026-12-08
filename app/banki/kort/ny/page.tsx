@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createPaymentCard } from "@/app/banki/kort/actions";
@@ -14,7 +16,7 @@ export default async function NewPaymentCardPage() {
       <div className="mt-6 max-w-2xl rounded-lg border p-6">
         <p className="text-gray-600">{t.createHelp}</p>
 
-        <form action={createPaymentCard} className="mt-6 space-y-4">
+        <ActionForm action={createPaymentCard} className="mt-6 space-y-4">
           <div>
             <label className="mb-1 block font-medium">{t.cardName}</label>
             <input
@@ -61,17 +63,17 @@ export default async function NewPaymentCardPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <button
+            <ActionSubmitButton
               className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white"
               type="submit"
             >
               {t.saveCard}
-            </button>
+            </ActionSubmitButton>
             <Link href="/banki" className="rounded-lg border px-4 py-2 font-medium">
               ← {t.sectionTitle}
             </Link>
           </div>
-        </form>
+        </ActionForm>
       </div>
     </main>
   );

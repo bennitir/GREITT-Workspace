@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -139,7 +141,7 @@ export default async function InventoryCountReviewPage({ params }: Props) {
         </div>
       ) : null}
 
-      <form action={approveHandheldStocktake} className="space-y-4">
+      <ActionForm action={approveHandheldStocktake} className="space-y-4">
         <input type="hidden" name="sessionId" value={session.id} />
 
         {rows.map(({ line, expected, counted, committed, variance }) => (
@@ -198,14 +200,14 @@ export default async function InventoryCountReviewPage({ params }: Props) {
                   <span>{t.note}</span>
                   <input name={`note_${line.id}`} defaultValue={line.note ?? ""} className="min-h-11 rounded-xl border px-3" />
                 </label>
-                <button
+                <ActionSubmitButton
                   formAction={requestHandheldRecount}
                   name="lineId"
                   value={line.id}
                   className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-800"
                 >
                   {t.recount}
-                </button>
+                </ActionSubmitButton>
               </div>
             ) : null}
           </section>
@@ -214,12 +216,12 @@ export default async function InventoryCountReviewPage({ params }: Props) {
         {session.status === "REVIEW" ? (
           <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
             <p className="text-sm leading-6 text-emerald-900">{t.approveHelp}</p>
-            <button className="mt-4 min-h-12 rounded-xl bg-emerald-700 px-5 font-bold text-white">
+            <ActionSubmitButton className="mt-4 min-h-12 rounded-xl bg-emerald-700 px-5 font-bold text-white">
               {t.approveSession}
-            </button>
+            </ActionSubmitButton>
           </section>
         ) : null}
-      </form>
+      </ActionForm>
     </main>
   );
 }

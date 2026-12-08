@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import Card from "@/components/ui/Card";
@@ -97,7 +99,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
         <Card><p className="text-sm text-slate-500">{t.currentCompensation}</p><p className="mt-2 text-xl font-bold">{currentCompensation ? t.payTypes[currentCompensation.payType as keyof typeof t.payTypes] ?? currentCompensation.payType : "—"}</p></Card>
       </div>
 
-      <form action={updateEmployee} className="grid gap-6 xl:grid-cols-2">
+      <ActionForm action={updateEmployee} className="grid gap-6 xl:grid-cols-2">
         <input type="hidden" name="employeeId" value={employee.id} />
         <Card>
           <h2 className="text-xl font-bold">{t.personal}</h2>
@@ -298,8 +300,8 @@ export default async function EmployeeDetailPage({ params }: Props) {
           )}
         </Card>
 
-        <div className="xl:col-span-2"><button type="submit" className="rounded-lg bg-slate-900 px-5 py-2.5 font-semibold text-white">{t.save}</button></div>
-      </form>
+        <div className="xl:col-span-2"><ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-5 py-2.5 font-semibold text-white">{t.save}</ActionSubmitButton></div>
+      </ActionForm>
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -311,18 +313,18 @@ export default async function EmployeeDetailPage({ params }: Props) {
             <details className="rounded-xl border bg-amber-50 px-4 py-3">
               <summary className="cursor-pointer text-sm font-semibold text-amber-900">{t.deactivateEmployment}</summary>
               <p className="mt-2 max-w-xl text-xs leading-5 text-amber-900">{t.deactivateEmploymentWarning}</p>
-              <form action={setEmployeeActiveStatus} className="mt-3">
+              <ActionForm action={setEmployeeActiveStatus} className="mt-3">
                 <input type="hidden" name="employeeId" value={employee.id} />
                 <input type="hidden" name="nextStatus" value="inactive" />
-                <button type="submit" className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white">{t.confirmDeactivateEmployment}</button>
-              </form>
+                <ActionSubmitButton type="submit" className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white">{t.confirmDeactivateEmployment}</ActionSubmitButton>
+              </ActionForm>
             </details>
           ) : (
-            <form action={setEmployeeActiveStatus}>
+            <ActionForm action={setEmployeeActiveStatus}>
               <input type="hidden" name="employeeId" value={employee.id} />
               <input type="hidden" name="nextStatus" value="active" />
-              <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">{t.activateEmployment}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">{t.activateEmployment}</ActionSubmitButton>
+            </ActionForm>
           )}
         </div>
       </Card>
@@ -341,7 +343,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
 
           <details className="mt-5 rounded-xl border bg-slate-50 p-4">
             <summary className="cursor-pointer font-semibold">＋ {t.newCompensation}</summary>
-            <form action={addEmployeeCompensation} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <ActionForm action={addEmployeeCompensation} className="mt-4 grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="employeeId" value={employee.id} />
               <label className="grid gap-1 text-sm"><span>{t.validFrom}</span><LocalDateInput name="validFrom" required placeholder={t.datePlaceholder} calendarLabel={t.openCalendar} /></label>
               <label className="grid gap-1 text-sm"><span>{t.payType}</span><select name="payType" defaultValue="MONTHLY" className="rounded-lg border bg-white px-3 py-2"><option value="MONTHLY">{t.payTypes.MONTHLY}</option><option value="HOURLY">{t.payTypes.HOURLY}</option><option value="MIXED">{t.payTypes.MIXED}</option></select></label>
@@ -349,8 +351,8 @@ export default async function EmployeeDetailPage({ params }: Props) {
               <label className="grid gap-1 text-sm"><span>{t.hourlyRate}</span><input type="number" min="0" step="0.01" name="hourlyRate" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.internalCostPerMinute}</span><input type="number" min="0" step="0.01" name="internalCostPerMinute" className="rounded-lg border bg-white px-3 py-2" /></label>
               <label className="grid gap-1 text-sm"><span>{t.notes}</span><input name="notes" className="rounded-lg border bg-white px-3 py-2" /></label>
-              <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white sm:col-span-2">{t.addCompensation}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white sm:col-span-2">{t.addCompensation}</ActionSubmitButton>
+            </ActionForm>
           </details>
 
           <h3 className="mt-5 font-bold">{t.compensationHistory}</h3>
@@ -371,7 +373,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
                     </div>
                   </summary>
 
-                  <form action={updateEmployeeCompensation} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
+                  <ActionForm action={updateEmployeeCompensation} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
                     <input type="hidden" name="employeeId" value={employee.id} />
                     <input type="hidden" name="compensationId" value={row.id} />
                     <label className="grid gap-1 text-sm">
@@ -407,8 +409,8 @@ export default async function EmployeeDetailPage({ params }: Props) {
                       <input name="notes" defaultValue={row.notes ?? ""} className="rounded-lg border bg-white px-3 py-2" />
                     </label>
                     <p className="text-xs leading-5 text-slate-500 sm:col-span-2">{t.compensationValidityHelp}</p>
-                    <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveCompensation}</button>
-                  </form>
+                    <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveCompensation}</ActionSubmitButton>
+                  </ActionForm>
                 </details>
               ))}
             </div>
@@ -450,7 +452,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
                       <p className="mt-2 text-xs font-semibold text-blue-700">{t.editQualification} ↓</p>
                     </summary>
 
-                    <form action={updateEmployeeQualification} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
+                    <ActionForm action={updateEmployeeQualification} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
                       <input type="hidden" name="employeeId" value={employee.id} />
                       <input type="hidden" name="qualificationId" value={item.id} />
                       <label className="grid gap-1 text-sm">
@@ -492,8 +494,8 @@ export default async function EmployeeDetailPage({ params }: Props) {
                         <span>{t.qualificationNotes}</span>
                         <input name="notes" defaultValue={item.notes ?? ""} className="rounded-lg border bg-white px-3 py-2" />
                       </label>
-                      <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveQualification}</button>
-                    </form>
+                      <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveQualification}</ActionSubmitButton>
+                    </ActionForm>
                   </details>
                 );
               })}
@@ -502,7 +504,7 @@ export default async function EmployeeDetailPage({ params }: Props) {
 
           <details className="mt-5 rounded-xl border bg-slate-50 p-4">
             <summary className="cursor-pointer font-semibold">＋ {t.addQualification}</summary>
-            <form action={addEmployeeQualification} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <ActionForm action={addEmployeeQualification} className="mt-4 grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="employeeId" value={employee.id} />
               <label className="grid gap-1 text-sm">
                 <span>{t.qualificationType}</span>
@@ -543,8 +545,8 @@ export default async function EmployeeDetailPage({ params }: Props) {
                 <span>{t.qualificationNotes}</span>
                 <input name="notes" className="rounded-lg border bg-white px-3 py-2" />
               </label>
-              <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveQualification}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2">{t.saveQualification}</ActionSubmitButton>
+            </ActionForm>
           </details>
         </Card>
       </div>

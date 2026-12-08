@@ -1,4 +1,6 @@
 "use client";
+import ActionForm from "@/components/ui/ActionForm";
+
 import IcelandicTimeInput from "@/components/ui/IcelandicTimeInput";
 import IcelandicDateInput from "@/components/ui/IcelandicDateInput";
 import Button from "@/components/ui/Button";
@@ -13,7 +15,7 @@ const dateValue = (date: Date) => new Date(date).toISOString().slice(0, 10);
 
 export default function EditWorkLogForm({ workLog, companyUsers, interfaceLanguage }: Props) {
   const t = workText(interfaceLanguage);
-  return <form action={updateWorkLog} className="space-y-4">
+  return <ActionForm action={updateWorkLog} className="space-y-4">
     <input type="hidden" name="workLogId" value={workLog.id} />
     <div><label className="block text-sm font-medium">{t.employee}</label><select name="userId" defaultValue={workLog.userId?.toString() ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">{t.chooseEmployee}</option>{companyUsers.map((companyUser) => <option key={companyUser.user.id} value={companyUser.user.id}>{companyUser.user.name}</option>)}</select></div>
     <div><IcelandicDateInput name="workDate" label={t.date} required defaultValue={dateValue(workLog.workDate)} submitFormat="iso" /></div>
@@ -21,5 +23,5 @@ export default function EditWorkLogForm({ workLog, companyUsers, interfaceLangua
     <div><label className="block text-sm font-medium">{t.breakMinutes}</label><input type="number" name="breakMinutes" min="0" defaultValue={workLog.breakMinutes} className="mt-1 w-full rounded-lg border px-3 py-2" /></div>
     <div><label className="block text-sm font-medium">{t.description}</label><textarea name="description" rows={3} defaultValue={workLog.description ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></div>
     <Button type="submit">{t.saveChanges}</Button>
-  </form>;
+  </ActionForm>;
 }

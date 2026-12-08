@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import {
   receiveDocumentInventoryLine,
   reopenDocumentInventoryLine,
@@ -160,17 +162,17 @@ export default function DocumentInventoryReview({
                     {line.skipReason ? <span> · {line.skipReason}</span> : null}
                   </div>
                   {canEdit && (
-                    <form action={reopenDocumentInventoryLine}>
+                    <ActionForm action={reopenDocumentInventoryLine}>
                       <input type="hidden" name="lineId" value={line.id} />
-                      <button type="submit" className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100">
+                      <ActionSubmitButton type="submit" className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100">
                         {t.reopen}
-                      </button>
-                    </form>
+                      </ActionSubmitButton>
+                    </ActionForm>
                   )}
                 </div>
               ) : (
                 <div className="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr_0.7fr_0.8fr_auto] lg:items-end">
-                  <form action={receiveDocumentInventoryLine} className="contents">
+                  <ActionForm action={receiveDocumentInventoryLine} className="contents">
                     <input type="hidden" name="lineId" value={line.id} />
 
                     <label className="min-w-0 text-xs font-semibold text-slate-700">
@@ -237,32 +239,32 @@ export default function DocumentInventoryReview({
                       />
                     </label>
 
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       disabled={!canEdit || duplicateBlocked || locations.length === 0}
                       className="rounded bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {t.receive}
-                    </button>
+                    </ActionSubmitButton>
 
                     {!line.matchedItemId && (
                       <p className="lg:col-span-5 text-xs text-emerald-800">
                         {t.createNewItemHelp}
                       </p>
                     )}
-                  </form>
+                  </ActionForm>
 
-                  <form action={skipDocumentInventoryLine} className="lg:col-span-5 flex flex-wrap gap-2">
+                  <ActionForm action={skipDocumentInventoryLine} className="lg:col-span-5 flex flex-wrap gap-2">
                     <input type="hidden" name="lineId" value={line.id} />
                     <input type="hidden" name="reason" value="Ekki lagerfærsla" />
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       disabled={!canEdit}
                       className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       {t.skip}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
 
                   {items.length === 0 && <p className="lg:col-span-5 text-xs text-amber-700">{t.noInventoryItems}</p>}
                   {locations.length === 0 && <p className="lg:col-span-5 text-xs text-amber-700">{t.noLocations}</p>}

@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { createBankAccount } from "@/app/banki/actions";
 
 export default function IslandsbankiPage() {
@@ -14,7 +16,7 @@ export default function IslandsbankiPage() {
           Bankareikningurinn verður tengdur við virkt fyrirtæki.
         </p>
 
-        <form action={createBankAccount} className="mt-6 space-y-4">
+        <ActionForm action={createBankAccount} className="mt-6 space-y-4">
           <div>
             <label className="mb-1 block font-medium">
               Reikningsnúmer
@@ -43,13 +45,13 @@ export default function IslandsbankiPage() {
             />
           </div>
 
-          <button
+          <ActionSubmitButton
             type="submit"
             className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white"
           >
             Vista bankareikning
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       </div>
     </main>
   );

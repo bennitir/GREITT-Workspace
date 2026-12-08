@@ -1,4 +1,6 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
+
 
 import { useMemo, useState } from "react";
 
@@ -74,7 +76,7 @@ export function CompanyReconciliationPolicyForm({
   const disabled = !company.isActive || !canManage;
 
   return (
-    <form action={updateCompanyReconciliationPolicy} className="mt-4 space-y-4">
+    <ActionForm action={updateCompanyReconciliationPolicy} className="mt-4 space-y-4">
       <input type="hidden" name="companyId" value={company.id} />
 
       <label className="grid gap-1">
@@ -149,17 +151,17 @@ export function CompanyReconciliationPolicyForm({
       </div>
 
       {company.isActive && canManage ? (
-        <button
+        <ActionSubmitButton
           type="submit"
           className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
         >
           {t.save}
-        </button>
+        </ActionSubmitButton>
       ) : (
         <p className="text-sm text-slate-500">
           {!company.isActive ? t.inactive : t.readOnly}
         </p>
       )}
-    </form>
+    </ActionForm>
   );
 }

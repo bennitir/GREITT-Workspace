@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 
 import { prisma } from "@/lib/prisma";
@@ -184,7 +186,7 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
             {locations.length === 0 ? (
               <p className="mt-3 text-sm text-amber-700">{t.noLocations}</p>
             ) : (
-              <form action={startHandheldStocktake} className="mt-4 grid gap-4">
+              <ActionForm action={startHandheldStocktake} className="mt-4 grid gap-4">
                 <select
                   name="locationId"
                   required
@@ -197,10 +199,10 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
                     </option>
                   ))}
                 </select>
-                <button className="min-h-12 rounded-xl bg-blue-600 px-4 font-bold text-white">
+                <ActionSubmitButton className="min-h-12 rounded-xl bg-blue-600 px-4 font-bold text-white">
                   {t.startCount}
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
             )}
           </section>
         ) : (
@@ -298,7 +300,7 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
                       </p>
                     ) : null}
 
-                    <form
+                    <ActionForm
                       action={recordHandheldCount}
                       className="mt-5 flex w-full min-w-0 max-w-full flex-col gap-4 overflow-hidden"
                       style={{ width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}
@@ -337,13 +339,13 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
                           style={{ width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}
                         />
                       </label>
-                      <button
+                      <ActionSubmitButton
                         className="box-border block min-h-14 w-full min-w-0 max-w-full rounded-xl bg-emerald-600 px-4 text-lg font-bold text-white"
                         style={{ width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}
                       >
                         {t.saveCount}
-                      </button>
-                    </form>
+                      </ActionSubmitButton>
+                    </ActionForm>
                   </section>
                 ) : null}
 
@@ -375,11 +377,11 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
                             </Link>
                           </div>
                           {line.status !== "RECOUNT_REQUESTED" ? (
-                            <form action={removeHandheldCountLine} className="mt-3">
+                            <ActionForm action={removeHandheldCountLine} className="mt-3">
                               <input type="hidden" name="sessionId" value={session.id} />
                               <input type="hidden" name="lineId" value={line.id} />
-                              <button className="text-sm font-semibold text-red-700">{t.remove}</button>
-                            </form>
+                              <ActionSubmitButton className="text-sm font-semibold text-red-700">{t.remove}</ActionSubmitButton>
+                            </ActionForm>
                           ) : null}
                         </div>
                       ))}
@@ -388,18 +390,18 @@ export default async function MobileStocktakePage({ searchParams }: Props) {
                 ) : null}
 
                 <section className="mt-6 grid gap-3">
-                  <form action={submitHandheldStocktake}>
+                  <ActionForm action={submitHandheldStocktake}>
                     <input type="hidden" name="sessionId" value={session.id} />
-                    <button className="min-h-14 w-full rounded-xl bg-slate-950 px-4 text-lg font-bold text-white">
+                    <ActionSubmitButton className="min-h-14 w-full rounded-xl bg-slate-950 px-4 text-lg font-bold text-white">
                       {t.submitForReview}
-                    </button>
-                  </form>
-                  <form action={cancelHandheldStocktake}>
+                    </ActionSubmitButton>
+                  </ActionForm>
+                  <ActionForm action={cancelHandheldStocktake}>
                     <input type="hidden" name="sessionId" value={session.id} />
-                    <button className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold text-slate-700">
+                    <ActionSubmitButton className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold text-slate-700">
                       {t.cancelSession}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 </section>
               </>
             ) : (

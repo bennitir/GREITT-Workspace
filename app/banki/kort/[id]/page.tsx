@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -350,20 +352,20 @@ export default async function PaymentCardPage({ params, searchParams }: Props) {
                                 {t.openDocument}
                               </Link>
                               {access.canReconcileBookkeeping ? (
-                                <form action={confirmCardReviewedDocumentMatch}>
+                                <ActionForm action={confirmCardReviewedDocumentMatch}>
                                   <input
                                     type="hidden"
                                     name="paymentCardTransactionId"
                                     value={transaction.id}
                                   />
                                   <input type="hidden" name="documentId" value={onlyCandidate.documentId} />
-                                  <button
+                                  <ActionSubmitButton
                                     type="submit"
                                     className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-800"
                                   >
                                     {t.confirmMatch}
-                                  </button>
-                                </form>
+                                  </ActionSubmitButton>
+                                </ActionForm>
                               ) : null}
                             </div>
                           </div>

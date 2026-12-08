@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -44,7 +46,7 @@ export default async function MobileSettingsPage({
           <div className="mt-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 font-semibold text-green-800">{t.saved}</div>
         ) : null}
 
-        <form action={saveMySettings} className="mt-5 space-y-5">
+        <ActionForm action={saveMySettings} className="mt-5 space-y-5">
           <input type="hidden" name="returnTo" value="/mobile/stillingar" />
           <label className="block space-y-2">
             <span className="font-semibold">{t.interfaceLanguage}</span>
@@ -91,8 +93,8 @@ export default async function MobileSettingsPage({
 
           <input type="hidden" name="autoOpenNextDocument" value={settings?.autoOpenNextDocument ? "on" : ""} />
           <input type="hidden" name="showHelpText" value={settings?.showHelpText ? "on" : ""} />
-          <button className="w-full rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">{t.save}</button>
-        </form>
+          <ActionSubmitButton className="w-full rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">{t.save}</ActionSubmitButton>
+        </ActionForm>
 
         <div className="mt-5">
           <MobilePushSettings

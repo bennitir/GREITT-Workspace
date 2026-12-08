@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Greeting from "@/components/Greeting";
 import { getCompanyAccess } from "@/lib/core/access-control";
 import { prisma } from "@/lib/prisma";
@@ -293,7 +295,7 @@ export default async function Home() {
                             <div className="flex items-center gap-2"><p className="truncate text-sm font-semibold text-slate-900">{message.subject}</p><span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{ht.newMessage}</span></div>
                             <p className="mt-0.5 truncate text-xs text-slate-500">{ht.from}: {message.createdBy.name} · {message.body}</p>
                           </div>
-                          <form action={markCompanyMessageRead.bind(null,message.id)}><button className="shrink-0 text-xs font-semibold text-blue-700">{ht.markRead}</button></form>
+                          <ActionForm action={markCompanyMessageRead.bind(null,message.id)}><ActionSubmitButton className="shrink-0 text-xs font-semibold text-blue-700">{ht.markRead}</ActionSubmitButton></ActionForm>
                         </div>
                       ))}
                     </div>
@@ -362,8 +364,8 @@ export default async function Home() {
                       {allCompanyPendingTotal} {ht.documentsNeedWork} · {allCompanyTaskTotal} {ht.deadlines.toLowerCase()} · {allCompanyDocumentTasks.length} {ht.companiesWithWork}
                     </p>
                     {allCompanyDocumentTasks.map((item) => (
-                      <form key={item.id} action={setActiveCompany.bind(null, item.id)}>
-                        <button
+                      <ActionForm key={item.id} action={setActiveCompany.bind(null, item.id)}>
+                        <ActionSubmitButton
                           type="submit"
                           className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 text-left transition hover:border-slate-300 hover:bg-slate-50"
                         >
@@ -376,8 +378,8 @@ export default async function Home() {
                           <span className="shrink-0 text-sm font-semibold text-blue-700">
                             {ht.openWork} →
                           </span>
-                        </button>
-                      </form>
+                        </ActionSubmitButton>
+                      </ActionForm>
                     ))}
                   </>
                 ) : (

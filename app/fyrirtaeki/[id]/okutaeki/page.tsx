@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -105,7 +107,7 @@ export default async function CompanyVehiclesPage({ params, searchParams }: Prop
         {canManage && (
           <section className="mt-8 rounded-lg border bg-white p-5 shadow-sm">
             <h2 className="text-xl font-semibold">{t.newVehicle}</h2>
-            <form action={createCompanyVehicle} className="mt-4 grid gap-4 md:grid-cols-2">
+            <ActionForm action={createCompanyVehicle} className="mt-4 grid gap-4 md:grid-cols-2">
               <input type="hidden" name="companyId" value={company.id} />
               <label className="block text-sm font-medium text-slate-700">
                 {t.registration}
@@ -128,14 +130,14 @@ export default async function CompanyVehiclesPage({ params, searchParams }: Prop
                 />
               </label>
               <div className="md:col-span-2">
-                <button
+                <ActionSubmitButton
                   type="submit"
                   className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
                 >
                   {t.create}
-                </button>
+                </ActionSubmitButton>
               </div>
-            </form>
+            </ActionForm>
           </section>
         )}
 
@@ -184,7 +186,7 @@ export default async function CompanyVehiclesPage({ params, searchParams }: Prop
                     </div>
 
                     {canManage && (
-                      <form action={updateVehicleVatEligibility} className="mt-5 grid gap-4 md:grid-cols-[1fr_220px_auto] md:items-end">
+                      <ActionForm action={updateVehicleVatEligibility} className="mt-5 grid gap-4 md:grid-cols-[1fr_220px_auto] md:items-end">
                         <input type="hidden" name="companyId" value={company.id} />
                         <input type="hidden" name="resourceId" value={vehicle.id} />
 
@@ -213,15 +215,15 @@ export default async function CompanyVehiclesPage({ params, searchParams }: Prop
                           />
                         </label>
 
-                        <button
+                        <ActionSubmitButton
                           type="submit"
                           className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
                         >
                           {t.saveVatStatus}
-                        </button>
+                        </ActionSubmitButton>
 
                         <p className="text-xs text-slate-500 md:col-span-3">{t.validFromHelp}</p>
-                      </form>
+                      </ActionForm>
                     )}
                   </div>
                 );

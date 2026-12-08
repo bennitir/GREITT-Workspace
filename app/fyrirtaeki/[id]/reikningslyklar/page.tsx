@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { approveDefaultAccountVatSuggestion, createCompanyAccount } from "@/app/actions/companyActions";
 import { defaultAccounts } from "@/app/data/accounts";
 import Link from "next/link";
@@ -156,7 +158,7 @@ export default async function ReikningslyklarPage({
           Stofnar einn lykil hjá fyrirtækinu án þess að breyta öðrum lyklum.
         </p>
 
-        <form
+        <ActionForm
           action={async (formData) => {
             "use server";
 
@@ -209,13 +211,13 @@ export default async function ReikningslyklarPage({
             </select>
           </div>
 
-          <button
+          <ActionSubmitButton
             type="submit"
             className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
           >
             + Stofna lykil
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       </div>
 
       <div className="overflow-x-auto rounded-lg border bg-white shadow-sm">
@@ -368,7 +370,7 @@ const hasGloggtSuggestion =
   <div className="flex flex-wrap gap-2">
     {canQuickApproveSuggestion &&
       !account.vatTreatment && (
-        <form
+        <ActionForm
           action={async () => {
             "use server";
 
@@ -378,13 +380,13 @@ const hasGloggtSuggestion =
             );
           }}
         >
-          <button
+          <ActionSubmitButton
             type="submit"
             className="rounded border border-green-300 bg-green-50 px-3 py-1.5 text-sm font-medium text-green-800 hover:bg-green-100"
           >
             Samþykkja tillögu
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       )}
 
     <Link

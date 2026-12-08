@@ -1,4 +1,5 @@
 "use client";
+import { ActionButton } from "@/components/ui/ActionForm";
 import { ISK_ROUNDING_POLICY, splitWholeVat } from "@/lib/receipts/isk-rounding";
 import ApproveDocumentButton from "@/components/ApproveDocumentButton";
 import { useEffect, useRef, useState } from "react";
@@ -823,9 +824,7 @@ async function handleMarkDuplicate() {
             placeholder="Kredit"
           />
           {!reviewedAt && (
-  <button
-    type="button"
-    onClick={async () => {
+  <ActionButton action={async () => {
       await deleteDetectedDocumentEntry(entry.id);
       // Eyðingin er þegar vistuð á server. Fjarlægjum línuna líka strax
       // úr local state svo dirty-vörnin haldi henni ekki sýnilegri.
@@ -833,25 +832,15 @@ async function handleMarkDuplicate() {
         currentRows.filter((row) => row.id !== entry.id)
       );
       router.refresh();
-    }}
-    className="rounded border border-red-300 px-2 py-1 text-red-700"
-  >
-    Eyða
-  </button>
+    }} className="rounded border border-red-300 px-2 py-1 text-red-700">Eyða</ActionButton>
 )}
         </div>
       ))}
 {!reviewedAt && (
-  <button
-    type="button"
-    onClick={async () => {
+  <ActionButton action={async () => {
       await addDetectedDocumentEntry(documentId);
       router.refresh();
-    }}
-    className="mt-3 rounded border border-blue-600 px-3 py-2 text-sm text-blue-600"
-  >
-    + Bæta við bókunarlínu
-  </button>
+    }} className="mt-3 rounded border border-blue-600 px-3 py-2 text-sm text-blue-600">+ Bæta við bókunarlínu</ActionButton>
 )}
       <div className="rounded bg-slate-50 p-3 text-sm">
         <div className="flex justify-between">

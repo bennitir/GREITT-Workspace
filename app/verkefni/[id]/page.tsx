@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import TaskDataRequestFields from "@/components/tasks/TaskDataRequestFields";
@@ -102,24 +104,24 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
 
               <div className="flex flex-wrap gap-2">
                 {(task.dataRequestStatus === "REQUESTED" || task.dataRequestStatus === "NEEDS_MORE") && (
-                  <form action={markTaskDataSubmitted.bind(null, task.id)}>
-                    <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">
+                  <ActionForm action={markTaskDataSubmitted.bind(null, task.id)}>
+                    <ActionSubmitButton className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">
                       {t.confirmDataSubmitted}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 )}
                 {mayReviewData && task.dataRequestStatus === "CLIENT_SUBMITTED" && (
                   <>
-                    <form action={reviewTaskData.bind(null, task.id, true)}>
-                      <button className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">
+                    <ActionForm action={reviewTaskData.bind(null, task.id, true)}>
+                      <ActionSubmitButton className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">
                         {t.confirmDataSufficient}
-                      </button>
-                    </form>
-                    <form action={reviewTaskData.bind(null, task.id, false)}>
-                      <button className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800">
+                      </ActionSubmitButton>
+                    </ActionForm>
+                    <ActionForm action={reviewTaskData.bind(null, task.id, false)}>
+                      <ActionSubmitButton className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800">
                         {t.requestMoreData}
-                      </button>
-                    </form>
+                      </ActionSubmitButton>
+                    </ActionForm>
                   </>
                 )}
               </div>
@@ -129,7 +131,7 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
         )}
 
         {mayEdit ? (
-          <form action={updateCompanyTask.bind(null, task.id)} className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+          <ActionForm action={updateCompanyTask.bind(null, task.id)} className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-sm font-medium">{t.taskTitle}<input required name="title" defaultValue={task.title} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
               <label className="text-sm font-medium">{t.due}<input inputMode="numeric" name="dueAt" placeholder={t.dateHint} defaultValue={dateValue(task.dueAt)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
@@ -154,8 +156,8 @@ export default async function TaskEditPage({ params }: { params: Promise<{ id: s
                 defaultReminderIntervalDays={task.reminderIntervalDays}
               />
             </div>
-            <button className="mt-5 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">{t.saveChanges}</button>
-          </form>
+            <ActionSubmitButton className="mt-5 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">{t.saveChanges}</ActionSubmitButton>
+          </ActionForm>
         ) : (
           <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
             {task.details && <p className="text-slate-700">{task.details}</p>}

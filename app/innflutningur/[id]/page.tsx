@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import {
   formatDate,
   formatNumber,
@@ -216,36 +218,36 @@ const canImport = isBalanced && missingAccounts.length === 0;
 </div>
 
 {canImport && importBatch.status === "NEW" && (
-  <form
+  <ActionForm
     action={async () => {
       "use server";
       await validateImportBatch(importBatch.id);
     }}
     className="mt-4"
   >
-    <button
+    <ActionSubmitButton
       type="submit"
       className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
     >
       Yfirfara innflutning
-    </button>
-  </form>
+    </ActionSubmitButton>
+  </ActionForm>
 )}
 {canImport && importBatch.status === "VALIDATED" && (
-  <form
+  <ActionForm
     action={async () => {
       "use server";
       await postImportBatch(importBatch.id);
     }}
     className="mt-4"
   >
-    <button
+    <ActionSubmitButton
       type="submit"
       className="rounded bg-green-600 px-4 py-2 font-medium text-white hover:bg-green-700"
     >
       Bóka innflutning
-    </button>
-  </form>
+    </ActionSubmitButton>
+  </ActionForm>
 )}
 
 

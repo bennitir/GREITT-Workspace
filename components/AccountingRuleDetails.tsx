@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import ActionForm, { ActionButton, ActionSubmitButton } from "@/components/ui/ActionForm";
 import { changeAccountingRule, getDocumentAccountingRules, learnExistingReviewedDocumentRules } from "@/app/actions/accountingRuleActions";
 import { ruleRecord } from "@/lib/receipts/confirmed-rules";
 type Rule = Awaited<ReturnType<typeof getDocumentAccountingRules>>[number];
@@ -27,32 +28,24 @@ function ReuseDetails({ value }: { value: string }) {
 
 export default function AccountingRuleDetails({ documentId, reviewed, provenance }: { documentId: number; reviewed: boolean; provenance: string | null }) {
   const [rules, setRules] = useState<Rule[] | null>(null);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true); setMessage("");
-    try { await action(); setRules(await getDocumentAccountingRules(documentId)); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Aðgerð mistókst."); }
-    finally { setBusy(false); }
-  }
+  async function reloadRules() { setRules(await getDocumentAccountingRules(documentId)); }
   return <details className="my-3 rounded border p-3">
     <summary>Þekking bókara og uppruni tillögu</summary>
     <p className="my-2 text-sm">Reglur gefa tillögur. Bókari staðfestir lokaákvörðun. Breyting á reglu breytir ekki eldri bókunum.</p>
     {provenance && <ReuseDetails value={provenance} />}
-    <button type="button" disabled={busy} onClick={() => run(async () => {})} className="my-2 rounded border px-3 py-1">Sækja viðeigandi reglur</button>
-    {reviewed && <button type="button" disabled={busy} className="ml-2 rounded border px-3 py-1" onClick={() => run(async () => {
+    <ActionButton action={reloadRules} pendingLabel="Sæki reglur…" successMessage="Reglur sóttar." className="my-2 rounded border px-3 py-1">Sækja viðeigandi reglur</ActionButton>
+    {reviewed && <ActionButton className="ml-2 rounded border px-3 py-1" pendingLabel="Skráning þekkingar í gangi…" action={async () => {
       const result = await learnExistingReviewedDocumentRules(documentId);
-      setMessage(`${result.count} ákvarðanir skráðar úr varðveittri yfirferð. Ófullnægjandi eða afturkallaðar reglur eru ekki virkjaðar.`);
-    })}>Læra reglur úr þessari yfirferð</button>}
-    <p role="status">{message}</p>
+      await reloadRules();
+      return `${result.count} ákvarðanir skráðar úr varðveittri yfirferð. Ófullnægjandi eða afturkallaðar reglur eru ekki virkjaðar.`;
+    }}>Læra reglur úr þessari yfirferð</ActionButton>}
     {rules?.length === 0 && <p>Engar varðveittar reglur fundust fyrir þessar vörulínur.</p>}
-    {rules?.map(rule => <form key={`${rule.id}:${rule.updatedAt}`} className="my-3 space-y-2 rounded border p-3" onSubmit={event => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "REVOKE" ? "REVOKE" : "CORRECT";
-      void run(() => changeAccountingRule({ id: rule.id, updatedAt: rule.updatedAt, action,
+    {rules?.map(rule => <ActionForm key={`${rule.id}:${rule.updatedAt}`} className="my-3 space-y-2 rounded border p-3" successMessage="Regla uppfærð." action={async data => {
+      const action = data.get("operation") === "REVOKE" ? "REVOKE" : "CORRECT";
+      await changeAccountingRule({ id: rule.id, updatedAt: rule.updatedAt, action,
         account: String(data.get("account") ?? ""), percent: Number(data.get("percent")),
-        nonDeductibleAccount: String(data.get("nonDeductibleAccount") ?? ""), reason: String(data.get("reason") ?? "") }));
+        nonDeductibleAccount: String(data.get("nonDeductibleAccount") ?? ""), reason: String(data.get("reason") ?? "") });
+      await reloadRules();
     }}>
       <p><strong>#{rule.id} · {labels[rule.role] ?? rule.role}</strong> · {rule.status}</p>
       <p className="break-all text-xs">Forsendur: {rule.key}</p>
@@ -64,8 +57,8 @@ export default function AccountingRuleDetails({ documentId, reviewed, provenance
       </> : <label className="block">Reikningslykill <input name="account" defaultValue={String(rule.value.account ?? "")} className="border p-1" /></label>}
       {rule.value.rate != null && <p>VSK-hlutfall: {String(rule.value.rate)}%</p>}
       <label className="block">Ástæða breytingar <input name="reason" required maxLength={1000} className="border p-1" /></label>
-      <button disabled={busy} type="submit" value="CORRECT" className="mr-2 rounded border p-2">Staðfesta leiðréttingu reglu</button>
-      <button disabled={busy || rule.status === "REVOKED"} type="submit" value="REVOKE" className="rounded border p-2">Afturkalla reglu</button>
+      <ActionSubmitButton type="submit" name="operation" value="CORRECT" className="mr-2 rounded border p-2">Staðfesta leiðréttingu reglu</ActionSubmitButton>
+      <ActionSubmitButton disabled={rule.status === "REVOKED"} type="submit" name="operation" value="REVOKE" className="rounded border p-2">Afturkalla reglu</ActionSubmitButton>
       <details><summary>Kennsluatvik (nýjustu 20)</summary>{rule.evidence.map(e => <div key={e.id} className="my-2 border-t text-sm">
         <p>Atvik #{e.id} · {e.action === "DERIVED_FROM_BOOKED" ? "Regla dregin af varðveittri lokabókun" : e.action} · notandi {e.userId ?? "óskráður"} · skráð {e.createdAt}</p>
         {e.receiptId && e.documentId && <a className="underline" href={`/fylgiskjol/${e.receiptId}?document=${e.documentId}`}>Skoða heimild #{e.receiptId} / {e.documentId}</a>}
@@ -80,6 +73,6 @@ export default function AccountingRuleDetails({ documentId, reviewed, provenance
           }) : null;
         })()}
       </div>)}</details>
-    </form>)}
+    </ActionForm>)}
   </details>;
 }

@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import crypto from "crypto";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -87,7 +89,7 @@ export default async function EndurstillaLykilordPage({
             Nýja lykilorðið þarf að vera að minnsta kosti 10 stafir.
           </p>
 
-          <form action={resetPassword} className="mt-6 space-y-5">
+          <ActionForm action={resetPassword} className="mt-6 space-y-5">
             <input type="hidden" name="token" value={token} />
 
             <div>
@@ -124,13 +126,13 @@ export default async function EndurstillaLykilordPage({
               />
             </div>
 
-            <button
+            <ActionSubmitButton
               type="submit"
               className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700"
             >
               Vista nýtt lykilorð
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         </div>
       </div>
     </main>

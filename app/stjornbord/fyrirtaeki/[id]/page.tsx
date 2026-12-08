@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import AdminOpenCompanyButton from "@/components/AdminOpenCompanyButton";
 import Button from "@/components/ui/Button";
 import Link from "next/link";
@@ -261,7 +263,7 @@ export default async function CompanyAdminPage({
               moduleSettings[module.id] === true;
 
             return (
-              <form
+              <ActionForm
                 key={module.id}
                 action={async () => {
                   "use server";
@@ -273,7 +275,7 @@ export default async function CompanyAdminPage({
                   );
                 }}
               >
-                <button
+                <ActionSubmitButton
                   type="submit"
                   className={`rounded-lg border px-4 py-2 font-medium ${
                     enabled
@@ -283,8 +285,8 @@ export default async function CompanyAdminPage({
                 >
                   {enabled ? "✓ " : ""}
                   {adminModuleLabel(module.id, module.name, language)}
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
             );
           })}
         </div>
@@ -316,7 +318,7 @@ export default async function CompanyAdminPage({
               tWorkCapabilities.capabilities[capability.key];
 
             return (
-              <form
+              <ActionForm
                 key={capability.key}
                 action={async () => {
                   "use server";
@@ -343,7 +345,7 @@ export default async function CompanyAdminPage({
                     </p>
                   </div>
 
-                  <button
+                  <ActionSubmitButton
                     type="submit"
                     className={`shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold ${
                       enabled
@@ -352,9 +354,9 @@ export default async function CompanyAdminPage({
                     }`}
                   >
                     {enabled ? `✓ ${tWorkCapabilities.enabled}` : tWorkCapabilities.disabled}
-                  </button>
+                  </ActionSubmitButton>
                 </div>
-              </form>
+              </ActionForm>
             );
           })}
         </div>
@@ -377,7 +379,7 @@ export default async function CompanyAdminPage({
           </span>
         </div>
 
-        <form action={saveCompanyBookkeepingSettings} className="mt-6 space-y-6">
+        <ActionForm action={saveCompanyBookkeepingSettings} className="mt-6 space-y-6">
           <input type="hidden" name="companyId" value={company.id} />
 
           <div>
@@ -457,13 +459,13 @@ export default async function CompanyAdminPage({
             <strong>{tAdmin.companyDetail.flowPrefix}</strong> {tAdmin.companyDetail.flowText}
           </div>
 
-          <button
+          <ActionSubmitButton
             type="submit"
             className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
           >
             {tAdmin.companyDetail.saveBookkeeping}
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       </section>
 
       <section className="mb-6 rounded-xl border bg-white p-6">
@@ -506,7 +508,7 @@ export default async function CompanyAdminPage({
                   </p>
                 </div>
 
-<form
+<ActionForm
   action={updateUserEmailAndResendAccess}
   className="mt-3 flex flex-wrap items-end gap-2"
 >
@@ -530,15 +532,15 @@ export default async function CompanyAdminPage({
     />
   </label>
 
-  <button
+  <ActionSubmitButton
     type="submit"
     className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"
   >
     {tAdmin.companyDetail.correctEmail}
-  </button>
-</form>
+  </ActionSubmitButton>
+</ActionForm>
                 <div className="flex flex-wrap items-center gap-3">
-                  <form
+                  <ActionForm
                     action={async (formData: FormData) => {
                       "use server";
 
@@ -578,15 +580,15 @@ export default async function CompanyAdminPage({
                       <span>{tAccess.emailNotifications}</span>
                     </label>
 
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-medium text-white"
                     >
                       {tAccess.saveAccess}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
 
-                  <form
+                  <ActionForm
                     action={async () => {
                       "use server";
 
@@ -596,13 +598,13 @@ export default async function CompanyAdminPage({
                       );
                     }}
                   >
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700"
                     >
                       {tAdmin.companyDetail.disconnect}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 </div>
               </div>
             ))
@@ -647,7 +649,7 @@ export default async function CompanyAdminPage({
               </p>
             ) : (
               userSearchResults.map((user) => (
-                <form
+                <ActionForm
                   key={user.id}
                   action={async (formData: FormData) => {
                     "use server";
@@ -702,14 +704,14 @@ export default async function CompanyAdminPage({
                       </span>
                     </label>
 
-                    <button
+                    <ActionSubmitButton
                       type="submit"
                       className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"
                     >
                       {tAdmin.companyDetail.connect}
-                    </button>
+                    </ActionSubmitButton>
                   </div>
-                </form>
+                </ActionForm>
               ))
             )}
           </div>

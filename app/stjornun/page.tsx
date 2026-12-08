@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -239,7 +241,7 @@ export default async function CompanyManagementPage({
                   </div>
                 ) : null}
 
-                <form
+                <ActionForm
                   key={`sales-permissions-${selectedUser.user.id}`}
                   action={saveSalesUserPermissions}
                   className="mt-5 space-y-3"
@@ -261,10 +263,10 @@ export default async function CompanyManagementPage({
                       );
                     })}
                   </div>
-                  <button type="submit" className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">
+                  <ActionSubmitButton type="submit" className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">
                     {tSales.save}
-                  </button>
-                </form>
+                  </ActionSubmitButton>
+                </ActionForm>
               </>
             ) : (
               <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{tSales.noUsers}</p>
@@ -291,7 +293,7 @@ export default async function CompanyManagementPage({
               </div>
             ) : null}
 
-            <form
+            <ActionForm
               key={`mobile-settings-${selectedUser.user.id}`}
               action={saveUserMobileFeatureVisibility}
               className="mt-5 space-y-3"
@@ -316,10 +318,10 @@ export default async function CompanyManagementPage({
                 );
               })}
 
-              <button type="submit" className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">
+              <ActionSubmitButton type="submit" className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white">
                 {t.saveMobile}
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           </>
         ) : (
           <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{t.noMobileUsers}</p>

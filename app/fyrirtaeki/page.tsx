@@ -1,3 +1,5 @@
+
+import ActionForm from "@/components/ui/ActionForm";
 import { getEffectiveUser } from "@/lib/core/access-control";
 import { redirect } from "next/navigation";
 import {
@@ -47,9 +49,9 @@ export default async function FyrirtaekiPage() {
     <main className="p-8">
       <PageHeader title={t.title} description={t.description}>
         <div className="flex flex-wrap gap-2">
-          <form action={clearActiveCompany} title={t.neutralWorkspaceHelp}>
+          <ActionForm action={clearActiveCompany} title={t.neutralWorkspaceHelp}>
             <Button type="submit">{t.neutralWorkspace}</Button>
-          </form>
+          </ActionForm>
 
           {activeUser.role === "ADMIN" && (
             <>
@@ -70,9 +72,9 @@ export default async function FyrirtaekiPage() {
             <h2 className="text-xl font-semibold">{company.name}</h2>
             <p className="text-slate-600">{company.kennitala}</p>
             <div className="mt-4">
-              <form action={setActiveCompany.bind(null, company.id)}>
+              <ActionForm action={setActiveCompany.bind(null, company.id)}>
                 <Button type="submit">{t.openCompany}</Button>
-              </form>
+              </ActionForm>
             </div>
           </Card>
         ))}

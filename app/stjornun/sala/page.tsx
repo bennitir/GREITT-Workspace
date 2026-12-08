@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -61,7 +63,7 @@ export default async function SalesManagementPage({
         <p className="mt-2 text-sm leading-6 text-slate-600">{t.locationsHelp}</p>
 
         {model.availableLocations.length > 0 ? (
-          <form action={enableSalesBranchAction} className="mt-5 flex flex-col gap-3 rounded-xl border bg-slate-50 p-4 sm:flex-row sm:items-end">
+          <ActionForm action={enableSalesBranchAction} className="mt-5 flex flex-col gap-3 rounded-xl border bg-slate-50 p-4 sm:flex-row sm:items-end">
             <label className="flex-1 space-y-1">
               <span className="text-sm font-semibold text-slate-700">{t.location}</span>
               <select name="operationalLocationId" required defaultValue="" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5">
@@ -73,10 +75,10 @@ export default async function SalesManagementPage({
                 ))}
               </select>
             </label>
-            <button type="submit" className="rounded-xl bg-slate-950 px-5 py-2.5 font-semibold text-white">
+            <ActionSubmitButton type="submit" className="rounded-xl bg-slate-950 px-5 py-2.5 font-semibold text-white">
               {t.addBranch}
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         ) : (
           <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{t.noAvailableLocations}</p>
         )}
@@ -104,16 +106,16 @@ export default async function SalesManagementPage({
                     ) : null}
                   </div>
 
-                  <form action={updateSalesBranchAction} className="flex items-center gap-3">
+                  <ActionForm action={updateSalesBranchAction} className="flex items-center gap-3">
                     <input type="hidden" name="branchId" value={branch.id} />
                     <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
                       <input type="checkbox" name="isActive" defaultChecked={branch.isActive} disabled={!location.isActive} className="h-4 w-4" />
                       {t.active}
                     </label>
-                    <button type="submit" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900">
+                    <ActionSubmitButton type="submit" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900">
                       {t.saveBranch}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 </div>
 
                 <div className="mt-6 border-t border-slate-200 pt-5">
@@ -125,7 +127,7 @@ export default async function SalesManagementPage({
                   ) : (
                     <div className="mt-4 space-y-3">
                       {branch.terminals.map((terminal) => (
-                        <form key={terminal.id} action={updateSalesTerminalAction} className="grid gap-3 rounded-xl border bg-slate-50 p-4 md:grid-cols-[1fr_2fr_1fr_auto_auto] md:items-end">
+                        <ActionForm key={terminal.id} action={updateSalesTerminalAction} className="grid gap-3 rounded-xl border bg-slate-50 p-4 md:grid-cols-[1fr_2fr_1fr_auto_auto] md:items-end">
                           <input type="hidden" name="terminalId" value={terminal.id} />
                           <label className="space-y-1">
                             <span className="text-xs font-semibold text-slate-600">{t.code}</span>
@@ -145,15 +147,15 @@ export default async function SalesManagementPage({
                             <input type="checkbox" name="isActive" defaultChecked={terminal.isActive} className="h-4 w-4" />
                             {t.active}
                           </label>
-                          <button type="submit" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900">
+                          <ActionSubmitButton type="submit" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900">
                             {t.saveTerminal}
-                          </button>
-                        </form>
+                          </ActionSubmitButton>
+                        </ActionForm>
                       ))}
                     </div>
                   )}
 
-                  <form action={createSalesTerminalAction} className="mt-5 grid gap-3 rounded-xl border border-dashed border-slate-300 p-4 md:grid-cols-[1fr_2fr_1fr_auto] md:items-end">
+                  <ActionForm action={createSalesTerminalAction} className="mt-5 grid gap-3 rounded-xl border border-dashed border-slate-300 p-4 md:grid-cols-[1fr_2fr_1fr_auto] md:items-end">
                     <input type="hidden" name="branchId" value={branch.id} />
                     <label className="space-y-1">
                       <span className="text-xs font-semibold text-slate-600">{t.code}</span>
@@ -169,10 +171,10 @@ export default async function SalesManagementPage({
                         {SALES_TERMINAL_TYPES.map((type) => <option key={type} value={type}>{t.terminalTypes[type]}</option>)}
                       </select>
                     </label>
-                    <button type="submit" disabled={!branch.isActive || !location.isActive} className="rounded-xl bg-slate-950 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                    <ActionSubmitButton type="submit" disabled={!branch.isActive || !location.isActive} className="rounded-xl bg-slate-950 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                       {t.createTerminal}
-                    </button>
-                  </form>
+                    </ActionSubmitButton>
+                  </ActionForm>
                 </div>
               </section>
             );

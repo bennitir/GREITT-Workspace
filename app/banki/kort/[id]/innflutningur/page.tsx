@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { previewPaymentCardStatement } from "@/app/banki/kort/actions";
@@ -29,7 +31,7 @@ export default async function PaymentCardImportPage({ params }: Props) {
         </p>
         <p className="mt-4 text-gray-600">{t.importHelp}</p>
 
-        <form action={previewPaymentCardStatement} className="mt-6">
+        <ActionForm action={previewPaymentCardStatement} className="mt-6">
           <input type="hidden" name="paymentCardId" value={card.id} />
           <label className="mb-2 block font-medium">{t.chooseFile}</label>
           <input
@@ -39,13 +41,13 @@ export default async function PaymentCardImportPage({ params }: Props) {
             className="block w-full rounded-lg border p-3"
             required
           />
-          <button
+          <ActionSubmitButton
             type="submit"
             className="mt-6 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white"
           >
             {t.readPreview}
-          </button>
-        </form>
+          </ActionSubmitButton>
+        </ActionForm>
       </div>
     </main>
   );

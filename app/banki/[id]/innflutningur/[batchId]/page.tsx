@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import {
   formatDate,
   formatNumber,
@@ -150,26 +152,26 @@ export default async function BankImportPreviewPage({ params, searchParams }: Pr
 
         <div className="mt-6 flex flex-wrap gap-3">
           {newRows.length > 0 && (
-            <form action={confirmBankImport}>
+            <ActionForm action={confirmBankImport}>
               <input type="hidden" name="batchId" value={batch.id} />
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="rounded-lg bg-green-600 px-4 py-2 font-medium text-white"
               >
                 ✅ Staðfesta innflutning ({newRows.length})
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           )}
 
-          <form action={cancelBankImport}>
+          <ActionForm action={cancelBankImport}>
             <input type="hidden" name="batchId" value={batch.id} />
-            <button
+            <ActionSubmitButton
               type="submit"
               className="rounded-lg border px-4 py-2 font-medium"
             >
               ← Hætta við innflutning
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         </div>
 
         {newRows.length === 0 && duplicateRows.length > 0 && errorRows.length === 0 && (

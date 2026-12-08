@@ -1,4 +1,5 @@
 "use client";
+import { ActionButton } from "@/components/ui/ActionForm";
 
 import { deleteCompany, deactivateCompany } from "@/app/actions/companyActions";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ export default function DeleteCompanyButton({
   async function handleDelete() {
     if (hasBookkeepingData) {
       const confirmed = window.confirm(t.deactivateConfirm);
-      if (!confirmed) return;
+      if (!confirmed) return false;
 
       await deactivateCompany(id);
       router.push("/fyrirtaeki");
@@ -33,7 +34,7 @@ export default function DeleteCompanyButton({
     if (!confirmed) return;
 
     const reallyConfirmed = window.confirm(t.deleteConfirmFinal);
-    if (!reallyConfirmed) return;
+    if (!reallyConfirmed) return false;
 
     await deleteCompany(id);
     router.push("/fyrirtaeki");
@@ -41,12 +42,12 @@ export default function DeleteCompanyButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleDelete}
+    <ActionButton
+
+      action={handleDelete}
       className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
     >
       {hasBookkeepingData ? t.deactivate : t.delete}
-    </button>
+    </ActionButton>
   );
 }

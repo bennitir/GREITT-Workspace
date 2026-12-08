@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { revalidatePath } from "next/cache";
 import { setCompanyModuleEnabled } from "@/lib/core/company-module-repository";
 import { GLOGGT_MODULE_LIST } from "@/lib/core/modules";
@@ -107,35 +109,35 @@ async function disableModule(formData: FormData) {
           </div>
 
           {isEnabled ? (
-  <form action={disableModule}>
+  <ActionForm action={disableModule}>
     <input
       type="hidden"
       name="moduleId"
       value={module.id}
     />
 
-    <button
+    <ActionSubmitButton
       type="submit"
       className="rounded-lg border px-3 py-2 text-sm font-semibold"
     >
       Slökkva
-    </button>
-  </form>
+    </ActionSubmitButton>
+  </ActionForm>
 ) : (
-  <form action={enableModule}>
+  <ActionForm action={enableModule}>
     <input
       type="hidden"
       name="moduleId"
       value={module.id}
     />
 
-    <button
+    <ActionSubmitButton
       type="submit"
       className="rounded-lg border px-3 py-2 text-sm font-semibold"
     >
       Virkja
-    </button>
-  </form>
+    </ActionSubmitButton>
+  </ActionForm>
 )}
         </div>
       </div>

@@ -1,4 +1,6 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
+
 
 import { useMemo, useState } from "react";
 
@@ -26,11 +28,11 @@ export default function MobileWorkStartDialog({ workOrderId, workPartId, languag
 
   if (!hasWorkStartRules(normalized)) {
     return (
-      <form action={startMobileWorkPart}>
+      <ActionForm action={startMobileWorkPart}>
         <input type="hidden" name="workOrderId" value={workOrderId} />
         <input type="hidden" name="workPartId" value={workPartId} />
-        <button type="submit" disabled={disabled} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.startWork}</button>
-      </form>
+        <ActionSubmitButton type="submit" disabled={disabled} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.startWork}</ActionSubmitButton>
+      </ActionForm>
     );
   }
 
@@ -54,7 +56,7 @@ export default function MobileWorkStartDialog({ workOrderId, workPartId, languag
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg border px-3 py-2 text-sm font-semibold text-slate-700">{t.cancel}</button>
             </div>
 
-            <form action={startMobileWorkPart} className="mt-5 grid gap-4">
+            <ActionForm action={startMobileWorkPart} className="mt-5 grid gap-4">
               <input type="hidden" name="workOrderId" value={workOrderId} />
               <input type="hidden" name="workPartId" value={workPartId} />
 
@@ -87,8 +89,8 @@ export default function MobileWorkStartDialog({ workOrderId, workPartId, languag
                 </label>
               ) : null}
 
-              <button type="submit" className="mt-2 w-full rounded-xl bg-blue-600 px-4 py-4 text-base font-bold text-white">{t.confirmAndStart}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="mt-2 w-full rounded-xl bg-blue-600 px-4 py-4 text-base font-bold text-white">{t.confirmAndStart}</ActionSubmitButton>
+            </ActionForm>
           </div>
         </div>
       ) : null}

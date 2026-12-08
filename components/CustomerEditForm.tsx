@@ -1,6 +1,6 @@
 "use client";
+import ActionForm from "@/components/ui/ActionForm";
 
-import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { updateCustomer } from "@/app/actions/customerActions";
 import TextInput from "@/components/ui/TextInput";
@@ -22,10 +22,7 @@ type Props = {
 export default function CustomerEditForm({ customer }: Props) {
   const router = useRouter();
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const formData = new FormData(event.currentTarget);
+  async function handleSubmit(formData: FormData) {
 
     await updateCustomer(customer.id, {
       name: String(formData.get("name")),
@@ -40,8 +37,8 @@ export default function CustomerEditForm({ customer }: Props) {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
+    <ActionForm
+      action={handleSubmit}
       className="space-y-5 max-w-xl"
     >
       <TextInput
@@ -78,6 +75,6 @@ export default function CustomerEditForm({ customer }: Props) {
       <Button type="submit">
         Vista breytingar
       </Button>
-    </form>
+    </ActionForm>
   );
 }

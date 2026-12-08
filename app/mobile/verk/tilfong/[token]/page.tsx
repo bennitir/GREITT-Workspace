@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -129,7 +131,7 @@ export default async function MobileWorkResourcePage({ params }: Props) {
         {actor.employee ? (
           <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-lg font-bold text-slate-950">{ops.currentMeter}</h2>
-            <form action={recordScannedResourceMeterReading} className="mt-3 grid gap-3">
+            <ActionForm action={recordScannedResourceMeterReading} className="mt-3 grid gap-3">
               <input type="hidden" name="qrToken" value={token} />
               <label className="grid gap-1 text-sm font-semibold text-slate-700">
                 <span>{ops.currentMeter}</span>
@@ -144,8 +146,8 @@ export default async function MobileWorkResourcePage({ params }: Props) {
                 <span className="text-xs font-normal leading-5 text-slate-500">{ops.meterPhotoHelp}</span>
               </label>
               <input name="note" maxLength={500} placeholder={ops.maintenanceNote} className="rounded-xl border bg-white px-4 py-3 text-sm" />
-              <button type="submit" className="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white">{ops.save}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white">{ops.save}</ActionSubmitButton>
+            </ActionForm>
           </section>
         ) : null}
 
@@ -168,12 +170,12 @@ export default async function MobileWorkResourcePage({ params }: Props) {
                       <div className="rounded-lg bg-slate-50 p-2 text-slate-600"><div>{ops.lastDone}</div><strong className="mt-1 block text-slate-900">{key.lastCompletedMeterValue !== null ? `${work10FormatQuantity(key.lastCompletedMeterValue, actor.language)} ${resource.meterUnit ?? resource.baseUnit ?? ""}` : ops.neverDone}</strong></div>
                     </div>
                     {actor.employee ? (
-                      <form action={completeMobileResourceMaintenance} className="mt-3 grid gap-2">
+                      <ActionForm action={completeMobileResourceMaintenance} className="mt-3 grid gap-2">
                         <input type="hidden" name="maintenanceKeyId" value={key.id} />
                         <input type="hidden" name="qrToken" value={token} />
                         <input name="note" maxLength={1000} placeholder={ops.maintenanceNote} className="rounded-lg border px-3 py-2 text-sm" />
-                        <button type="submit" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">{ops.completeMaintenance}</button>
-                      </form>
+                        <ActionSubmitButton type="submit" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900">{ops.completeMaintenance}</ActionSubmitButton>
+                      </ActionForm>
                     ) : null}
                   </article>
                 );

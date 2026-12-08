@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 
 import LiveDiaryTotal from "@/components/work/LiveDiaryTotal";
@@ -314,16 +316,16 @@ export default async function MobileWorkDiaryPage() {
                 language={actor.language}
               />
             ) : null}
-            <form action={stopMobileDiaryEntry} className="mt-4">
+            <ActionForm action={stopMobileDiaryEntry} className="mt-4">
               <input type="hidden" name="entryId" value={activeEntry.id} />
-              <button type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-base font-bold text-white">{t.diaryStop}</button>
-            </form>
+              <ActionSubmitButton type="submit" className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-base font-bold text-white">{t.diaryStop}</ActionSubmitButton>
+            </ActionForm>
           </section>
         ) : enabled ? (
           <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-lg font-bold text-slate-950">{t.diaryStartTitle}</h2>
             {activeWork ? <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t.errors.alreadyActiveElsewhere}</p> : null}
-            <form action={startMobileDiaryEntry} className="mt-4 grid gap-3">
+            <ActionForm action={startMobileDiaryEntry} className="mt-4 grid gap-3">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.diaryTravelFrom}</p>
                 <p className="mt-1 font-semibold text-slate-900">{defaultBaseLocation?.name ?? "—"}</p>
@@ -380,8 +382,8 @@ export default async function MobileWorkDiaryPage() {
                 <span>{t.diaryNote}</span>
                 <textarea name="note" maxLength={2000} rows={4} disabled={Boolean(activeWork)} className="rounded-xl border border-slate-300 px-3 py-3 text-base disabled:bg-slate-100" />
               </label>
-              <button type="submit" disabled={Boolean(activeWork)} className="rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.diaryStart}</button>
-            </form>
+              <ActionSubmitButton type="submit" disabled={Boolean(activeWork)} className="rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{t.diaryStart}</ActionSubmitButton>
+            </ActionForm>
           </section>
         ) : null}
 

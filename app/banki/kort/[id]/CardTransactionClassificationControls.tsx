@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import {
   clearPaymentCardTransactionClassificationAction,
   setPaymentCardTransactionClassificationAction,
@@ -53,7 +55,7 @@ export function CardTransactionClassificationControls(props: {
 
       <div className="mt-3 flex flex-wrap gap-2">
         {options.map((classification) => (
-          <form key={classification} action={setPaymentCardTransactionClassificationAction}>
+          <ActionForm key={classification} action={setPaymentCardTransactionClassificationAction}>
             <input type="hidden" name="paymentCardId" value={props.paymentCardId} />
             <input
               type="hidden"
@@ -61,7 +63,7 @@ export function CardTransactionClassificationControls(props: {
               value={props.paymentCardTransactionId}
             />
             <input type="hidden" name="classification" value={classification} />
-            <button
+            <ActionSubmitButton
               type="submit"
               className={
                 props.classification === classification
@@ -70,25 +72,25 @@ export function CardTransactionClassificationControls(props: {
               }
             >
               {labelFor(classification, props.labels)}
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         ))}
 
         {props.classification ? (
-          <form action={clearPaymentCardTransactionClassificationAction}>
+          <ActionForm action={clearPaymentCardTransactionClassificationAction}>
             <input type="hidden" name="paymentCardId" value={props.paymentCardId} />
             <input
               type="hidden"
               name="paymentCardTransactionId"
               value={props.paymentCardTransactionId}
             />
-            <button
+            <ActionSubmitButton
               type="submit"
               className="rounded-md border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
             >
               {props.labels.clear}
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         ) : null}
       </div>
     </details>

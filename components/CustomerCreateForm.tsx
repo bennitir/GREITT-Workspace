@@ -1,14 +1,12 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import TextInput from "@/components/ui/TextInput";
 import { createCustomer } from "@/app/actions/customerActions";
 import { useRouter } from "next/navigation";
 export default function CustomerCreateForm() {
   const router = useRouter();
 
-async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-
-  const formData = new FormData(event.currentTarget);
+async function handleSubmit(formData: FormData) {
 
   await createCustomer({
     name: String(formData.get("name")),
@@ -22,8 +20,8 @@ async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
   router.refresh();
 }
   return (
-   <form
-  onSubmit={handleSubmit}
+   <ActionForm
+  action={handleSubmit}
   className="space-y-5 max-w-xl"
 >
   <TextInput
@@ -52,12 +50,12 @@ async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     name="address"
   />
 
-  <button
+  <ActionSubmitButton
     type="submit"
     className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
   >
     Stofna viðskiptavin
-  </button>
-</form>
+  </ActionSubmitButton>
+</ActionForm>
   );
 }

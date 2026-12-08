@@ -1,4 +1,6 @@
 "use client";
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
+
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -281,11 +283,11 @@ export default function Sidebar({
 
         <div className="border-t border-slate-800 p-2.5">
           <ServiceTimeTracker interfaceLanguage={interfaceLanguage} />
-          <form action={logoutUser} className="mt-1.5">
-            <button type="submit" className="w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-400 transition hover:bg-slate-800 hover:text-white">
+          <ActionForm action={logoutUser} className="mt-1.5">
+            <ActionSubmitButton type="submit" className="w-full rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-400 transition hover:bg-slate-800 hover:text-white">
               {n.links.logout}
-            </button>
-          </form>
+            </ActionSubmitButton>
+          </ActionForm>
         </div>
       </div>
     </aside>

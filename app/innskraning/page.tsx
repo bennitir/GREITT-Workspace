@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import PasswordInput from "@/components/ui/PasswordInput";
 import { loginUser } from "@/app/actions/userActions";
 
@@ -59,7 +61,7 @@ export default async function InnskraningPage({
               </div>
             )}
 
-            <form action={loginUser} className="mt-8 space-y-5">
+            <ActionForm action={loginUser} className="mt-8 space-y-5">
               <input type="hidden" name="next" value={next} />
               <div>
                 <label
@@ -104,13 +106,13 @@ export default async function InnskraningPage({
   </a>
 </div>
 
-              <button
+              <ActionSubmitButton
                 type="submit"
                 className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700"
               >
                 Skrá inn
-              </button>
-            </form>
+              </ActionSubmitButton>
+            </ActionForm>
           </div>
         </div>
       </section>

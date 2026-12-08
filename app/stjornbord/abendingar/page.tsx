@@ -1,3 +1,5 @@
+
+import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -82,7 +84,7 @@ export default async function SuggestionsAdminPage() {
                 {suggestion.text}
               </div>
 
-              <form action={updateSuggestionReview} className="mt-4 grid gap-3 md:grid-cols-[180px_1fr_auto]">
+              <ActionForm action={updateSuggestionReview} className="mt-4 grid gap-3 md:grid-cols-[180px_1fr_auto]">
                 <input type="hidden" name="suggestionId" value={suggestion.id} />
                 <select name="status" defaultValue={suggestion.status} className="rounded border px-3 py-2">
                   {Object.entries(t.suggestions.statuses).map(([value, label]) => (
@@ -95,10 +97,10 @@ export default async function SuggestionsAdminPage() {
                   placeholder={t.suggestions.notePlaceholder}
                   className="rounded border px-3 py-2"
                 />
-                <button type="submit" className="rounded bg-slate-800 px-4 py-2 font-semibold text-white">
+                <ActionSubmitButton type="submit" className="rounded bg-slate-800 px-4 py-2 font-semibold text-white">
                   {t.suggestions.save}
-                </button>
-              </form>
+                </ActionSubmitButton>
+              </ActionForm>
 
               {suggestion.reviewedBy && suggestion.reviewedAt && (
                 <p className="mt-2 text-xs text-slate-500">
