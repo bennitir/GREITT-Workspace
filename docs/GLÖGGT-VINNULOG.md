@@ -1,5 +1,13 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-09 — OCR-01 Production-afhending staðfest af eiganda
+
+- Eigandi staðfesti að commit `ea3bab3` hafi verið sett í Production. Engin ný bygging, Promote eða önnur Production-aðgerð var framkvæmd hér.
+- Raunpróf eiganda hjá Sturlu: 3 af 3 fylgiskjöl lesin; engar lestrarvillur tilkynntar; ólesnum skjölum fækkaði úr 34 í 31; engin sjálfvirk bókun.
+- Fyrri takmörkun stendur: Prisma-regression-prófið á einangraða gagnagrunninum var ekki keyrt þar sem örugg tenging var ekki tiltæk. Prófið var ekki endurtekið; engin lykilorð eða heimildir voru sótt eða breytt.
+- OCR-01 samræming fer fram með fast-forward á feature-grein og `main`; engum öðrum breytingum er yfirskrifað. Engin sérstök `develop`/`development` grein er til staðar í staðbundnum eða remote branch-lista.
+- **Tími:** upphaf 09:06:18 UTC; staðfest klukka 09:07:57 UTC, 1 mínúta og 39 sekúndur liðnar að þeim punkti með verkfæra-/skoðunarbið. Git-samræming og AI-01 vinna eru ekki taldar inn í þessa mælingu.
+
 ## 2026-12-09 — OCR-01: ósamræmi „þegar-lesið.pdf“ rakið til prófunargagna
 
 - Eigandi sá „Ólesið fylgiskjal“, óþekkta dagsetningu og 0 kr. í vinnulista en Nova hf., 31.07.2026, 6.779 kr., OCR01-F og 98% í opnu skjali. Rannsakað á einangruðu localhost, fyrirtæki 18, fylgiskjali 28; engin Production-vinna.
