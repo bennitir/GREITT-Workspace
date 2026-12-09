@@ -15,6 +15,9 @@ import { uiText } from "@/lib/i18n/ui";
 
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import ReceiptBatchReader from "@/components/ReceiptBatchReader";
+import { getCompanyAccess } from "@/lib/core/access-control";
+import { originalReceiptFileName, unreadReceiptWhere } from "@/lib/receipts/unread-reading";
 
 export default async function FylgiskjolPage() {
   const context = await getRequestAuthContext();
@@ -58,7 +61,7 @@ export default async function FylgiskjolPage() {
    * ó-APPROVED og greint skjal telst sýnilegt aðeins meðan það er hvorki
    * bókað né sett í endanlega disposition.
    */
-  const [pendingDocuments, manualReceipts] = await Promise.all([
+  const [pendingDocuments, manualReceipts, unreadReceipts, access] = await Promise.all([
     prisma.aiDetectedDocument.findMany({
       where: {
         disposedAt: null,
@@ -118,7 +121,14 @@ export default async function FylgiskjolPage() {
         },
       },
     }),
+    prisma.receipt.findMany({
+      where: unreadReceiptWhere(companyId),
+      select: { id: true, fileName: true, status: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    getCompanyAccess(companyId),
   ]);
+  const unreadIds = new Set(unreadReceipts.map(receipt => receipt.id));
 
   type DisplayItem = {
     key: string;
@@ -152,7 +162,7 @@ export default async function FylgiskjolPage() {
             : "Til yfirferðar",
       duplicateVoucherNumber: document.duplicateVoucherNumber,
     })),
-    ...manualReceipts.map((receipt) => ({
+    ...manualReceipts.filter(receipt => !unreadIds.has(receipt.id)).map((receipt) => ({
       key: `receipt-${receipt.id}`,
       receiptId: receipt.id,
       documentId: null,
@@ -289,6 +299,8 @@ export default async function FylgiskjolPage() {
         </a>
       </div>
 
+      <ReceiptBatchReader key={companyId} companyId={companyId} canRead={access.canPrepareBookkeeping} receipts={unreadReceipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION" }))} />
+
       <div className="space-y-8">
         {needsReviewItems.length > 0 && (
           <section>
@@ -331,7 +343,7 @@ export default async function FylgiskjolPage() {
           </section>
         )}
 
-        {displayItems.length === 0 && (
+        {displayItems.length === 0 && unreadReceipts.length === 0 && (
           <EmptyState
             title={t.noPendingTitle}
             description={t.noPendingDescription}

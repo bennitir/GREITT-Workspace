@@ -30,6 +30,7 @@ import {
 } from "@/lib/receipts/ingestion";
 import { assertReceiptSize } from "@/lib/receipts/file-limits";
 import { validateReceiptUpload } from "@/lib/receipts/file-content";
+import { unreadReceiptWhere, type ReceiptReadResult } from "@/lib/receipts/unread-reading";
 import { isTableFile, tableSource, tableHasUnconfirmedSheets } from "@/lib/receipts/table-source";
 import {
   assertTableBookingEntries,
@@ -3667,6 +3668,49 @@ export async function analyzeReceiptWithAI(receiptId: number) {
   return withReceiptAnalysisLease(receiptId, () =>
     analyzeReceiptWithAIInternal(receiptId),
   );
+}
+
+/** OCR-01: uses the existing engine, but never enters its re-read path. */
+export async function readUnreadReceipt(receiptId: number, expectedCompanyId: number): Promise<ReceiptReadResult> {
+  const companyId = await requireActiveCompanyPrepareBookkeepingAccess();
+  if (companyId !== expectedCompanyId) throw new Error("Virkt fyrirtæki hefur breyst. Endurhlaðið vinnulistanum.");
+  if (!Number.isSafeInteger(receiptId) || receiptId <= 0) throw new Error("Ógilt fylgiskjal.");
+  const receipt = await prisma.receipt.findFirst({ where: { id: receiptId, companyId }, select: { id: true } });
+  if (!receipt) throw new Error("Fylgiskjal fannst ekki hjá virku fyrirtæki.");
+
+  try {
+    return await withReceiptAnalysisLease(receiptId, async () => {
+      // Recheck AFTER claiming: another tab/automatic reader may have finished
+      // between listing the queue and this request acquiring the lease.
+      const unread = await prisma.receipt.findFirst({
+        where: { ...unreadReceiptWhere(companyId), id: receiptId }, select: { id: true },
+      });
+      if (!unread) return { receiptId, status: "SKIPPED", message: "Sleppt — skjalið er þegar lesið eða komið í vinnslu." };
+      try {
+        await analyzeReceiptWithAIInternal(receiptId);
+        const result = await prisma.receipt.findUniqueOrThrow({
+          where: { id: receiptId },
+          select: { status: true, aiDetectedDocuments: { select: { duplicateMarkedAt: true, needsAttentionAt: true } } },
+        });
+        const attention = result.status === "NEEDS_ATTENTION" || !result.aiDetectedDocuments.length || result.aiDetectedDocuments.some(doc => doc.duplicateMarkedAt || doc.needsAttentionAt);
+        return { receiptId, status: attention ? "ATTENTION" : "READ", message: attention ? "Lesið — þarfnast athugunar, t.d. vegna tvítekningar eða ófullnægjandi gagna." : "Lesið — bíður yfirferðar." };
+      } catch {
+        // Do not overwrite any completed work if only the response failed.
+        await prisma.receipt.updateMany({
+          where: { ...unreadReceiptWhere(companyId), id: receiptId },
+          data: { status: "NEEDS_ATTENTION", ocrStatus: "Hóplestur mistókst. Opnaðu skjalið og athugaðu stöðu áður en þú reynir aftur." },
+        });
+        return { receiptId, status: "FAILED", message: "Ekki tókst að ljúka lestri. Opnaðu skjalið og athugaðu stöðu áður en þú reynir aftur." };
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Fylgiskjalið er þegar í greiningu. Bíddu þar til núverandi lestur lýkur.") {
+      return { receiptId, status: "BUSY", message: "Lestur þegar í gangi. Enginn annar lestur ræstur." };
+    }
+    throw error;
+  } finally {
+    revalidatePath("/fylgiskjol");
+  }
 }
 
 async function reconcileReceiptAfterKnowledgeChange(input: {
