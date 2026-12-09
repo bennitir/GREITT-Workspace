@@ -23,8 +23,8 @@ function fixture(options: { company?: number; read?: boolean; permitted?: boolea
     },
     unreadReceiptWhere,
     prisma: { receipt: {
-      findFirst: async ({ where }: { where: { companyId: number; lastAnalyzedAt?: null } }) =>
-        where.companyId !== companyId || ("lastAnalyzedAt" in where && analyzed) ? null : { id: 11 },
+      findFirst: async ({ where }: { where: { companyId: number; AND?: unknown } }) =>
+        where.companyId !== companyId || ("AND" in where && analyzed) ? null : { id: 11 },
       findUniqueOrThrow: async () => ({ status: options.attention ? "NEEDS_ATTENTION" : "NEW", aiDetectedDocuments: [{ duplicateMarkedAt: options.attention ? new Date() : null, needsAttentionAt: null }] }),
       updateMany: async ({ where, data }: { where: { analysisLeaseUntil?: Date }; data: { analysisLeaseUntil?: Date | null; status?: string } }) => {
         if ("analysisLeaseUntil" in data) {
@@ -54,6 +54,32 @@ function fixture(options: { company?: number; read?: boolean; permitted?: boolea
 test("original filename removes only the known upload prefix", () => {
   assert.equal(originalReceiptFileName("1796630735680-Olís desember.pdf"), "Olís desember.pdf");
   assert.equal(originalReceiptFileName("2026-reikningur.pdf"), "2026-reikningur.pdf");
+});
+test("timestamp-only partial analysis remains eligible without treating intake version as a result", () => {
+  const filters = unreadReceiptWhere(7).AND;
+  const analysisState = Array.isArray(filters) ? filters[0] : undefined;
+  assert.deepEqual(analysisState, {
+    OR: [
+      { lastAnalyzedAt: null },
+      {
+        AND: [
+          { lastAnalyzedAt: { not: null } },
+          { merchantName: null },
+          { merchantKennitala: null },
+          { receiptNumber: null },
+          { ocrText: null },
+          { ocrConfidence: null },
+          { ocrStatus: null },
+          { aiDate: null },
+          { aiAmount: null },
+          { documentCount: null },
+          { suggestedDebitAccount: null },
+          { suggestedCreditAccount: null },
+          { suggestedBookingText: null },
+        ],
+      },
+    ],
+  });
 });
 test("completed analysis is not repeated by a stale queue", async () => {
   const f = fixture();
