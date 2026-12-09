@@ -42,7 +42,7 @@ async function main(){
  const selectedB=await seed('valið-B.pdf','C');
  const failed=await seed('bilað-frumskjal.pdf','D',true);
  const allLast=await seed('síðasta-skjal.pdf','E');
- const already=await seed('þegar-lesið.pdf','F',false,{lastAnalyzedAt:new Date()});
+ const already=await seed('þegar-lesið.pdf','F');
  const foreignCompany=await db.company.create({data:{name:'Annað próffyrirtæki',kennitala:marker,address:'Local',phone:'0',email:'other-'+marker+'@example.invalid',contact:'Próf'}});
  const foreign=await seed('annað-fyrirtæki.pdf','G',false,{companyId:foreignCompany.id});
  browser=await chromium.launch({channel:'msedge',headless:true});const ctx=await browser.newContext({viewport:{width:1440,height:1000}});
@@ -52,6 +52,17 @@ async function main(){
  page.on('request',request=>{if(request.headers()['next-action'] && /^\[\d+,\d+\]$/.test(request.postData()||''))readActionId=request.headers()['next-action'];});
  await page.goto(origin+'/fylgiskjol');
  const panel=page.getByRole('region',{name:'Lestur ólesinna fylgiskjala'});
+ // A previously read fixture must have a real persisted result, not just a timestamp.
+ await panel.getByRole('button',{name:'Lesa þegar-lesið.pdf',exact:true}).click();
+ await poll(async()=>Boolean((await db.receipt.findUnique({where:{id:already.id}})).lastAnalyzedAt));
+ await poll(async()=>await panel.getByRole('button',{name:'Lesa öll ólesin',exact:true}).isEnabled());
+ already.lastAnalyzedAt=(await db.receipt.findUnique({where:{id:already.id}})).lastAnalyzedAt;
+ const alreadyDocument=await db.aiDetectedDocument.findFirstOrThrow({where:{receiptId:already.id}});
+ assert.equal(alreadyDocument.merchantName,'Nova hf');assert.equal(alreadyDocument.totalAmount,6779);
+ await page.reload();
+ const alreadyRow=page.locator(`a[href="/fylgiskjol/${already.id}?document=${alreadyDocument.id}"]`);
+ assert.match(await alreadyRow.innerText(),/Nova hf/);assert.match(await alreadyRow.innerText(),/6\.779/);
+ assert.equal(await page.locator(`a[href="/fylgiskjol/${single.id}"]`).count(),1,'unread source appears only in the reading list');
  assert.equal(await panel.locator('input[type=checkbox]').count(),5);
  assert.equal(await panel.getByRole('link',{name:'þegar-lesið.pdf',exact:true}).count(),0);
  assert.equal(await panel.getByRole('link',{name:'annað-fyrirtæki.pdf',exact:true}).count(),0);
@@ -88,7 +99,7 @@ async function main(){
  assert.equal((await db.receipt.findUnique({where:{id:already.id}})).lastAnalyzedAt.getTime(),already.lastAnalyzedAt.getTime());
  assert.equal((await db.receipt.findUnique({where:{id:foreign.id}})).lastAnalyzedAt,null);
  const docs=await db.aiDetectedDocument.findMany({where:{receipt:{companyId:company.id}}});
- assert.equal(docs.length,4);assert.ok(docs.every(d=>!d.reviewedAt&&!d.approvedAt&&d.voucherNumber===null));
+ assert.equal(docs.length,5);assert.ok(docs.every(d=>!d.reviewedAt&&!d.approvedAt&&d.voucherNumber===null));
  assert.equal(await db.aiUsage.count({where:{companyId:company.id}}),0);
  assert.equal(await db.receiptEntry.count({where:{receipt:{companyId:company.id}}}),0);
  assert.deepEqual(await db.aiDetectedDocument.findMany({where:{id:{in:posted.map(d=>d.id)}},include:{bookingEntries:true},orderBy:{id:'asc'}}),posted);

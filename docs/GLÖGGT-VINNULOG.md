@@ -1,5 +1,15 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-09 — OCR-01: ósamræmi „þegar-lesið.pdf“ rakið til prófunargagna
+
+- Eigandi sá „Ólesið fylgiskjal“, óþekkta dagsetningu og 0 kr. í vinnulista en Nova hf., 31.07.2026, 6.779 kr., OCR01-F og 98% í opnu skjali. Rannsakað á einangruðu localhost, fyrirtæki 18, fylgiskjali 28; engin Production-vinna.
+- **Staðfest orsök:** fyrri prófunarskrift bjó til `þegar-lesið.pdf` með `lastAnalyzedAt` einum saman en enga lestrarniðurstöðu eða greint undirskjal. Lýsing var „Ólesið fylgiskjal“, fjárhæð 0 og dagsetning null. Tímastimpillinn útilokaði skjalið réttilega frá hóplestri; listi án greindra undirskjala birti upphafsgildi þessarar ósamkvæmu gervifærslu. Þetta var ófullnægjandi prófunargagn, ekki sönnun um tapaða vistun úr lestrarvélinni.
+- Við rannsókn var raunveruleg niðurstaða þegar vistuð kl. 08:16:51 UTC: `merchantName=Nova hf`, `aiDate=2026-07-31`, `aiAmount=6779`, `documentCount=1`, greint undirskjal 80 með sömu gildum. Enginn endurlestur var ræstur í rannsókninni. Ekki fullyrt út frá þessu hvaða smellur á undan rannsókninni ræsti lesturinn.
+- **Afmörkuð lagfæring:** prófunarskriftin notar nú raunverulega „Lesa“ aðgerð til að undirbúa þegar-lesið prófunarskjal, staðfestir vistað undirskjal og birtingu þess áður en önnur hóppróf byrja. Enginn handsmíðaður lestrartími lengur. Fjöldaviðmið aðlöguð að þessu viðbótarundirskjali. Engin breyting á lestrarvél, vistun, vinnulistakóða, bókhaldsreglum eða heimildum.
+- **Tvöföld birting:** ólesin auðkenni eru þegar síuð úr almenna listanum á `/fylgiskjol`. Skrifvarið localhost-próf staðfesti að ólesið/bilað skjal 26 birtist aðeins einu sinni, í lestrarhlutanum. Niðurstöðusamantekt nýliðinnar lestrarlotu getur einnig haft tengil á unnið skjal; það er lotuniðurstaða, ekki önnur ólesin vinnuröð.
+- **Staðfesting:** nýtt `scripts/local-testing/ocr-worklist.browser.cjs` PASS: skjal 28 birtist einu sinni sem Nova hf., 31.7.2026 og 6.779 kr.; opna skjalið sýnir sömu gögn, OCR01-F og 98%; enginn lestrar-, endurtilraunar-, samþykktar- eða bókunarhnappur notaður. Fyrstu tvær keyrslur stöðvuðust á of þröngu dagsetningarsniði og tvöföldu `main`-prófselectori; selectorar leiðréttir, engin forritsvilla falin. ESLint beggja prófunarskráa PASS. Fyrri heildarhóppróf voru ekki endurtekin; nýja undirbúningsröðin þar er ekki sérstaklega endurkeyrð í þessari lotu.
+- **Tími:** staðfestur upphafsklukkupunktur rannsóknar 08:18:55 UTC; lokaafmarkað próf lauk um 08:22 UTC. Heildartími með skjölun og Git-frágangi fylgir verklokasvari. Production bíður áfram samþykkis eiganda.
+
 ## 2026-12-09 — OCR-01: einstaklingslestur og stýrður hóplestur ólesinna fylgiskjala
 
 - Samþykkt þróunarverkefni eiganda 09.12.2026. Upphaf staðfest á hreinni main `4c49f55`, eftir UI-01 kóðacommit `726a16d` og Production-staðfestingu þess í þessari skrá. Unnið á afmarkaðri grein `codex/ocr-01-batch-reading`; UI-01 var þegar lokið og ekki endurunnið.
