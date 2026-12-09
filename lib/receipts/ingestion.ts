@@ -658,7 +658,7 @@ function findReceiptBundleMerchant(pageText: string) {
     : null;
 
   const merchantNameMatch = pageText.match(
-    /(?:^|\n)\s*([^\n]{2,80}?)\s+Bls\.?\s*(?:\n|$)/im,
+    /(?:^|\n)\s*([^\n]{2,80}?)\s+Bls\.?(?:\s*\d+(?:\s*\/\s*\d+)?)?\s*(?:\n|$)/im,
   );
   const merchantName = merchantNameMatch
     ? normalizeWhitespace(merchantNameMatch[1])
@@ -694,6 +694,164 @@ function findReceiptBundlePaymentInfo(pageText: string) {
 }
 
 const RECEIPT_BUNDLE_NON_PRODUCT_LINE = /\b(?:vsk|vat|heild|samtals|greidsla|greidslur|greiðsla|greiðslur|greitt|greidd|greiddur|greiddar|kort|visa|mastercard|maestro|amex|afslatt|afslátt|skilagjald|tax|fee)\b/i;
+
+function parsePosReceiptNumberToken(token: string) {
+  const match = token.match(
+    /^((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,3})?)(l|ltr|liter|litre|kg|g|stk|st|pcs|m3)?$/i,
+  );
+  if (!match) return null;
+  const compact = match[1].replace(/\s+/g, "");
+  const normalized = compact.includes(",")
+    ? compact.replace(/\./g, "").replace(",", ".")
+    : compact.replace(/\./g, "");
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value <= 0) return null;
+
+  const rawUnit = match[2]?.toLowerCase() ?? null;
+  const unit =
+    rawUnit && ["l", "ltr", "liter", "litre"].includes(rawUnit)
+      ? "L"
+      : rawUnit && ["stk", "st", "pcs"].includes(rawUnit)
+        ? "stk"
+        : rawUnit;
+  return { value, unit };
+}
+
+function extractDeterministicPosReceiptPurchaseLines(
+  pageText: string,
+  totalAmount: number,
+): PurchaseLineLike[] | null {
+  const lines = pageText.replace(/\r\n?/g, "\n").split("\n");
+  let headerEnd = -1;
+  let quantityBeforePrice = true;
+
+  for (let start = 0; start < lines.length && headerEnd < 0; start += 1) {
+    for (let end = start; end < Math.min(lines.length, start + 3); end += 1) {
+      const header = normalizeIdentityText(lines.slice(start, end + 1).join(" "));
+      const descriptionIndex = Math.min(
+        ...[
+          "vara",
+          "vorulysing",
+          "lysing",
+          "heiti",
+          "description",
+          "item",
+          "product",
+        ]
+          .map((label) => header.indexOf(label))
+          .filter((index) => index >= 0),
+      );
+      const quantityIndex = Math.min(
+        ...["magn", "fjoldi", "quantity", "qty"]
+          .map((label) => header.indexOf(label))
+          .filter((index) => index >= 0),
+      );
+      const priceIndex = Math.min(
+        ...["einingarverd", "verd", "unit price", "price"]
+          .map((label) => header.indexOf(label))
+          .filter((index) => index >= 0),
+      );
+      const totalIndex = Math.min(
+        ...["samtals", "upphaed", "total"]
+          .map((label) => header.indexOf(label))
+          .filter((index) => index >= 0),
+      );
+
+      if (
+        Number.isFinite(descriptionIndex) &&
+        Number.isFinite(quantityIndex) &&
+        Number.isFinite(priceIndex) &&
+        Number.isFinite(totalIndex) &&
+        descriptionIndex < Math.min(quantityIndex, priceIndex, totalIndex) &&
+        totalIndex > quantityIndex &&
+        totalIndex > priceIndex
+      ) {
+        headerEnd = end;
+        quantityBeforePrice = quantityIndex < priceIndex;
+        break;
+      }
+    }
+  }
+
+  if (headerEnd < 0) return null;
+
+  const purchaseLines: PurchaseLineLike[] = [];
+  let lineTotalSum = 0;
+  for (const rawLine of lines.slice(headerEnd + 1)) {
+    const line = normalizeWhitespace(rawLine);
+    if (!line) continue;
+
+    const normalizedLine = normalizeIdentityText(line);
+    if (
+      /^(?:samtals|heild\w*|total|greidsl\w*|greitt|vsk|skattstofn|kort|visa|mastercard|maestro|amex)\b/.test(
+        normalizedLine,
+      )
+    ) {
+      break;
+    }
+
+    const tokens = line.split(/\s+/);
+    const numericTokens = tokens
+      .map((token, index) => ({
+        index,
+        parsed: parsePosReceiptNumberToken(token),
+      }))
+      .filter(
+        (item): item is { index: number; parsed: NonNullable<typeof item.parsed> } =>
+          item.parsed !== null,
+      );
+    if (numericTokens.length < 3) return null;
+
+    const values = numericTokens.slice(-3);
+    const [first, second, last] = values;
+    if (!first || !second || !last) return null;
+
+    const quantityValue = quantityBeforePrice ? first : second;
+    const unitPriceValue = quantityBeforePrice ? second : first;
+    if (!tokens[quantityValue.index]) return null;
+
+    const separatedUnitToken = tokens[quantityValue.index + 1];
+    const separatedUnit =
+      separatedUnitToken && /^(?:l|ltr|liter|litre|kg|g|stk|st|pcs|m3)$/i.test(separatedUnitToken)
+        ? parsePosReceiptNumberToken(`1${separatedUnitToken}`)?.unit ?? null
+        : null;
+    const unit = quantityValue.parsed.unit ?? separatedUnit;
+    const description = normalizeWhitespace(tokens.slice(0, first.index).join(" "));
+    const { value: quantity } = quantityValue.parsed;
+    const unitPrice = roundMoney(unitPriceValue.parsed.value);
+    const lineTotal = roundMoney(last.parsed.value);
+
+    if (
+      description.length < 2 ||
+      !/[A-Za-zÁÉÍÓÚÝÞÆÖÐáéíóúýþæöð]/.test(description) ||
+      quantity <= 0 ||
+      unitPrice <= 0 ||
+      Math.abs(quantity * unitPrice - lineTotal) > 0.02
+    ) {
+      return null;
+    }
+
+    purchaseLines.push({
+      description,
+      quantity,
+      unit,
+      unitPrice,
+      lineTotal,
+      stockCandidate: true,
+      confidence: 0.99,
+    });
+    lineTotalSum += lineTotal;
+  }
+
+  if (
+    purchaseLines.length === 0 ||
+    roundMoney(lineTotalSum) !== roundMoney(totalAmount)
+  ) {
+    return null;
+  }
+
+  return purchaseLines;
+}
 
 function isReceiptBundleMetadataLine(value: string) {
   const normalized = normalizeIdentityText(value);
@@ -1017,6 +1175,16 @@ export function extractDeterministicPurchaseLinesForTemplate(
   if (templateId === "LABELED_PURCHASE_INVOICE_V1") {
     return extractDeterministicLabeledPurchaseInvoiceLines(pageText);
   }
+  if (templateId === "LABELED_POS_RECEIPT_V1") {
+    const parsedPage = parseDeterministicReceiptBundlePage(pageText, 1);
+    if (parsedPage?.documentRole !== "BOOKABLE" || parsedPage.totalAmount === null) {
+      return [];
+    }
+    return (
+      extractDeterministicPosReceiptPurchaseLines(pageText, parsedPage.totalAmount) ??
+      []
+    );
+  }
   if (templateId === "LABELED_POS_RECEIPT_BUNDLE_V1") {
     return extractDeterministicReceiptBundlePurchaseLines(pageText);
   }
@@ -1198,20 +1366,20 @@ function parseDeterministicReceiptBundlePage(
   if (!text) return null;
 
   const looksLikeReceiptPage =
-    /\bKvittun\s*nr\.?\s*:/i.test(text) &&
+    /\bKvittun\s*nr\.?\s*[:#-]?/i.test(text) &&
     /\bDags\.?\b/i.test(text) &&
     /\bHeildar\s+greiðsla\b/i.test(text);
   if (!looksLikeReceiptPage) return null;
 
   const seller = findReceiptBundleMerchant(text);
   const receiptNumberMatch = text.match(
-    /\bKvittun\s*nr\.?\s*:\s*([A-Z0-9][A-Z0-9./_-]{3,})/i,
+    /\bKvittun\s*nr\.?\s*[:#-]?\s*([A-Z0-9][A-Z0-9./_-]{3,})/i,
   );
   const dateMatch = text.match(
-    /\bDags\.?\s*(\d{1,2}[./-]\d{1,2}[./-](?:20)?\d{2})\b/i,
+    /\bDags\.?\s*[:#-]?\s*(\d{1,2}[./-]\d{1,2}[./-](?:20)?\d{2})\b/i,
   );
   const totalMatch = text.match(
-    /\bHeildar\s+greiðsla\s*([0-9][0-9.\s]*(?:,[0-9]{1,2})?)/i,
+    /\bHeildar\s+greiðsla\s*[:#-]?\s*([0-9][0-9.\s]*(?:,[0-9]{1,2})?)/i,
   );
 
   const receiptNumber = receiptNumberMatch?.[1]?.trim() ?? null;
@@ -1288,6 +1456,73 @@ function parseDeterministicReceiptBundlePage(
   };
 }
 
+export function tryParseDeterministicSinglePagePosReceipt(input: {
+  pages: string[];
+}) {
+  if (input.pages.length !== 1) return null;
+  const pageText = String(input.pages[0] ?? "").trim();
+  if (!pageText) return null;
+
+  const receiptNumberCount =
+    pageText.match(/\bKvittun\s*nr\.?\s*[:#-]?/gi)?.length ?? 0;
+  if (receiptNumberCount !== 1) return null;
+
+  const document = parseDeterministicReceiptBundlePage(pageText, 1);
+  if (
+    !document ||
+    document.documentRole !== "BOOKABLE" ||
+    !document.merchantName ||
+    !document.date ||
+    !document.receiptNumber ||
+    document.totalAmount === null
+  ) {
+    return null;
+  }
+
+  const purchaseLines = extractDeterministicPosReceiptPurchaseLines(
+    pageText,
+    document.totalAmount,
+  );
+  if (!purchaseLines) return null;
+
+  const vat = findVatBreakdown(pageText, document.totalAmount);
+  if (/\b(?:vsk|vat)\b/i.test(pageText) && !vat) return null;
+  if (
+    vat &&
+    Math.abs((vat.netAmount * vat.vatRate) / 100 - vat.vatAmount) > 1
+  ) {
+    return null;
+  }
+
+  const summary = [
+    document.summary,
+    vat
+      ? `Samtals án VSK ${vat.netAmount} kr., ${vat.vatRate}% VSK ${vat.vatAmount} kr. og heild ${document.totalAmount} kr.`
+      : null,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join(" ");
+  const parsedDocument = { ...document, purchaseLines, summary };
+  return {
+    analysisSource: "DETERMINISTIC_TEMPLATE" as const,
+    templateId: "LABELED_POS_RECEIPT_V1" as const,
+    result: {
+      documentCount: 1,
+      documents: [parsedDocument],
+      merchantName: document.merchantName,
+      date: document.date,
+      receiptNumber: document.receiptNumber,
+      totalAmount: document.totalAmount,
+      confidence: 0.99,
+      summary,
+      suggestedDebitAccount: null,
+      suggestedCreditAccount: null,
+      suggestedBookingText: `${document.merchantName} – ${document.receiptNumber}`,
+      bookingEntries: [],
+    },
+  };
+}
+
 /**
  * 0-AI splitter fyrir PDF-safnskjöl þar sem hver síða er sjálfstæð kvittun.
  *
@@ -1310,7 +1545,7 @@ export function tryParseDeterministicPageReceiptBundle(input: {
 
   const receiptLikePages = nonEmptyPages.filter(
     (page) =>
-      /\bKvittun\s*nr\.?\s*:/i.test(page.text) &&
+      /\bKvittun\s*nr\.?\s*[:#-]?/i.test(page.text) &&
       /\bDags\.?\b/i.test(page.text) &&
       /\bHeildar\s+greiðsla\b/i.test(page.text),
   );

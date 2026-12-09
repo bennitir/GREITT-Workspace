@@ -26,8 +26,13 @@ import {
   tryParseDeterministicKontoSalesInvoice,
   tryParseDeterministicLabeledPurchaseInvoice,
   tryParseDeterministicPageReceiptBundle,
+  tryParseDeterministicSinglePagePosReceipt,
   extractDeterministicPurchaseLinesForTemplate,
 } from "@/lib/receipts/ingestion";
+import {
+  hasReceiptPromptDomainSignal,
+  selectRelevantReceiptContext,
+} from "@/lib/receipts/analysis-context";
 import { assertReceiptSize } from "@/lib/receipts/file-limits";
 import { validateReceiptUpload } from "@/lib/receipts/file-content";
 import { unreadReceiptWhere, type ReceiptReadResult } from "@/lib/receipts/unread-reading";
@@ -113,6 +118,12 @@ async function requireInventoryModuleEnabled(companyId: number) {
   if (!(await isInventoryModuleEnabled(companyId))) {
     throw new Error("Birgðakerfi er ekki virkt fyrir þetta fyrirtæki.");
   }
+}
+
+function readJsonStringField(value: unknown, key: string) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const field = Object.entries(value).find(([fieldName]) => fieldName === key)?.[1];
+  return typeof field === "string" ? field : null;
 }
 
 type DetectedDocumentContentMutationReason =
@@ -1364,17 +1375,6 @@ async function analyzeReceiptWithAIInternal(
     },
   });
 
-  const confirmedLoanPromptText = confirmedLoanEntities.length
-    ? confirmedLoanEntities
-        .map((loan) => {
-          const account = loan.accountLinks.find((link) => link.account.isActive)?.account;
-          if (!loan.identifierValue || !account) return null;
-          return `${loan.name} | lán: ${loan.identifierValue} | skuldareikningur: ${account.number} – ${account.name}`;
-        })
-        .filter((line): line is string => Boolean(line))
-        .join("\n")
-    : "Engin staðfest lán eru skráð.";
-
   // Staðfest tryggingarskírteini eru lærdómur bókarans, bundinn við nákvæmt skírteinisnúmer.
   const confirmedInsurancePolicies = await prisma.insightEntity.findMany({
     where: {
@@ -1390,14 +1390,6 @@ async function analyzeReceiptWithAIInternal(
       accountLinks: { where: { role: "EXPENSE", status: "CONFIRMED" }, select: { account: { select: { number: true, name: true, isActive: true } } } },
     },
   });
-  const confirmedInsurancePromptText = confirmedInsurancePolicies.length
-    ? confirmedInsurancePolicies.map((policy) => {
-        const account = policy.accountLinks.find((link) => link.account.isActive)?.account;
-        if (!policy.identifierValue || !account) return null;
-        return `${policy.name} | skírteini: ${policy.identifierValue} | umhverfi: ${policy.relationshipType ?? "ÓTILGREINT"} | kostnaðarreikningur: ${account.number} – ${account.name}`;
-      }).filter((line): line is string => Boolean(line)).join("\n")
-    : "Engin staðfest tryggingarskírteini eru skráð.";
-
   // Innsýn getur þegar hafa lesið hreyfingalista/yfirlit frá tryggingafélagi.
   // Gefum bókunar-AI nýjustu tryggingahreyfingarnar svo sama skírteini þurfi ekki
   // að vera túlkað frá grunni á hverri greiðslukvittun. Þetta er aðeins heimild
@@ -1412,16 +1404,6 @@ async function analyzeReceiptWithAIInternal(
     take: 80,
     select: { factType: true, label: true, numberValue: true, dateValue: true, periodStart: true, periodEnd: true },
   });
-
-  const insuranceInsightPromptText = insuranceInsightFacts.length
-    ? insuranceInsightFacts
-        .map((fact) => {
-          const amount = fact.numberValue === null ? "" : Number(fact.numberValue).toString();
-          const date = fact.dateValue?.toISOString().slice(0, 10) ?? "";
-          return `${fact.factType} | ${fact.label ?? "Ómerkt trygging"} | upphæð: ${amount}${date ? ` | dags: ${date}` : ""}`;
-        })
-        .join("\n")
-    : "Engar fyrri tryggingahreyfingar fundust í Innsýn.";
 
   // Nýttu nýleg YFIRFARIN fylgiskjöl sem staðfest dæmi fyrir næstu AI-greiningu.
   // Yfirfarið skjal er enn óbókað, en notandinn hefur staðfest bókunartillöguna.
@@ -1471,34 +1453,6 @@ async function analyzeReceiptWithAIInternal(
     },
   });
 
-  const learnedAccountingPatternPromptText = learnedAccountingPatterns.length
-    ? learnedAccountingPatterns
-        .filter((pattern) => pattern.targetAccount?.isActive)
-        .map((pattern) => {
-          const matchData =
-            pattern.matchData && typeof pattern.matchData === "object"
-              ? JSON.stringify(pattern.matchData)
-              : "{}";
-          return `${pattern.decisionRole} | ${pattern.matchKey} | ${pattern.targetAccount!.number} – ${pattern.targetAccount!.name} | traust ${pattern.confidence.toFixed(2)} | staðfest ${pattern.confirmationCount} | leiðrétt ${pattern.correctionCount} | ${matchData}`;
-        })
-        .join("\n")
-    : "Engin varanleg staðfest bókunarmynstur eru skráð.";
-
-  const reviewedBookingPromptText = reviewedBookingExamples.length
-    ? reviewedBookingExamples
-        .map((example) => {
-          const lines = example.bookingEntries
-            .map(
-              (entry) =>
-                `${entry.account} | ${entry.text} | debet ${entry.debit} | kredit ${entry.credit}`
-            )
-            .join(" ; ");
-          return `${example.merchantName ?? "Óþekktur aðili"} | ${example.documentType ?? "Óþekkt skjal"} | ${
-            example.date?.toISOString().slice(0, 10) ?? "án dagsetningar"
-          } => ${lines}`;
-        })
-        .join("\n")
-    : "Engin yfirfarin bókunardæmi eru til enn.";
   if (!receipt.storagePath && !receipt.filePath) {
     throw new Error("Ekkert stafrænt frumskjal er tengt þessu fylgiskjali.");
   }
@@ -1534,33 +1488,167 @@ async function analyzeReceiptWithAIInternal(
     });
   }
 
+  // Match company-scoped evidence to locally extracted text; retain prior behavior
+  // when no text exists because an image-only source cannot be filtered safely.
+  const promptLoanEntities = hasReceiptPromptDomainSignal(
+    sourceTextForAnalysis,
+    "LOAN",
+  )
+    ? confirmedLoanEntities
+    : selectRelevantReceiptContext(
+        sourceTextForAnalysis,
+        confirmedLoanEntities,
+        (loan) => [loan.name, loan.identifierValue],
+      );
+  const promptInsurancePolicies = hasReceiptPromptDomainSignal(
+    sourceTextForAnalysis,
+    "INSURANCE",
+  )
+    ? confirmedInsurancePolicies
+    : selectRelevantReceiptContext(
+        sourceTextForAnalysis,
+        confirmedInsurancePolicies,
+        (policy) => [policy.name, policy.identifierValue],
+      );
+  const promptInsuranceFacts = selectRelevantReceiptContext(
+    sourceTextForAnalysis,
+    insuranceInsightFacts,
+    (fact) => [fact.label],
+  );
+  const promptReviewedBookingExamples = selectRelevantReceiptContext(
+    sourceTextForAnalysis,
+    reviewedBookingExamples,
+    (example) => [example.merchantName],
+  );
+  const promptAccountingPatterns = selectRelevantReceiptContext(
+    sourceTextForAnalysis,
+    learnedAccountingPatterns,
+    (pattern) => {
+      const semanticContext = readJsonStringField(
+        pattern.matchData,
+        "semanticContext",
+      );
+      const contextEvidence =
+        semanticContext === "FUEL"
+          ? ["fuel", "eldsneyti", "bensin", "diesel", "disil", "oliu"]
+          : semanticContext === "FOOD_SERVICE"
+            ? [
+                "food",
+                "restaurant",
+                "veiting",
+                "matur",
+                "matar",
+                "maltid",
+                "kaffi",
+              ]
+            : [];
+      return [
+        pattern.matchKey.replace(/^(?:merchant|product|context):/i, ""),
+        readJsonStringField(pattern.matchData, "merchantName"),
+        readJsonStringField(pattern.matchData, "observedText"),
+        readJsonStringField(pattern.matchData, "productCanonicalKey"),
+        ...contextEvidence,
+      ];
+    },
+  );
+
+  const promptLoanLines = promptLoanEntities.flatMap((loan) => {
+    const account = loan.accountLinks.find((link) => link.account.isActive)?.account;
+    if (!loan.identifierValue || !account) return [];
+    return [
+      `${loan.name} | lán: ${loan.identifierValue} | skuldareikningur: ${account.number} – ${account.name}`,
+    ];
+  });
+  const confirmedLoanPromptText =
+    promptLoanLines.length > 0
+      ? promptLoanLines.join("\n")
+      : "Engar staðfestar lánsupplýsingar passa frumtexta fylgiskjalsins.";
+  const promptInsurancePolicyLines = promptInsurancePolicies.flatMap((policy) => {
+    const account = policy.accountLinks.find((link) => link.account.isActive)?.account;
+    if (!policy.identifierValue || !account) return [];
+    return [
+      `${policy.name} | skírteini: ${policy.identifierValue} | umhverfi: ${policy.relationshipType ?? "ÓTILGREINT"} | kostnaðarreikningur: ${account.number} – ${account.name}`,
+    ];
+  });
+  const confirmedInsurancePromptText =
+    promptInsurancePolicyLines.length > 0
+      ? promptInsurancePolicyLines.join("\n")
+      : "Engin staðfest tryggingarskírteini passa frumtexta fylgiskjalsins.";
+  const insuranceInsightPromptText =
+    promptInsuranceFacts.length > 0
+      ? promptInsuranceFacts
+          .map((fact) => {
+            const amount = fact.numberValue === null ? "" : Number(fact.numberValue).toString();
+            const date = fact.dateValue?.toISOString().slice(0, 10) ?? "";
+            return `${fact.factType} | ${fact.label ?? "Ómerkt trygging"} | upphæð: ${amount}${date ? ` | dags: ${date}` : ""}`;
+          })
+          .join("\n")
+      : "Engar fyrri tryggingahreyfingar passa frumtexta fylgiskjalsins.";
+  const activePromptAccountingPatterns = promptAccountingPatterns.filter(
+    (pattern) => pattern.targetAccount?.isActive,
+  );
+  const learnedAccountingPatternPromptText =
+    activePromptAccountingPatterns.length > 0
+      ? activePromptAccountingPatterns
+          .map((pattern) => {
+            const matchData =
+              pattern.matchData && typeof pattern.matchData === "object"
+                ? JSON.stringify(pattern.matchData)
+                : "{}";
+            return `${pattern.decisionRole} | ${pattern.matchKey} | ${pattern.targetAccount!.number} – ${pattern.targetAccount!.name} | traust ${pattern.confidence.toFixed(2)} | staðfest ${pattern.confirmationCount} | leiðrétt ${pattern.correctionCount} | ${matchData}`;
+          })
+          .join("\n")
+      : "Engin varanleg staðfest bókunarmynstur passa frumtexta fylgiskjalsins.";
+  const reviewedBookingPromptText =
+    promptReviewedBookingExamples.length > 0
+      ? promptReviewedBookingExamples
+          .map((example) => {
+            const lines = example.bookingEntries
+              .map(
+                (entry) =>
+                  `${entry.account} | ${entry.text} | debet ${entry.debit} | kredit ${entry.credit}`,
+              )
+              .join(" ; ");
+            return `${example.merchantName ?? "Óþekktur aðili"} | ${example.documentType ?? "Óþekkt skjal"} | ${
+              example.date?.toISOString().slice(0, 10) ?? "án dagsetningar"
+            } => ${lines}`;
+          })
+          .join("\n")
+      : "Engin yfirfarin bókunardæmi sama seljanda passa frumtexta fylgiskjalsins.";
+
   // AI-gátt: GLÖGGT reynir fyrst deterministic snið og page-split safnskjöl.
   // PDF-safnskjal er lesið síðu fyrir síðu staðbundið og hvert undirskjal fær
   // pageNumber-vísun á óbreytt frumskjal. Ef ekkert öruggt snið passar tekur
   // núverandi AI-leið við óbreytt.
   let deterministicBundleAnalysis: ReturnType<typeof tryParseDeterministicPageReceiptBundle> = null;
+  let deterministicSinglePagePosAnalysis: ReturnType<typeof tryParseDeterministicSinglePagePosReceipt> = null;
 
   if (
     extension === ".pdf" &&
     sourceTextForAnalysis &&
-    sourceTextForAnalysis.length > 20_000 &&
-    /\bKvittun\s*nr\.?\s*:/i.test(sourceTextForAnalysis) &&
+    /\bKvittun\s*nr\.?\s*[:#-]?/i.test(sourceTextForAnalysis) &&
     /\bHeildar\s+greiðsla\b/i.test(sourceTextForAnalysis)
   ) {
     try {
       const sourcePages = await extractTextPagesFromPdfBuffer(sourceBuffer);
-      deterministicBundleAnalysis = tryParseDeterministicPageReceiptBundle({
-        pages: sourcePages,
-      });
+      if (sourcePages.length === 1) {
+        deterministicSinglePagePosAnalysis =
+          tryParseDeterministicSinglePagePosReceipt({ pages: sourcePages });
+      } else if (sourceTextForAnalysis.length > 20_000) {
+        deterministicBundleAnalysis = tryParseDeterministicPageReceiptBundle({
+          pages: sourcePages,
+        });
+      }
     } catch (error) {
       console.error(
-        `Deterministic page-split mistókst fyrir fylgiskjal ${receiptId}:`,
+        `Deterministic POS-textalestur mistókst fyrir fylgiskjal ${receiptId}:`,
         error,
       );
     }
   }
 
-  const deterministicAnalysis = deterministicBundleAnalysis ??
+  const deterministicAnalysis = deterministicSinglePagePosAnalysis ??
+    deterministicBundleAnalysis ??
     (sourceTextForAnalysis
       ? tryParseDeterministicKontoSalesInvoice({
           sourceText: sourceTextForAnalysis,
@@ -2431,6 +2519,20 @@ const totalTokens = response.usage?.total_tokens ?? 0;
             ? "PDF_TEXT_ONLY"
             : "FILE_UPLOAD",
         promptLayout: "EXPLICIT_GLOBAL_PREFIX_V1",
+        promptFootprint: {
+          sourceTextChars: Math.min(sourceTextForAnalysis?.length ?? 0, 50_000),
+          sourcePromptChars: variableSourcePrompt.length,
+          knowledgePromptChars: variableKnowledgePrompt.length,
+          imageBytes: isImage ? sourceBuffer.length : 0,
+          uploadedFileBytes: uploadedFileId ? sourceBuffer.length : 0,
+          contextCounts: {
+            loans: promptLoanLines.length,
+            insurancePolicies: promptInsurancePolicyLines.length,
+            insuranceFacts: promptInsuranceFacts.length,
+            accountingPatterns: activePromptAccountingPatterns.length,
+            reviewedExamples: promptReviewedBookingExamples.length,
+          },
+        },
       },
     });
   }
