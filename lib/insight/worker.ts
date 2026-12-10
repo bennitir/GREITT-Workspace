@@ -1,3 +1,6 @@
+import { prepareReceiptAiContext, ReceiptAiBlocked } from "@/lib/receipts/ai-policy";
+import { readingWorkSnapshot } from "@/lib/receipts/reading-work-snapshot";
+import { lockDocumentIdentityCompany } from "@/lib/receipts/document-instance-service";
 import { prisma } from "@/lib/prisma";
 import { recordAiUsage } from "@/lib/ai/usage";
 import { resolveCanonicalInsightEntity } from "@/lib/insight/entity-identity";
@@ -110,6 +113,7 @@ async function findOrCreateInsightEntity(
 
 async function persistInsightAnalysis(
   input: {
+    expectedSnapshot: string;
     companyId: number;
     requestedById:
       | number
@@ -143,6 +147,8 @@ async function persistInsightAnalysis(
 
   return prisma.$transaction(
     async (tx) => {
+      await lockDocumentIdentityCompany(tx, companyId);
+      if ((await readingWorkSnapshot(tx, receiptId)) !== input.expectedSnapshot) throw new Error("Fylgiskjalið breyttist í vinnslu. Nýrri vinna bókara er varðveitt.");
       /*
        * ENDURVINNSLA
        *
@@ -731,8 +737,15 @@ export async function processNextInsightItem(
       );
     }
 
+    const expectedSnapshot = await readingWorkSnapshot(prisma, item.receiptId);
+    const jobMetadata = item.job.metadata as Record<string, unknown> | null;
+    const aiContext = await prepareReceiptAiContext(item.receiptId, "INSIGHT", item.job.requestedById,
+      typeof jobMetadata?.aiConsentId === "number" ? jobMetadata.aiConsentId : null);
+    aiContext.attemptId = `INSIGHT_ITEM:${item.id}`;
+    if (typeof jobMetadata?.aiPolicyVersion === "number" && jobMetadata.aiPolicyVersion !== aiContext.policyVersion) throw new ReceiptAiBlocked("POLICY_CHANGED");
     const analysis =
       await analyzeDocumentForInsight({
+        aiContext,
         filePath:
           item.receipt.filePath ?? "",
 
@@ -825,6 +838,7 @@ export async function processNextInsightItem(
 
     const persisted =
       await persistInsightAnalysis({
+        expectedSnapshot,
         companyId:
           company.id,
 
@@ -1030,7 +1044,7 @@ export async function processNextInsightItem(
     const errorMessage =
       cleanWorkerError(error);
 
-    await recordAiUsage({
+    if (!(error instanceof ReceiptAiBlocked)) await recordAiUsage({
       companyId: item.job.companyId,
       userId: item.job.requestedById,
       receiptId: item.receiptId,
@@ -1061,6 +1075,7 @@ export async function processNextInsightItem(
             processingVersion:
               item.processingVersion,
 
+            aiBlocked: error instanceof ReceiptAiBlocked,
             workerError:
               errorMessage,
           },

@@ -1,4 +1,7 @@
 "use server";
+import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
+import { readingWorkSnapshot } from "@/lib/receipts/reading-work-snapshot";
+import { makeReadingDiagnostic, type ReadingAttempt } from "@/lib/receipts/reading-diagnostic";
 import {
   assertReviewedFinancialEventRefreshAllowed,
   findReviewedLiabilityAccount,
@@ -480,11 +483,6 @@ async function runAutomaticInsightForDocuments(documentIds: number[]) {
         continue;
       }
 
-      await prisma.aiDetectedDocument.update({
-        where: { id: documentId },
-        data: { insightMode: "DEEP_AI" },
-      });
-
       const insightResult = await queueInsightForDocument({
         documentId,
         enabled: true,
@@ -492,7 +490,12 @@ async function runAutomaticInsightForDocuments(documentIds: number[]) {
         trigger: "RECEIPT_ANALYSIS",
       });
 
+      if (insightResult.status === "AI_DISABLED") {
+        await persistReceiptDerivedInsight(documentId);
+        continue;
+      }
       if (insightResult.created && insightResult.jobId) {
+        await prisma.aiDetectedDocument.update({ where: { id: documentId }, data: { insightMode: "DEEP_AI" } });
         await runInsightWorker({
           jobId: insightResult.jobId,
           maxItems: 1,
@@ -1202,9 +1205,25 @@ async function assertCompanyVatPostingAllowed(
   );
 }
 
-async function analyzeReceiptWithAIInternal(
+async function analyzeReceiptWithAIInternal(receiptId: number, options: { skipAccessCheck?: boolean; skipRevalidate?: boolean; consentId?: number } = {}) {
+  const attempt: ReadingAttempt = { startedAt: Date.now(), method: "LOCAL", template: null, reason: null, sourceHash: null, uploads: 0, calls: 0 };
+  try { return await performReceiptAnalysis(receiptId, options, attempt); }
+  catch (error) {
+    const blocked = error instanceof ReceiptAiBlocked;
+    if (!attempt.reason) attempt.reason = "FAILED";
+    const state = blocked ? (error.mode === "ASK" ? "AI_ASK" : error.mode === "OFF" ? "AI_OFF" : "AI_BLOCKED") : "FAILED";
+    await prisma.receipt.update({ where: { id: receiptId }, data: { readingDiagnostic: { ...makeReadingDiagnostic(attempt, state), ...(blocked ? { policyMessage: error.message } : {}) } } });
+    if (blocked) return { createdDocumentIds: [] as number[], blockedMode: error.mode, blockedMessage: error.message };
+    throw error;
+  } finally {
+    if (!options.skipRevalidate) { revalidatePath("/fylgiskjol/" + receiptId); revalidatePath("/fylgiskjol"); }
+  }
+}
+
+async function performReceiptAnalysis(
   receiptId: number,
-  options: { skipAccessCheck?: boolean; skipRevalidate?: boolean } = {}
+  options: { skipAccessCheck?: boolean; skipRevalidate?: boolean; consentId?: number },
+  attempt: ReadingAttempt
 ) {
   let openaiClient: OpenAI | null = null;
   const getOpenAi = () => {
@@ -1244,6 +1263,7 @@ async function analyzeReceiptWithAIInternal(
     throw new Error("Fylgiskjal fannst ekki.");
   }
 
+  const workSnapshot = await readingWorkSnapshot(prisma, receiptId);
   if (isTableFile(receipt.fileName) || tableSource(receipt.deterministicData)) {
     throw new Error("Töflufylgiskjöl eru lesin án AI. Opnaðu töfluyfirferð fylgiskjalsins.");
   }
@@ -1633,7 +1653,7 @@ async function analyzeReceiptWithAIInternal(
       const sourcePages = await extractTextPagesFromPdfBuffer(sourceBuffer);
       if (sourcePages.length === 1) {
         deterministicSinglePagePosAnalysis =
-          tryParseDeterministicSinglePagePosReceipt({ pages: sourcePages });
+          tryParseDeterministicSinglePagePosReceipt({ pages: sourcePages, onReject: reason => { attempt.reason = reason; } });
       } else if (sourceTextForAnalysis.length > 20_000) {
         deterministicBundleAnalysis = tryParseDeterministicPageReceiptBundle({
           pages: sourcePages,
@@ -1665,6 +1685,15 @@ async function analyzeReceiptWithAIInternal(
       : null);
   const analysisSource = deterministicAnalysis?.analysisSource ?? "AI";
   const deterministicTemplateId = deterministicAnalysis?.templateId ?? null;
+  attempt.template = deterministicTemplateId;
+  attempt.sourceHash = receipt.sourceTextHash ?? receipt.fileHash;
+  if (!deterministicAnalysis && !attempt.reason) attempt.reason = sourceTextForAnalysis ? "UNSUPPORTED_LAYOUT" : "NO_TEXT_LAYER";
+  let aiContext: ReceiptAiContext | null = null;
+  if (!deterministicAnalysis) {
+    const actor = options.skipAccessCheck ? null : await getEffectiveUser();
+    aiContext = await prepareReceiptAiContext(receiptId, "READ", actor?.id ?? null, options.consentId ?? null);
+    attempt.method = "AI";
+  }
 
   let uploadedFileId: string | null = null;
   let imageDataUrl: string | null = null;
@@ -1690,10 +1719,10 @@ async function analyzeReceiptWithAIInternal(
     await writeFile(temporaryPath, sourceBuffer);
 
     try {
-      const uploadedFile = await getOpenAi().files.create({
+      const uploadedFile = await runReceiptAiOperation(aiContext!, "UPLOAD", () => { attempt.uploads++; return getOpenAi().files.create({
         file: createReadStream(temporaryPath),
         purpose: "user_data",
-      });
+      }); });
       uploadedFileId = uploadedFile.id;
     } finally {
       await unlink(temporaryPath).catch(() => undefined);
@@ -1743,7 +1772,7 @@ ${companyAccountPromptText}`;
         usage: undefined,
         output_text: JSON.stringify(deterministicAnalysis.result),
       }
-    : await getOpenAi().responses.create({
+    : await runReceiptAiOperation(aiContext!, "RESPONSE", () => { attempt.calls++; return getOpenAi().responses.create({
     model: "gpt-5.6",
     prompt_cache_key: "gloggt-receipt-analysis-v1",
     prompt_cache_options: { mode: "explicit" },
@@ -2464,7 +2493,7 @@ ${variableSourcePrompt}`,
         },
       },
     },
-  });
+  }); });
 const inputTokens = response.usage?.input_tokens ?? 0;
 const cachedInputTokens =
   response.usage?.input_tokens_details?.cached_tokens ?? 0;
@@ -2541,12 +2570,19 @@ const createdDocumentIds: number[] = [];
 const inventoryModuleEnabled = await isInventoryModuleEnabled(receipt.companyId);
 
   await prisma.$transaction(async (tx) => {
+    await lockDocumentIdentityCompany(tx, receipt.companyId);
+    const lease = await tx.receipt.findUniqueOrThrow({ where: { id: receiptId }, select: { analysisLeaseUntil: true } });
+    if ((await readingWorkSnapshot(tx, receiptId)) !== workSnapshot || lease.analysisLeaseUntil?.getTime() !== receipt.analysisLeaseUntil?.getTime() || (lease.analysisLeaseUntil && lease.analysisLeaseUntil < new Date())) {
+      throw new Error("Fylgiskjalið hefur breyst meðan lestur var í gangi. Vinna bókara er varðveitt; yfirfarðu núverandi stöðu.");
+    }
+
     await tx.receipt.update({
       where: {
         id: receiptId,
       },
 
       data: {
+        readingDiagnostic: makeReadingDiagnostic(attempt, "READ", result),
         merchantName: result.merchantName,
         merchantKennitala: (() => {
           const detected = result.documents?.find?.(
@@ -3772,6 +3808,19 @@ export async function analyzeReceiptWithAI(receiptId: number) {
   );
 }
 
+/** Explicit one-source consent; normal Read never supplies it. */
+export async function readReceiptWithExplicitAi(receiptId: number, formData: FormData) {
+  if (formData.get("confirmAi") !== "on") throw new Error("Staðfestu sendingu til AI og mögulegan kostnað.");
+  const companyId = await requireActiveCompanyPrepareBookkeepingAccess();
+  const user = await getEffectiveUser();
+  if (!user) throw new Error("Innskráning er nauðsynleg.");
+  await prisma.receipt.findFirstOrThrow({ where: { id: receiptId, companyId } });
+  return withReceiptAnalysisLease(receiptId, async () => {
+    const consentId = await createReceiptAiConsent(receiptId, companyId, user.id, "READ");
+    return analyzeReceiptWithAIInternal(receiptId, { consentId });
+  });
+}
+
 /** OCR-01: uses the existing engine, but never enters its re-read path. */
 export async function readUnreadReceipt(receiptId: number, expectedCompanyId: number): Promise<ReceiptReadResult> {
   const companyId = await requireActiveCompanyPrepareBookkeepingAccess();
@@ -3789,7 +3838,8 @@ export async function readUnreadReceipt(receiptId: number, expectedCompanyId: nu
       });
       if (!unread) return { receiptId, status: "SKIPPED", message: "Sleppt — skjalið er þegar lesið eða komið í vinnslu." };
       try {
-        await analyzeReceiptWithAIInternal(receiptId);
+        const analysis = await analyzeReceiptWithAIInternal(receiptId);
+        if ("blockedMode" in analysis) return { receiptId, status: "BLOCKED", message: `Staðbundinn lestur ófullnægjandi — ${analysis.blockedMessage} Opnaðu og yfirfarðu skjalið.` };
         const result = await prisma.receipt.findUniqueOrThrow({
           where: { id: receiptId },
           select: { status: true, aiDetectedDocuments: { select: { duplicateMarkedAt: true, needsAttentionAt: true } } },

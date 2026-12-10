@@ -1,5 +1,6 @@
 "use client";
 
+import { readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { listUnreadReceipts } from "@/app/actions/receiptBatchActions";
@@ -54,7 +55,7 @@ export default function ReceiptBatchReader({ companyId, receipts, canRead }: {
         setOutcomes(previous => [...previous, { ...result, fileName: receipt.fileName }]);
         if (["READ", "ATTENTION", "SKIPPED"].includes(result.status)) {
           setProcessedIds(previous => [...previous, receipt.id]);
-        } else if (result.status === "FAILED") {
+        } else if (result.status === "FAILED" || result.status === "BLOCKED") {
           setFailedIds(previous => [...previous, receipt.id]);
         }
         setSelected(previous => previous.filter(id => id !== receipt.id));
@@ -73,7 +74,7 @@ export default function ReceiptBatchReader({ companyId, receipts, canRead }: {
   const visibleReceipts = receipts.filter(receipt => !processedIds.includes(receipt.id));
   const selectedIds = selected.filter(id => visibleReceipts.some(receipt => receipt.id === id));
   const completed = outcomes.filter(item => item.status === "READ" || item.status === "ATTENTION").length;
-  const attention = outcomes.filter(item => ["ATTENTION", "FAILED", "BUSY"].includes(item.status)).length;
+  const attention = outcomes.filter(item => ["ATTENTION", "FAILED", "BUSY", "BLOCKED"].includes(item.status)).length;
   const buttonClass = "rounded bg-blue-700 px-3 py-2 font-medium text-white disabled:cursor-wait disabled:opacity-50";
 
   return <section aria-label="Lestur ólesinna fylgiskjala" className="mb-8 space-y-3">
@@ -94,7 +95,7 @@ export default function ReceiptBatchReader({ companyId, receipts, canRead }: {
     {visibleReceipts.length > 0 && <div className="overflow-hidden rounded-lg border">
       {visibleReceipts.map(receipt => <div key={receipt.id} className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0">
         {canRead && <input type="checkbox" aria-label={`Velja ${receipt.fileName}`} checked={selectedIds.includes(receipt.id)} disabled={busy} onChange={event => setSelected(previous => event.target.checked ? [...previous, receipt.id] : previous.filter(id => id !== receipt.id))} />}
-        <div className="min-w-0 flex-1"><a href={`/fylgiskjol/${receipt.id}`} className="break-all font-semibold text-blue-700 hover:underline">{receipt.fileName}</a><p className="text-sm text-slate-600">{receipt.attention || failedIds.includes(receipt.id) ? "Ólesið — þarfnast athugunar" : "Ólesið"}</p></div>
+        <div className="min-w-0 flex-1"><a href={`/fylgiskjol/${receipt.id}`} className="break-all font-semibold text-blue-700 hover:underline">{receipt.fileName}</a><p className="text-sm text-slate-600">{receipt.diagnostic ? readingStateLabel(receipt.diagnostic) : receipt.attention || failedIds.includes(receipt.id) ? "Ólesið — þarfnast athugunar" : "Ólesið"}</p></div>
         {canRead && <button type="button" className={buttonClass} disabled={busy} aria-label={`Lesa ${receipt.fileName}`} onClick={() => void run([receipt.id])}>{current?.id === receipt.id ? <><ActionSpinner />Lestur í gangi…</> : "Lesa"}</button>}
       </div>)}
     </div>}

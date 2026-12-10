@@ -1458,14 +1458,16 @@ function parseDeterministicReceiptBundlePage(
 
 export function tryParseDeterministicSinglePagePosReceipt(input: {
   pages: string[];
+  onReject?: (reason: string) => void;
 }) {
-  if (input.pages.length !== 1) return null;
+  const reject = (reason: string) => { input.onReject?.(reason); return null; };
+  if (input.pages.length !== 1) return reject("MULTIPLE_RECEIPTS");
   const pageText = String(input.pages[0] ?? "").trim();
-  if (!pageText) return null;
+  if (!pageText) return reject("NO_TEXT_LAYER");
 
   const receiptNumberCount =
     pageText.match(/\bKvittun\s*nr\.?\s*[:#-]?/gi)?.length ?? 0;
-  if (receiptNumberCount !== 1) return null;
+  if (receiptNumberCount !== 1) return reject("MULTIPLE_RECEIPTS");
 
   const document = parseDeterministicReceiptBundlePage(pageText, 1);
   if (
@@ -1476,22 +1478,22 @@ export function tryParseDeterministicSinglePagePosReceipt(input: {
     !document.receiptNumber ||
     document.totalAmount === null
   ) {
-    return null;
+    return reject("INCOMPLETE_HEADER");
   }
 
   const purchaseLines = extractDeterministicPosReceiptPurchaseLines(
     pageText,
     document.totalAmount,
   );
-  if (!purchaseLines) return null;
+  if (!purchaseLines) return reject("INCOMPLETE_LINE");
 
   const vat = findVatBreakdown(pageText, document.totalAmount);
-  if (/\b(?:vsk|vat)\b/i.test(pageText) && !vat) return null;
+  if (/\b(?:vsk|vat)\b/i.test(pageText) && !vat) return reject("VAT_UNRESOLVED");
   if (
     vat &&
     Math.abs((vat.netAmount * vat.vatRate) / 100 - vat.vatAmount) > 1
   ) {
-    return null;
+    return reject("VAT_MISMATCH");
   }
 
   const summary = [

@@ -10,8 +10,8 @@ export async function listUnreadReceipts(expectedCompanyId: number): Promise<Unr
   if (companyId !== expectedCompanyId) throw new Error("Virkt fyrirtæki hefur breyst. Endurhlaðið vinnulistanum.");
   const receipts = await prisma.receipt.findMany({
     where: unreadReceiptWhere(companyId),
-    select: { id: true, fileName: true, status: true },
+    select: { id: true, fileName: true, status: true, readingDiagnostic: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return receipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION" }));
+  return receipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", diagnostic: receipt.readingDiagnostic }));
 }

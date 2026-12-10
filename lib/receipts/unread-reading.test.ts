@@ -10,7 +10,7 @@ const source = readFileSync(new URL("../../app/actions/receiptActions.ts", impor
 const actions = source.slice(source.indexOf("async function withReceiptAnalysisLease<"), source.indexOf("async function reconcileReceiptAfterKnowledgeChange("));
 const compiled = ts.transpileModule(actions.replaceAll("export async", "async"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
-function fixture(options: { company?: number; read?: boolean; permitted?: boolean; fail?: boolean; hold?: Promise<void>; attention?: boolean } = {}) {
+function fixture(options: { company?: number; read?: boolean; permitted?: boolean; fail?: boolean; hold?: Promise<void>; attention?: boolean; blocked?: boolean } = {}) {
   let analyzed = options.read ?? false;
   let lease: Date | null = null;
   let calls = 0;
@@ -42,6 +42,7 @@ function fixture(options: { company?: number; read?: boolean; permitted?: boolea
       calls++;
       await options.hold;
       if (options.fail) throw new Error("A provider/internal error must not reach the browser");
+      if (options.blocked) return { createdDocumentIds: [], blockedMode: "OFF" };
       analyzed = true;
       return { createdDocumentIds: [1] };
     },
@@ -55,32 +56,7 @@ test("original filename removes only the known upload prefix", () => {
   assert.equal(originalReceiptFileName("1796630735680-Olís desember.pdf"), "Olís desember.pdf");
   assert.equal(originalReceiptFileName("2026-reikningur.pdf"), "2026-reikningur.pdf");
 });
-test("timestamp-only partial analysis remains eligible without treating intake version as a result", () => {
-  const filters = unreadReceiptWhere(7).AND;
-  const analysisState = Array.isArray(filters) ? filters[0] : undefined;
-  assert.deepEqual(analysisState, {
-    OR: [
-      { lastAnalyzedAt: null },
-      {
-        AND: [
-          { lastAnalyzedAt: { not: null } },
-          { merchantName: null },
-          { merchantKennitala: null },
-          { receiptNumber: null },
-          { ocrText: null },
-          { ocrConfidence: null },
-          { ocrStatus: null },
-          { aiDate: null },
-          { aiAmount: null },
-          { documentCount: null },
-          { suggestedDebitAccount: null },
-          { suggestedCreditAccount: null },
-          { suggestedBookingText: null },
-        ],
-      },
-    ],
-  });
-});
+// Eligibility is verified against real PostgreSQL in ai-controls.integration.cjs.
 test("completed analysis is not repeated by a stale queue", async () => {
   const f = fixture();
   assert.equal((await f.read(11, 7)).status, "READ");
@@ -123,4 +99,11 @@ test("duplicate/attention results are not presented as ready to book", async () 
   const f = fixture({ attention: true });
   assert.equal((await f.read(11, 7)).status, "ATTENTION");
   assert.equal((await f.read(11, 7)).status, "SKIPPED");
+});
+
+test("AI policy block remains visibly unread and is not reported as completed", async () => {
+  const f = fixture({ blocked: true });
+  assert.equal((await f.read(11, 7)).status, "BLOCKED");
+  assert.equal(f.failures(), 0);
+  assert.equal(f.lease(), null);
 });

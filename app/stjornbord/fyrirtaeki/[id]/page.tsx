@@ -383,6 +383,17 @@ export default async function CompanyAdminPage({
           <input type="hidden" name="companyId" value={company.id} />
 
           <div>
+            <label htmlFor="receiptAiMode" className="block text-sm font-semibold">AI við fylgiskjöl og tengda Innsýn</label>
+            <select id="receiptAiMode" name="receiptAiMode" defaultValue={bookkeepingSettings.receiptAiMode ?? "OFF"} className="mt-2 w-full max-w-xl rounded-lg border px-3 py-2">
+              <option value="OFF">AI óvirkt — aðeins staðbundinn lestur</option>
+              <option value="ASK">AI eftir ákvörðun bókara</option>
+              <option value="AUTO">Sjálfvirk AI-aðstoð eftir þörfum</option>
+            </select>
+            <p className="mt-2 text-sm text-slate-600">Gögn fyrst, AI síðan. Handskráning, bókun, afstemming og staðbundin Innsýn haldast virk án AI. Rofinn nær ekki til banka-AI, reikningslyklatillagna eða þýðinga.</p>
+            <p className="mt-1 text-sm text-slate-600">Þegar slökkt er hefst engin ný AI-vinna. Aðgerð sem þegar er hafin getur lokið og kostað.</p>
+          </div>
+
+          <div>
             <label className="block text-sm font-semibold text-slate-800">
               {tAdmin.companyDetail.preparationMode}
             </label>

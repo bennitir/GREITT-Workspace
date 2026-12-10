@@ -155,11 +155,19 @@ model Company {
 }
 
 
+enum ReceiptAiMode {
+  OFF
+  ASK
+  AUTO
+}
+
 model CompanyBookkeepingSettings {
   companyId Int @id
 
   // Hvernig gögn eru almennt undirbúin. Þetta stýrir ekki sjálft bókunarheimild.
   preparationMode String @default("HYBRID")
+  receiptAiMode ReceiptAiMode @default(OFF)
+  receiptAiPolicyVersion Int @default(0)
 
   // Óháð stjórnskref sem geta þurft að klárast áður en bókun er heimil.
   requireReviewBeforeBooking         Boolean @default(false)
@@ -301,6 +309,7 @@ model Receipt {
   deterministicData     Json?
   processingVersion     String?
   lastAnalyzedAt        DateTime?
+  readingDiagnostic    Json?
   // Stutt lease lokar fyrir tvö samtímis full AI-köll á sama fylgiskjali.
   // Lease rennur sjálfkrafa út ef worker deyr áður en hann losar það.
   analysisLeaseUntil    DateTime?

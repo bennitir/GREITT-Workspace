@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 export type BookkeepingWorkflowSettings = {
+  receiptAiMode?: "OFF" | "ASK" | "AUTO";
   preparationMode: "AI" | "MANUAL" | "HYBRID";
   requireReviewBeforeBooking: boolean;
   requireReconciliationBeforeBooking: boolean;
@@ -38,6 +39,7 @@ export async function getBookkeepingWorkflowSettings(
         : DEFAULT_BOOKKEEPING_WORKFLOW.preparationMode;
 
   return {
+    receiptAiMode: settings?.receiptAiMode ?? "OFF",
     preparationMode,
     requireReviewBeforeBooking:
       settings?.requireReviewBeforeBooking ?? false,

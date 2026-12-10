@@ -1,3 +1,4 @@
+import { runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import OpenAI from "openai";
 import { createReadStream, existsSync } from "fs";
 import { mkdir, readFile, writeFile } from "fs/promises";
@@ -44,6 +45,7 @@ export type InsightExistingDocumentContext = {
 };
 
 export type AnalyzeInsightDocumentInput = {
+  aiContext: ReceiptAiContext;
   filePath: string;
   storagePath?: string | null;
   /**
@@ -720,12 +722,12 @@ export async function analyzeDocumentForInsight(
       )}`;
   } else if (fullPath) {
     const uploadedFile =
-      await openai.files.create({
+      await runReceiptAiOperation(input.aiContext, "UPLOAD", () => openai.files.create({
         file: createReadStream(
           /*turbopackIgnore: true*/ fullPath,
         ),
         purpose: "user_data",
-      });
+      }));
 
     uploadedFileId =
       uploadedFile.id;
@@ -742,7 +744,7 @@ export async function analyzeDocumentForInsight(
     );
 
   const response =
-    await openai.responses.create({
+    await runReceiptAiOperation(input.aiContext, "RESPONSE", () => openai.responses.create({
       model: MODEL,
 
       input: [
@@ -1386,7 +1388,7 @@ Hún má ekki framkvæma bókun.
           },
         },
       },
-    });
+    }));
 
   const inputTokens =
     response.usage?.input_tokens ?? 0;

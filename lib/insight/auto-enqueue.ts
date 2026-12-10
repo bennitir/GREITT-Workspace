@@ -1,3 +1,4 @@
+import { getReceiptAiPolicy } from "@/lib/receipts/ai-policy";
 import { prisma } from "@/lib/prisma";
 import { isTableFile } from "@/lib/receipts/table-source";
 import { extractPersonKennitolur } from "@/lib/core/kennitala";
@@ -8,6 +9,7 @@ import { createInsightProcessingJob } from "@/lib/insight/processing-service";
 export const INSIGHT_PROCESSING_VERSION = "innsyn-v2-data-first";
 
 type QueueInsightForDocumentInput = {
+  aiConsentId?: number;
   documentId: number;
   requestedById?: number | null;
   enabled?: boolean;
@@ -175,6 +177,12 @@ export async function queueInsightForDocument(
     throw new Error("Skjalið fannst ekki.");
   }
 
+  const aiPolicy = await getReceiptAiPolicy(document.receipt.companyId);
+  if (aiPolicy.mode === "OFF" || (aiPolicy.mode === "ASK" && !input.aiConsentId)) return {
+    created: false, requiresPrivacyConfirmation: false, personCount: 0, jobId: null, itemId: null,
+    status: "AI_DISABLED", message: aiPolicy.mode === "OFF" ? "AI-Innsýn er óvirk. Staðbundin Innsýn og bókun haldast virk." : "AI-Innsýn bíður ákvörðunar bókara.",
+  };
+
   if (isTableFile(document.receipt.fileName)) {
     return { created: false, requiresPrivacyConfirmation: false, personCount: 0, jobId: null, itemId: null, status: "AI_DISABLED", message: "Töflufylgiskjöl eru unnin án AI." };
   }
@@ -317,6 +325,8 @@ export async function queueInsightForDocument(
       },
     ],
     metadata: {
+      aiConsentId: input.aiConsentId ?? null,
+      aiPolicyVersion: aiPolicy.version,
       trigger: input.trigger?.trim() || "AUTO_ENQUEUE",
       documentType: document.documentType,
       documentRole: document.documentRole,

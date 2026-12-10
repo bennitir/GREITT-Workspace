@@ -110,6 +110,9 @@ export default async function FylgiskjolPage() {
         id: true,
         date: true,
         aiDate: true,
+        aiAmount: true,
+        merchantName: true,
+        readingDiagnostic: true,
         description: true,
         amount: true,
         voucherNumber: true,
@@ -123,7 +126,7 @@ export default async function FylgiskjolPage() {
     }),
     prisma.receipt.findMany({
       where: unreadReceiptWhere(companyId),
-      select: { id: true, fileName: true, status: true },
+      select: { id: true, fileName: true, status: true, readingDiagnostic: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
     getCompanyAccess(companyId),
@@ -167,10 +170,10 @@ export default async function FylgiskjolPage() {
       receiptId: receipt.id,
       documentId: null,
       voucherNumber: receipt.voucherNumber,
-      title: receipt.description,
+      title: receipt.merchantName ?? receipt.description,
       companyName: receipt.company.name,
       date: receipt.aiDate ?? receipt.date,
-      amount: receipt.amount,
+      amount: receipt.aiAmount ?? receipt.amount,
       statusText:
         receipt.status === "REVIEWED"
           ? "Yfirfarið"
@@ -299,7 +302,7 @@ export default async function FylgiskjolPage() {
         </a>
       </div>
 
-      <ReceiptBatchReader key={companyId} companyId={companyId} canRead={access.canPrepareBookkeeping} receipts={unreadReceipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION" }))} />
+      <ReceiptBatchReader key={companyId} companyId={companyId} canRead={access.canPrepareBookkeeping} receipts={unreadReceipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", diagnostic: receipt.readingDiagnostic }))} />
 
       <div className="space-y-8">
         {needsReviewItems.length > 0 && (

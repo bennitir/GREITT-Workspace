@@ -1,3 +1,6 @@
+import ReceiptReadingDiagnostic from "@/components/ReceiptReadingDiagnostic";
+import { getReceiptAiPolicy } from "@/lib/receipts/ai-policy";
+import { readReceiptWithExplicitAi } from "@/app/actions/receiptActions";
 
 import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
 import { getCompanyAccess } from "@/lib/core/access-control";
@@ -209,6 +212,8 @@ perf("accounts");
 const companyAccess = await getCompanyAccess(companyId);
 if (!companyAccess.allowed) notFound();
 perf("company access");
+const receiptAiPolicy = await getReceiptAiPolicy(companyId);
+const canPrepare = companyAccess.canPrepareBookkeeping;
 const canBook = companyAccess.canBook ?? false;
 const canDelete = companyAccess.canDelete ?? false;
 const canEdit = companyAccess.canWrite ?? false;
@@ -729,6 +734,7 @@ perf("next review lookup / ready to render");
         )}
       </div>
     </TraceDetails>
+<ReceiptReadingDiagnostic value={receipt.readingDiagnostic} sourceText={receipt.sourceText} />
 {!isTableReceipt && !isManualBookedReceipt &&
   !receipt.aiDetectedDocuments.some(
     (document) =>
@@ -754,6 +760,11 @@ perf("next review lookup / ready to render");
       </ActionSubmitButton>
     </ActionForm>
     )}
+    {canPrepare && receiptAiPolicy.mode !== "OFF" && !isTableReceipt && !isManualBookedReceipt && !receipt.aiDetectedDocuments.some(d => d.voucherNumber !== null || d.disposedAt || d.duplicateMarkedAt) && <ActionForm action={readReceiptWithExplicitAi.bind(null, receipt.id)} className="my-3 space-y-2 rounded border p-3">
+      <label className="flex items-start gap-2 text-sm"><input name="confirmAi" type="checkbox" required />Ég heimila AI-lestur þessa skjals. Frumgögn verða send til AI-veitu og vinnslan getur kostað. Þetta samþykkir ekki bókun eða frekari AI-Innsýn.</label>
+      <ActionSubmitButton className="rounded bg-blue-700 px-3 py-2 text-white">Lesa með AI</ActionSubmitButton>
+    </ActionForm>}
+    {receiptAiPolicy.mode === "OFF" && <p className="my-2 text-sm">AI við fylgiskjöl er óvirkt. Staðbundinn lestur, handskráning og bókun haldast virk.</p>}
     {!isManualBookedReceipt &&
       !receipt.aiDetectedDocuments.some(
         (document) => document.reviewedAt !== null || document.disposedAt !== null
@@ -902,7 +913,7 @@ perf("next review lookup / ready to render");
             {receipt.ocrText && (
               <details className="mt-3 rounded-md border border-slate-200 bg-slate-50">
                 <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">
-                  Lesinn texti
+                  {receipt.ocrStatus?.includes("með AI") ? "AI-samantekt" : "Túlkun lesara"}
                 </summary>
                 <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap border-t border-slate-200 bg-white p-3 text-sm">
                   {receipt.ocrText}
@@ -1227,13 +1238,14 @@ perf("next review lookup / ready to render");
                                       </Link>
 
                                       <ActionForm
-                                        action={async () => {
+                                        action={async (formData) => {
                                           "use server";
 
                                           await createInsightJobForDocument(
                                             document.id,
                                             {
                                               allowMultiplePersons: true,
+                                              confirmAi: formData.get("confirmAi") === "on",
                                             },
                                           );
 
@@ -1242,7 +1254,8 @@ perf("next review lookup / ready to render");
                                           );
                                         }}
                                       >
-                                        <ActionSubmitButton
+                                        <label className="block text-sm"><input name="confirmAi" type="checkbox" required /> Ég heimila sendingu þessa skjals í AI-Innsýn og mögulegan kostnað.</label>
+                                    <ActionSubmitButton
                                           type="submit"
                                           className="rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                                         >
@@ -1253,7 +1266,7 @@ perf("next review lookup / ready to render");
                                   </div>
                                 )}
 
-                              {canEdit && !isTableReceipt &&
+                              {canPrepare && receiptAiPolicy.mode !== "OFF" && !isTableReceipt &&
                                 !document.duplicateMarkedAt &&
                                 !document.disposedAt &&
                                 (!latestInsightItem ||
@@ -1261,12 +1274,12 @@ perf("next review lookup / ready to render");
                                 insightPrivacyParam !==
                                   String(document.id) && (
                                   <ActionForm
-                                    action={async () => {
+                                    action={async (formData) => {
                                       "use server";
 
                                       const result =
                                         await createInsightJobForDocument(
-                                          document.id,
+                                          document.id, { confirmAi: formData.get("confirmAi") === "on" },
                                         );
 
                                       if (
@@ -1282,13 +1295,14 @@ perf("next review lookup / ready to render");
                                       );
                                     }}
                                   >
+                                    <label className="block text-sm"><input name="confirmAi" type="checkbox" required /> Ég heimila sendingu þessa skjals í AI-Innsýn og mögulegan kostnað.</label>
                                     <ActionSubmitButton
                                       type="submit"
                                       className="rounded bg-indigo-700 px-4 py-2 font-semibold text-white hover:bg-indigo-800"
                                     >
                                       {latestAttemptFailed
-                                        ? "Reyna Innsýn aftur"
-                                        : "Keyra Innsýn"}
+                                        ? "Reyna AI-Innsýn aftur"
+                                        : "Keyra AI-Innsýn"}
                                     </ActionSubmitButton>
                                   </ActionForm>
                                 )}

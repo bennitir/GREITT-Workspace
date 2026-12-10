@@ -1,4 +1,6 @@
 "use server";
+import { createReceiptAiConsent } from "@/lib/receipts/ai-policy";
+import { requireActiveCompanyPrepareBookkeepingAccess } from "@/lib/core/access-control";
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -18,6 +20,7 @@ import { queueInsightForDocument } from "@/lib/insight/auto-enqueue";
 const INSIGHT_PROCESSING_VERSION = "innsyn-v1";
 
 type CreateInsightJobOptions = {
+  confirmAi?: boolean;
   allowMultiplePersons?: boolean;
 };
 
@@ -130,7 +133,7 @@ export async function createInsightJobForDocument(
   }
 
   const companyId =
-    await requireActiveCompanyWriteAccess();
+    await requireActiveCompanyPrepareBookkeepingAccess();
 
   // Tryggjum áfram að handvirki Innsýn-takkinn geti aðeins
   // unnið skjal sem tilheyrir virku fyrirtæki notandans.
@@ -156,7 +159,10 @@ export async function createInsightJobForDocument(
 
   const effectiveUser = await getEffectiveUser();
 
+  if (options.confirmAi !== true || !effectiveUser) throw new Error("Staðfestu sendingu til AI-Innsýnar og mögulegan kostnað.");
+  const aiConsentId = await createReceiptAiConsent(document.receiptId, companyId, effectiveUser.id, "INSIGHT");
   const result = await queueInsightForDocument({
+    aiConsentId,
     documentId: document.id,
     requestedById: effectiveUser?.id ?? null,
     enabled: true,
