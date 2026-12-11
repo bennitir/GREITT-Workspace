@@ -5,7 +5,8 @@
 ## Aðgangur og einangrun
 
 - Aðalkerfið: <http://127.0.0.1:3126>. Veldu **AI-02 próffyrirtæki (20)**.
-- Staðbundinn stjórnandaaðgangur og leiðbeiningar: `.scratch/ai02/EIGANDAPROF.txt`. Lykilorð er fyrra localhost-próflykilorðið; engin leyndarmál í Git.
+- Staðbundnir ADMIN- og bókaraaðgangar með lykilorðum: `.scratch/ai02/ADGANGAR.txt` (hunsuð í Git). ADMIN er prófanotandi 16; bókari er prófanotandi 17 með BOOKKEEPER-aðild og undirbúningsheimild hjá fyrirtæki 20. Almennum heimildum var ekki breytt.
+- Skráðu núverandi notanda út og skráðu ADMIN inn á <http://127.0.0.1:3126/innskraning>. Notaðu annan vafra eða InPrivate/Incognito-glugga fyrir bókara; tveir venjulegir flipar deila innskráningu. Eftir að ADMIN vistar AI-stillingu endurhleður bókari vinnulistann. Bókari hefur ekki aðgang að fyrirtækjastillingum en má heimila stakan AI-lestur í ASK með undirbúningsheimildinni.
 - Stillingar: <http://127.0.0.1:3126/stjornbord/fyrirtaeki/20>. Fyrirliggjandi ADMIN-heimild gildir. Bókari með undirbúningsheimild má ákveða staka AI-vinnslu í ASK.
 - **OFF er valið. Öll AI-svör á þessu localhost eru hermd**, með 0 raunverulegum AI-kostnaði. Ekki hlaða raunskjölum inn í þetta próf.
 - Gagnagrunnur er einangraður á `127.0.0.1:55434/gloggt_table_receipts_20261205`. Storage og AI eru hermd staðbundið á `127.0.0.1:54326`. Aðrir eldri próffærslur geta vantað frumskrár í þessari afmörkuðu Storage-hermingu.

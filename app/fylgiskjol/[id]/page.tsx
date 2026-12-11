@@ -734,7 +734,7 @@ perf("next review lookup / ready to render");
         )}
       </div>
     </TraceDetails>
-<ReceiptReadingDiagnostic value={receipt.readingDiagnostic} sourceText={receipt.sourceText} />
+<ReceiptReadingDiagnostic value={receipt.readingDiagnostic} sourceText={receipt.sourceText} currentAiMode={receiptAiPolicy.mode} />
 {!isTableReceipt && !isManualBookedReceipt &&
   !receipt.aiDetectedDocuments.some(
     (document) =>
