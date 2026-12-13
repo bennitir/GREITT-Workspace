@@ -1,5 +1,68 @@
 # GLÖGGT – vinnudagbók
 
+## 2026-12-13 — AI-02: Production-afhending lokið
+
+- **NIÐURSTAÐA:** AI-02 komið í Production. GLÖGGT opið og ný innskráning staðfest.
+- **Source:** 8b46e706c22f83d6666656712ca6eca072bd029e, codex/ai-02-controls-diagnostics.
+- **Vercel deployment:** 5KbMvxfVd, greitt-workspace-28dsz8lp5-glo-e-ggt.vercel.app.
+- Staðbundin Webpack-smíð PASS kl. 09:06:25. Vercel Turbopack Production-smíð PASS kl. 09:49:24. Prisma Client og TypeScript stóðust; 72 síður myndaðar.
+- Astra náði notkunarmörkum. Copilot einnig kvótalaus. Afhendingu lokið með eiganda, ChatGPT, PowerShell, Vercel og skrifvörðum Supabase-athugunum.
+- **Öryggi:** Vercel WAF viðhaldslokun virkjuð og staðfest á núverandi og eldri deployment-slóðum. Engar samsvarandi Windows-tímastýringar, worker-ferlar eða GitHub-tímastýringar fundust í afmörkuðum athugunum. Vercel og DB-athuganir studdu kyrrstöðu.
+- WAF útgáfa 2: AI-02 Maintenance. Útgáfa 3: Approved domains only. Aðeins gloggt.is og www.gloggt.is falla utan nýju lénalokunarinnar. Engin bypass-regla stofnuð.
+- Eldri dev-bridge öryggisregla varðveitt. Viðhaldsregla gerð óvirk eftir Promote, ekki eytt. Eldri Production-slóð staðfest áfram lokuð með 403 eftir opnun.
+- **Afrit:** LOCALAPPDATA/GLOGGT/backups/AI02-20261213-114505Z/public.dump, 9511629 bytes. TLS verify-full, CA og SHA256 PASS. Public-schema afrit, ekki heildarafrit af Storage.
+- Fyrsta endurheimt stöðvaðist vegna fyrirliggjandi public schema. Endurheimtarskripta leiðrétt með afmarkaðri TOC-síun; upprunaleg skripta varðveitt í .scratch.
+- Endurheimt PASS á localhost:55434, ai02_release_20261213114705. 325 fylgiskjöl, 3 fyrirtækjastillingar og 81 eldri migration-færsla.
+- Migration á endurheimtu afriti PASS. Framkölluð villa, rollback og tvíkeyrsluvörn PASS. Prisma migrate status viðurkenndi AI-02 færslu.
+- **Production migration:** samþykkt sérstaklega af eiganda. COMMIT kl. 12:02:56 UTC, PASS kl. 12:02:57.
+- Migration: 20261210082532_receipt_ai_controls.
+- SHA256: 36b153632a19663b2b5d8e481a817afe3653984817fca62e685d6906f9aed5e1.
+- ReceiptAiMode OFF/ASK/AUTO, receiptAiPolicyVersion 0 og readingDiagnostic JSONB staðfest.
+- Sjálfstæð Supabase-sannprófun kl. 12:03:33: 325 fylgiskjöl, 3 stillingaraðir, 82 migration-færslur, engar óloknar migrations.
+- **Promote:** samþykkt AI-02 útgáfa virkjuð hjá Vercel. Rétt Production deployment og www.gloggt.is staðfest kl. 12:08.
+- GLÖGGT aftur opið kl. 12:10. Fyrri innskráningarlota varðveitt. Ný innskráning í huliðsglugga PASS kl. 12:18.
+- Eigandi staðfesti OFF/ASK/AUTO valkosti á ADMIN fyrirtækjaspjaldi Sturlu. OFF sjálfgefið. Engum bókhaldsstillingum Sturlu breytt í prófun.
+- **Lokastaðfesting kl. 12:19:13:** 325 fylgiskjöl, 3 stillingaraðir allar OFF, 82 migration-færslur, engar óloknar migrations. Engin ný skráð AiUsage frá 11.12. Engin gjaldskyld AI-prófun framkvæmd. ASK/AUTO áður prófað staðbundið með hermi.
+- **Kostnaður:** engin ný áskrift eða viðbótarinneign keypt.
+
+### Opin framhaldsverkefni
+
+- Samræma eldri migration 20261202080000_add_message_email_delivery. Ekki keyra almennt migrate deploy.
+- Vercel Function Region er iad1. Undirbúa flutning keyrslu til Frankfurt sem sjálfstætt verkefni vegna EES-markmiða.
+- SEC-01 og Olís-parser áfram óhafin.
+- Varðveita afhendingarskriptur og skjöl í Git með afmörkuðu commit. Engin sjálfvirk Production-endurútgáfa.
+- Samræma main, þróunargrein og Production-grein án þess að yfirskrifa nýrri virkni.
+- Varðveita afrit og staðbundin endurheimtargögn örugglega utan Git.
+- Ný lénaregla lokar einnig Preview-slóðum. Taka tillit til hennar við framtíðarútgáfur.
+- OFF-rofi nær ekki til banka-AI, reikningslyklatillagna eða þýðinga. Ekki túlka sem almenna lokun allrar AI-notkunar.
+
+### Vinnutími
+
+- Fyrsta skráða rannsókn Östru: 08:44:23–08:52:26, 8 mín. 3 sek., áður skráð.
+- Heildarframvinda dagsins frá 08:44 til 12:19: um 3 klst. 35 mín. að liðnum klukkutíma, með hléum og bið.
+- Raunverulegur virkur vinnutími aðskilinn frá heildartíma er ekki fullmældur. Ekki tvítelja fyrri mælingu.
+
+
+## 2026-12-13 — AI-02 Production: skrifvarin stöðustaðfesting og stöðvunarhindrun
+
+- **Heimild og afmörkun:** lesin nýjasta afhending 12.12., Production-áætlun 11.12. og viðeigandi færslur þessa canonical vinnulógs. Eigandi heimilaði athugun, ekki Production-breytingar. Engin eigandapróf endurtekin, engin AI-köll, migration, redeploy, Promote, Git-push eða breyting öryggisvarna. Aðeins þessi vinnulógsfærsla skrifuð staðbundið. Fyrirliggjandi þrjár óraktar skrár varðveittar ósnertar; aðgangs-/endurheimtarskrá ekki opnuð eða tekin í Git.
+- **Git staðfest lifandi:** HEAD og GitHub þróunargrein `codex/ai-02-controls-diagnostics` = `8b46e706c22f83d6666656712ca6eca072bd029e`. Staðbundið main og GitHub main = `c7e49a865e8ac6401e6986e6f4212ea5bd062eda`. Enginn munur á skráðum skrám við upphaf. `git ls-remote` þurfti netaðgang utan sandkassa; engin remote-vísun eða grein breytt.
+- **Production staðfest í Vercel:** deployment `4SVqm7QuMfTUYM5Ld4Z1oJ7cxrV9`, `greitt-workspace-nf5am6en9-glo-e-ggt.vercel.app`, **Production / Current / Ready**, source `e433526cc55edebe726a663dc7d571ec150e4d22`, smíð 09.12. kl. 10:04 UTC / 1:53. `www.gloggt.is` tengt þessari útgáfu. AI-02 `8b46e70` birtist enn sem Preview Error frá 11.12.; engin full AI-02 Production-smíð staðfest. Heimild: https://vercel.com/glo-e-ggt/greitt-workspace/4SVqm7QuMfTUYM5Ld4Z1oJ7cxrV9 .
+- **Migration staðfest í lifandi GLÖGGT Supabase** (`wjobcdjhqjirgyfbeuze`, ACTIVE_HEALTHY, eu-central-1), með metadata/SELECT-lestri: enum `ReceiptAiMode` vantar og allir þrír AI-02 reitir vantar. Engin `_prisma_migrations` færsla fyrir `20261210082532_receipt_ai_controls`; engin ólokin/óafturkölluð Prisma migration færsla. Nýjasta Prisma-færsla er `20261006183000_add_document_review_content_revision`; nýjasta sýnda Supabase-færsla `20261121194235 / gloggt_bank_claim_v3_20261121`. Saga er því ekki samræmd öllum síðari handvirkum uppfærslum; ekki keyra allar repo-migrations. SHA256 fyrir AI-02 SQL: `36B153632A19663B2B5D8E481A817AFE3653984817FCA62E685D6906F9AED5E1`.
+- **Viðhald/kyrrstaða:** opinber `https://www.gloggt.is/innskraning` sýndi venjulegt innskráningarform, ekki viðhald/503; engin innskráning framkvæmd. Vercel Firewall virkur, ein virk sérregla: `Block hosted dev-bridge diagnostics` / Deny. Engin AI-viðhaldsregla í reglulistanum. Enginn Pause/Resume-hluti sást í lesnum General-stillingum; ekki álykta af því að API-stýring sé ótiltæk. Nákvæm cron-/utanaðkomandi keyrslustaða og allar eldri útgáfuslóðir ekki fullstaðfestar.
+- **Afmörkuð DB-skyndimynd kl. 08:51:12 UTC:** InsightProcessingItem: 135 COMPLETED, 1 FAILED, engin PENDING/PROCESSING eða önnur staða. Síðasta AiUsage `2026-12-09T10:11:05.364`; 0 færslur frá 11.12. Þetta sannar ekki að engin ósýnileg/hafin beiðni sé til staðar eða að gamlir keyrsluaðilar geti ekki ræst aftur. Engin viðskiptaskjöl eða frumtexti lesin.
+
+### Stöðvun eldri keyrsluaðila — niðurstaða og næsta skref
+
+- Kóði útgefins `e433526` lesinn beint úr Git: móttaka og Innsýn nota `after()`; worker keyrist einnig úr þjónsaðgerðum. `/api/insight/scheduler` tekur GET/POST með CRON_SECRET og `maxDuration=300`; `/api/insight/worker` tekur GET/POST með INSIGHT_WORKER_SECRET. Proxy undanskilur þessar tvær leiðir frá cookie-kröfu en leiðirnar hafa eigin leyndarmálsvörn. Enginn sameiginlegur viðhaldsrofi í yfirfarinni proxy/worker/scheduler-leið. Að loka aðeins innskráningu eða aðeins cron dugar ekki; OFF í nýju schema stöðvar ekki gamla kóðann.
+- **Fýsileg leið til útfærsluáætlunar, ekki virkjuð:** Vercel WAF Deny-lokun sem nær yfir alla viðeigandi innganga (þjónsaðgerðir, móttöku, worker/scheduler), án undantekningar fyrir stjórnanda sem gæti ræst gamla AI-vinnu. Opinber skjöl staðfesta tafarlausa virkni án redeploy og að WAF geti stöðvað Vercel cron áður en function er kölluð: https://vercel.com/docs/vercel-firewall/vercel-waf/custom-rules . Staðfesta þarf raunverulegt umfang gagnvart öllum gömlum deployment-/branch-/custom-domain slóðum og mögulegum bypass áður en þessi leið telst örugg. Ekki prófa með gjaldskyldu AI-kalli.
+- Vercel lýsir einnig Pause Project sem 503-lokun Production: https://vercel.com/docs/projects/managing-projects . Skjölin ein sanna hvorki stöðvun Preview/eldri slóða né afturköllun hafinnar AI-vinnu. Ekki velja Pause eitt og sér sem fullnægjandi tryggingu án þeirrar staðfestingar.
+- Eftir samþykkta lokun þarf að stöðva/staðfesta alla ytri schedulera og sjálfstæða workera, staðfesta raunveruleg hýsingartímamörk fyrir allar AI-leiðir (300 sek. scheduler er ekki almenn sönnun), bíða eftir lokum hafinna beiðna/after-vinnu og sannreyna kyrrstöðu með runtime-logs og DB. Halda gömlum slóðum lokuðum eftir Promote; ekki opna þær aftur samhliða nýja OFF-kóðanum. Umhverfisbreyting ein á nýrri útgáfu er ekki afturvirk stöðvun gamalla eintaka.
+- **Hindranir áður en afhending kemur til samþykktar:** fullsönnuð lokunar-/tæmingarleið og keyrsluaðilaskrá; full smíð nákvæms AI-02 source án veiktrar Preview-varnar; endurheimtanlegt afrit; afmörkuð ákvörðun um migration-sögu. Næsta framkvæmdarskref er að fullgera lokunaráætlun með slóðaskrá, cron/worker-uppruna, tímamörkum og mælanlegum opnunarskilyrðum. Engin Production-aðgerð heimiluð í þessari lotu.
+- **Vinnutími:** fyrsta mæling **08:44:23 UTC**, rannsókn lokið **08:51:31 UTC**, **7 mín. 8 sek.**, með verkfærabið. Lokaskráning/diff-yfirferð bætist við og er mæld í lok lotu; ekki heildartími dags eða endurtalning fyrri vinnu. Vikukvóti ekki mælanlegur hér; engin ný áskrift, viðbótarkaup eða gjaldskyld AI-köll framkvæmd.
+
+- **Lokamæling 13.12.:** skráning og `git diff --check` staðfest **08:52:26 UTC**, samtals **8 mín. 3 sek.** frá fyrstu mælingu, með verkfærabið, auk örstutts lokafrágangs. Ofangreindar 7:08 eru hluti þessarar heildar. Aðeins canonical vinnulógur breyttur; engin commit/push.
+
 ## 2026-12-11 — AI-02: eigandapróf lokið, rekjanleiki og afhendingarundirbúningur
 
 - **Eigandastaðfesting:** aðalviðmót localhost:3126, fyrirtæki 20, aðskildir ADMIN-/bókaraaðgangar. OFF/skjal 40: **6.000 kr., 0,7 sek., 0 AI-köll**. OFF/skjal 41: **ófullnægjandi, 0,3 sek., 0 köll**. ASK án samþykkis: **0,2 sek., 0 köll**. ASK með samþykki: **0,3 sek., 1 hermt kall**. AUTO/nýtt `AI02-Eigandaprof-AUTO.pdf`, innra id **44**: **1,2 sek., 1 hermt kall**. Endurupphleðsla stöðvuð af tvítekningarvörn; engin sjálfvirk bókun. Þetta eru niðurstöður eiganda, ekki endurkeyrð próf aðstoðarmanns.
