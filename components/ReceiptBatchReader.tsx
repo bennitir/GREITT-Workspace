@@ -1,6 +1,5 @@
 "use client";
 
-import { readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { listUnreadReceipts } from "@/app/actions/receiptBatchActions";
@@ -95,7 +94,7 @@ export default function ReceiptBatchReader({ companyId, receipts, canRead }: {
     {visibleReceipts.length > 0 && <div className="overflow-hidden rounded-lg border">
       {visibleReceipts.map(receipt => <div key={receipt.id} className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0">
         {canRead && <input type="checkbox" aria-label={`Velja ${receipt.fileName}`} checked={selectedIds.includes(receipt.id)} disabled={busy} onChange={event => setSelected(previous => event.target.checked ? [...previous, receipt.id] : previous.filter(id => id !== receipt.id))} />}
-        <div className="min-w-0 flex-1"><a href={`/fylgiskjol/${receipt.id}`} className="break-all font-semibold text-blue-700 hover:underline">{receipt.fileName}</a><p className="text-sm text-slate-600">{receipt.diagnostic ? readingStateLabel(receipt.diagnostic) : receipt.attention || failedIds.includes(receipt.id) ? "Ólesið — þarfnast athugunar" : "Ólesið"}</p></div>
+        <div className="min-w-0 flex-1"><a href={`/fylgiskjol/${receipt.id}`} className="break-all font-semibold text-blue-700 hover:underline">{receipt.fileName}</a><p className="text-sm text-slate-600">{receipt.readingLabel ?? (receipt.attention || failedIds.includes(receipt.id) ? "Ekki lesið — þarfnast athugunar" : "Ekki lesið")}</p></div>
         {canRead && <button type="button" className={buttonClass} disabled={busy} aria-label={`Lesa ${receipt.fileName}`} onClick={() => void run([receipt.id])}>{current?.id === receipt.id ? <><ActionSpinner />Lestur í gangi…</> : "Lesa"}</button>}
       </div>)}
     </div>}

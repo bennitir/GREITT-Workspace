@@ -27,7 +27,7 @@ export function originalReceiptFileName(storedName: string | null) {
   return storedName?.replace(/^\d{13}-/, "") || "Fylgiskjal";
 }
 
-export type UnreadReceipt = { id: number; fileName: string; attention: boolean; diagnostic?: unknown };
+export type UnreadReceipt = { id: number; fileName: string; attention: boolean; readingLabel?: string };
 export type ReceiptReadResult = {
   receiptId: number;
   status: "READ" | "ATTENTION" | "SKIPPED" | "BUSY" | "FAILED" | "BLOCKED";

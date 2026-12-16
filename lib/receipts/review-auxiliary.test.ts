@@ -1,3 +1,4 @@
+import { tableRowEvidence } from "./table-workflow";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import crypto from "node:crypto";
@@ -62,6 +63,8 @@ function harness(options: { learningFails?: boolean; auditFails?: boolean;
     draft,
   });
   const deps = {
+    tableRowEvidence,
+    learnReviewedRules: async () => 0, // No booking lines in this isolated fixture.
     crypto, console: { info: () => {}, error: () => {} },
     Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },
     requireActiveCompanyReviewBookkeepingAccess: async () => 7,

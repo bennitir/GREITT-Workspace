@@ -1,7 +1,12 @@
 "use server";
+import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readingWorkSnapshot } from "@/lib/receipts/reading-work-snapshot";
-import { makeReadingDiagnostic, type ReadingAttempt } from "@/lib/receipts/reading-diagnostic";
+import { localDifferences, sourceType } from "@/lib/receipts/reading/assistance";
+import { reviewReadingFields } from "@/lib/receipts/reading/review-transaction";
+import { makeReadingDiagnostic, preserveReading, type ReadingAttempt } from "@/lib/receipts/reading-diagnostic";
+import { confirmationAction } from "@/lib/receipts/reading/confirmation";
+import { readFieldEvidence } from "@/lib/receipts/reading/field-evidence";
 import {
   assertReviewedFinancialEventRefreshAllowed,
   findReviewedLiabilityAccount,
@@ -79,7 +84,7 @@ import { isCompanyModuleEnabled } from "@/lib/core/company-modules";
 import { supabaseAdmin } from "@/lib/supabase";
 import { revalidatePath } from "next/cache";
 import { receiptInventoryText } from "@/lib/i18n/receipt-inventory";
-import { extractTextPagesFromPdfBuffer } from "@/lib/core/pdf-text";
+import { extractPdfPositions, extractTextPagesFromPdfBuffer } from "@/lib/core/pdf-text";
 import {
   getCanonicalIdentifierAliases,
   resolveCanonicalInsightEntity,
@@ -1212,7 +1217,18 @@ async function analyzeReceiptWithAIInternal(receiptId: number, options: { skipAc
     const blocked = error instanceof ReceiptAiBlocked;
     if (!attempt.reason) attempt.reason = "FAILED";
     const state = blocked ? (error.mode === "ASK" ? "AI_ASK" : error.mode === "OFF" ? "AI_OFF" : "AI_BLOCKED") : "FAILED";
-    await prisma.receipt.update({ where: { id: receiptId }, data: { readingDiagnostic: { ...makeReadingDiagnostic(attempt, state), ...(blocked ? { policyMessage: error.message } : {}) } } });
+    const prior = await prisma.receipt.findUniqueOrThrow({
+      where: { id: receiptId }, select: { readingDiagnostic: true, analysisLeaseUntil: true },
+    });
+    if (prior.analysisLeaseUntil && prior.analysisLeaseUntil.getTime() === attempt.leaseUntil?.getTime() && prior.analysisLeaseUntil.getTime() > Date.now()) {
+      await prisma.receipt.updateMany({
+        where: { id: receiptId, analysisLeaseUntil: prior.analysisLeaseUntil },
+        data: { readingDiagnostic: {
+          ...preserveReading(prior.readingDiagnostic, makeReadingDiagnostic(attempt, state)),
+          ...(blocked ? { policyMessage: error.message } : {}),
+        } },
+      });
+    }
     if (blocked) return { createdDocumentIds: [] as number[], blockedMode: error.mode, blockedMessage: error.message };
     throw error;
   } finally {
@@ -1263,6 +1279,10 @@ async function performReceiptAnalysis(
     throw new Error("Fylgiskjal fannst ekki.");
   }
 
+  const previousReview=receipt.readingDiagnostic as {review?:unknown;reviewDraft?:{corrections?:object}}|null;
+  if(previousReview?.review || Object.keys(previousReview?.reviewDraft?.corrections ?? {}).length)
+    throw new Error("Handvirk yfirferð er til staðar. Endurlestur má ekki yfirskrifa hana.");
+  attempt.leaseUntil = receipt.analysisLeaseUntil;
   const workSnapshot = await readingWorkSnapshot(prisma, receiptId);
   if (isTableFile(receipt.fileName) || tableSource(receipt.deterministicData)) {
     throw new Error("Töflufylgiskjöl eru lesin án AI. Opnaðu töfluyfirferð fylgiskjalsins.");
@@ -1642,9 +1662,20 @@ async function performReceiptAnalysis(
   // núverandi AI-leið við óbreytt.
   let deterministicBundleAnalysis: ReturnType<typeof tryParseDeterministicPageReceiptBundle> = null;
   let deterministicSinglePagePosAnalysis: ReturnType<typeof tryParseDeterministicSinglePagePosReceipt> = null;
+  let structuredAnalysis: ReturnType<typeof tryParseStructuredReceipt> = null;
+  if (sourceTextForAnalysis && recognizesStructuredReceipt(sourceTextForAnalysis)) {
+    // Preserve page boundaries using the shared PDF extractor. If extraction fails,
+    // fail closed rather than interpreting a merged multi-page receipt as one invoice.
+    const pages = extension === ".pdf"
+      ? await extractTextPagesFromPdfBuffer(sourceBuffer)
+      : [sourceTextForAnalysis];
+    structuredAnalysis = tryParseStructuredReceipt({ pages, onReview: reason => { attempt.reason = reason; } });
+    if (!structuredAnalysis) throw new Error("Lestrarsnið fannst ekki í síðum frumskjals.");
+  }
 
   if (
     extension === ".pdf" &&
+    !structuredAnalysis &&
     sourceTextForAnalysis &&
     /\bKvittun\s*nr\.?\s*[:#-]?/i.test(sourceTextForAnalysis) &&
     /\bHeildar\s+greiðsla\b/i.test(sourceTextForAnalysis)
@@ -1667,7 +1698,7 @@ async function performReceiptAnalysis(
     }
   }
 
-  const deterministicAnalysis = deterministicSinglePagePosAnalysis ??
+  const deterministicAnalysis = structuredAnalysis ?? deterministicSinglePagePosAnalysis ??
     deterministicBundleAnalysis ??
     (sourceTextForAnalysis
       ? tryParseDeterministicKontoSalesInvoice({
@@ -1684,6 +1715,13 @@ async function performReceiptAnalysis(
         })
       : null);
   const analysisSource = deterministicAnalysis?.analysisSource ?? "AI";
+  if (!deterministicAnalysis) {
+    const positions = extension === ".pdf"
+      ? await extractPdfPositions(sourceBuffer).catch(() => [])
+      : [];
+    attempt.sourceType=sourceType(extension,positions.map(page=>page.length));
+    attempt.fieldEvidence = readFieldEvidence(sourceTextForAnalysis, positions);
+  }
   const deterministicTemplateId = deterministicAnalysis?.templateId ?? null;
   attempt.template = deterministicTemplateId;
   attempt.sourceHash = receipt.sourceTextHash ?? receipt.fileHash;
@@ -2504,6 +2542,9 @@ const totalTokens = response.usage?.total_tokens ?? 0;
   const rawDocuments = Array.isArray(result.documents) ? result.documents : [];
   const dedupedDocuments = dedupeDetectedDocuments(rawDocuments);
   result.documents = dedupedDocuments.documents;
+  if(analysisSource==="AI" && attempt.fieldEvidence && rawDocuments.length===1 && rawDocuments[0]) {
+    attempt.localDifferences=localDifferences(attempt.fieldEvidence,rawDocuments[0]);
+  }
 
   const actualDocumentCount = dedupedDocuments.documents.length;
   const reportedDocumentCount = Number(result.documentCount ?? 0);
@@ -2576,14 +2617,19 @@ const inventoryModuleEnabled = await isInventoryModuleEnabled(receipt.companyId)
       throw new Error("Fylgiskjalið hefur breyst meðan lestur var í gangi. Vinna bókara er varðveitt; yfirfarðu núverandi stöðu.");
     }
 
+    const confirmedNumber = receipt.receiptNumber && await tx.auditEvent.findFirst({
+      where: { companyId: receipt.companyId, entityType: "Receipt", entityId: receiptId,
+        action: confirmationAction, afterData: { path: ["field"], equals: "number" } },
+      select: { id: true },
+    });
     await tx.receipt.update({
       where: {
         id: receiptId,
       },
 
       data: {
-        readingDiagnostic: makeReadingDiagnostic(attempt, "READ", result),
-        merchantName: result.merchantName,
+        readingDiagnostic: preserveReading(receipt.readingDiagnostic, makeReadingDiagnostic(attempt, "READ", result)),
+        merchantName: receipt.merchantName && !receipt.documentCount && !receipt.ocrText ? receipt.merchantName : result.merchantName,
         merchantKennitala: (() => {
           const detected = result.documents?.find?.(
             (item: { merchantKennitala?: string | null }) =>
@@ -2594,7 +2640,9 @@ const inventoryModuleEnabled = await isInventoryModuleEnabled(receipt.companyId)
             ? normalized
             : receipt.merchantKennitala ?? null;
         })(),
-        receiptNumber: result.receiptNumber,
+        // A partial reading may already have been corrected by the bookkeeper.
+        receiptNumber: confirmedNumber || (receipt.receiptNumber && !receipt.documentCount && !receipt.ocrText)
+          ? receipt.receiptNumber : result.receiptNumber,
         ocrConfidence: result.confidence,
         ocrText: result.summary,
         ocrStatus:
@@ -2849,6 +2897,7 @@ if (hasInvalidDate) {
                 sourceTextHash: receipt.sourceTextHash ?? null,
                 sourceTextSource: receipt.sourceTextSource ?? null,
                 canonicalExtraction: {
+                  localReadingEvidence: document.localReadingEvidence ?? null,
                   loanInfo:
                     document.loanInfo && typeof document.loanInfo === "object"
                       ? document.loanInfo
@@ -9420,10 +9469,17 @@ export async function deleteReceipt(receiptId: number) {
   });
   revalidatePath("/fylgiskjol");
 }
-export async function markReceiptReviewed(receiptId: number) {
+export async function markReceiptReviewed(receiptId: number, revision?: string, form?: FormData) {
   const companyId = await requireActiveCompanyReviewBookkeepingAccess();
   await prisma.$transaction(async (tx) => {
     await lockDocumentIdentityCompany(tx, companyId);
+    const current=await tx.receipt.findFirstOrThrow({where:{id:receiptId,companyId},select:{readingDiagnostic:true}});
+    if(form || (current.readingDiagnostic as {fieldEvidence?:unknown}|null)?.fieldEvidence) {
+      const user=await getEffectiveUser();
+      if(!user || !revision || !form) throw new Error("Endurhlaðið yfirferðinni.");
+      await reviewReadingFields(tx,companyId,user.id,receiptId,revision,form,"REVIEW");
+      return;
+    }
     // Review must not regress a receipt already approved by a concurrent post.
     const updated = await tx.receipt.updateMany({
       where: { id: receiptId, companyId, status: { not: "APPROVED" }, voucherNumber: null },

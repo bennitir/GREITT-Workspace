@@ -269,6 +269,7 @@ export default function DetectedDocumentEntriesEditor({
       approvedAt ||
       voucherNumber != null ||
       !canEdit ||
+      !canBook ||
       suggestionAttemptedDocumentRef.current === documentId
     ) {
       return;
@@ -303,6 +304,7 @@ export default function DetectedDocumentEntriesEditor({
     approvedAt,
     voucherNumber,
     canEdit,
+    canBook,
     router,
   ]);
 

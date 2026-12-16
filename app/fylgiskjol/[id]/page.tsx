@@ -1,9 +1,22 @@
-import ReceiptReadingDiagnostic from "@/components/ReceiptReadingDiagnostic";
+import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
+import ReadingSuggestions from "@/components/ReadingSuggestions";
+import ReadingReviewForm, { ReadingReviewSummary } from "@/components/ReadingReviewForm";
+import { markReceiptReviewed } from "@/app/actions/receiptActions";
+import { protectedFields,reviewDefaults,type ReviewValues } from "@/lib/receipts/reading/review-fields";
+import { saveReadingDraft, withdrawReadingHint } from "@/app/actions/readingConfirmation";
+import { loadPersonalHints } from "@/lib/receipts/reading/personal-hints";
+import { formatDocumentDate } from "@/lib/receipts/reading/core";
+import { confirmationAction } from "@/lib/receipts/reading/confirmation";
+import { createHash } from "node:crypto";
+import { extractPdfPositions } from "@/lib/core/pdf-text";
+import { readFieldEvidence } from "@/lib/receipts/reading/field-evidence";
+import { hasUnknownReceiptAmount } from "@/lib/receipts/reading/field-evidence";
+import { formatReadingDate as formatDate } from "@/lib/receipts/reading/core";
 import { getReceiptAiPolicy } from "@/lib/receipts/ai-policy";
 import { readReceiptWithExplicitAi } from "@/app/actions/receiptActions";
 
 import ActionForm, { ActionSubmitButton } from "@/components/ui/ActionForm";
-import { getCompanyAccess } from "@/lib/core/access-control";
+import { getCompanyAccess, getEffectiveUser } from "@/lib/core/access-control";
 import { createInsightJobForDocument } from "@/app/actions/insightActions";
 import DeleteDetectedDocumentButton from "@/components/DeleteDetectedDocumentButton";
 import ApproveDocumentButton from "@/components/ApproveDocumentButton";
@@ -51,7 +64,6 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import InsightJobAutoRefresh from "@/components/InsightJobAutoRefresh";
 import {
-  formatDate,
   formatNumber,
 } from "@/lib/locale";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -161,7 +173,7 @@ export default async function ReceiptPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ document?: string; insightPrivacy?: string }>;
+  searchParams: Promise<{ document?: string; insightPrivacy?: string; layout?: string }>;
 }) {
   const perfStartedAt = Date.now();
   let perfLastAt = perfStartedAt;
@@ -233,6 +245,7 @@ const canEdit = companyAccess.canWrite ?? false;
   const {
     document: documentParam,
     insightPrivacy: insightPrivacyParam,
+    layout: layoutParam,
   } = await searchParams;
   perf("params + search params");
 
@@ -248,6 +261,7 @@ const canEdit = companyAccess.canWrite ?? false;
   include: {
     company: true,
     entries: true,
+    aiBookingEntries: { select: { id: true }, take: 1 },
     aiDetectedDocuments: {
       orderBy: [{ pageNumber: "asc" }, { id: "asc" }],
       include: {
@@ -388,6 +402,7 @@ perf("trace users");
 const traceUserNameById = new Map(traceUsers.map((user) => [user.id, user.name]));
 
 const auditActionLabels: Record<string, string> = {
+  [confirmationAction]: "Staðfesti lesinn reit",
   CONFIRM_DOCUMENT_ENVIRONMENT: "Staðfesti að skjalið tilheyri þessu umhverfi",
   APPROVE_DETECTED_DOCUMENT: "Samþykkti og bókaði fylgiskjal",
   REVIEW_DETECTED_DOCUMENT: "Merkti fylgiskjal yfirfarið",
@@ -502,6 +517,27 @@ if (receipt.storagePath) {
 }
 perf("signed source URL");
 
+// Explicit read-only preview for older attempts. Never persist a GET or use AI.
+const canPreviewLayout = receipt.storagePath && receipt.fileHash &&
+  /\.pdf$/i.test(receipt.fileName ?? receipt.storagePath) &&
+  ["AI_OFF", "AI_BLOCKED", "AI_ASK", "FAILED"].includes(
+    String((receipt.readingDiagnostic as { state?: string } | null)?.state));
+let preview;
+if (canPreviewLayout && layoutParam === "1" && receipt.storagePath) {
+  try {
+    const { data } = await supabaseAdmin.storage.from("fylgiskjol").download(receipt.storagePath);
+    if (data) {
+      const bytes = Buffer.from(await data.arrayBuffer());
+      if (createHash("sha256").update(bytes).digest("hex") === receipt.fileHash) {
+        const pages = await extractPdfPositions(bytes);
+        if (pages.some(page => page.length)) preview = readFieldEvidence(receipt.sourceText, pages);
+      }
+    }
+  } catch {
+    // Preserve the previous result if storage or the PDF text layer is unavailable.
+  }
+}
+
 const moduleSettings = await getCompanyModuleSettings(receipt.companyId);
 perf("module settings");
 
@@ -591,6 +627,8 @@ const nextSelectedDocument =
     ? reviewNavigationDocuments[selectedDocumentIndex + 1]
     : null;
 
+const unknownReceiptAmount = hasUnknownReceiptAmount({ amount: receipt.amount, aiAmount: receipt.aiAmount, status: receipt.status,
+  documentCount: receipt.aiDetectedDocuments.length, entryCount: receipt.entries.length, readingDiagnostic: receipt.readingDiagnostic });
 const headerAmount =
   selectedDocument?.totalAmount ??
   receipt.aiAmount ??
@@ -603,6 +641,28 @@ const isManualBookedReceipt =
   receipt.entries.length > 0;
 
 const manualBookedDate = isManualBookedReceipt ? receipt.date : null;
+const confirmedReading = Boolean((receipt.status==="REVIEWED" && !selectedDocument) || isManualBookedReceipt || selectedDocument?.approvedAt || selectedDocument?.reviewedAt || selectedDocument?.voucherNumber != null);
+const partial = !confirmedReading && !selectedDocument && !isTableReceipt
+  ? partialReading(receipt.readingDiagnostic,receipt.sourceText,preview) : null;
+const readingStatus = confirmedReading ? "Yfirfarið af bókara"
+  : readingStateLabel(receipt.readingDiagnostic,partial,receipt.sourceText);
+const suggestions = partial && readingStatus==="Lesið að hluta" ? partial : null;
+const savedAttempt=receipt.readingDiagnostic as {sourceHash?:string;fieldEvidence?:unknown;
+  reviewDraft?:{corrections:ReviewValues};review?:{values:ReviewValues}}|null;
+const reviewedValues=receipt.status==="REVIEWED" && !selectedDocument ? savedAttempt?.review?.values : null;
+const mayReview=companyAccess.canReviewBookkeeping;
+const canRegisterField = (canPrepare || mayReview) && !preview && partial?.textExtracted &&
+  savedAttempt?.fieldEvidence===partial && savedAttempt.sourceHash &&
+  savedAttempt.sourceHash===(receipt.sourceTextHash ?? receipt.fileHash) && receipt.sourceText &&
+  receipt.status==="NEW" && receipt.voucherNumber==null && !receipt.aiApprovedAt && !receipt.analysisLeaseUntil &&
+  !receipt.entries.length && !receipt.aiDetectedDocuments.length && !receipt.aiBookingEntries.length;
+const needsHint = canPrepare && canRegisterField && (
+  (receipt.receiptNumber===null && partial.fields.number.status==="MISSING") ||
+  (receipt.date===null && partial.fields.date.status==="MISSING"));
+const hintUser = needsHint ? await getEffectiveUser() : null;
+const personal = hintUser && partial && savedAttempt?.sourceHash && receipt.sourceText
+  ? await loadPersonalHints(prisma,{companyId,userId:hintUser.id,receiptId:receipt.id,sourceHash:savedAttempt.sourceHash},
+    receipt.sourceText,partial) : [];
 
 const getNextUnresolvedDocument = (currentDocumentId: number) =>
   receipt.aiDetectedDocuments
@@ -683,7 +743,9 @@ perf("next review lookup / ready to render");
       )}
 
       <span className="font-semibold">
-        {formatNumber(headerAmount)} kr.
+        {unknownReceiptAmount && typeof suggestions?.fields.total.value==="number"
+          ? `Tillaga · ${formatNumber(suggestions.fields.total.value)} kr.`
+          : unknownReceiptAmount ? "Óþekkt fjárhæð" : `${formatNumber(headerAmount)} kr.`}
       </span>
 
       {isManualBookedReceipt && (
@@ -734,7 +796,13 @@ perf("next review lookup / ready to render");
         )}
       </div>
     </TraceDetails>
-<ReceiptReadingDiagnostic value={receipt.readingDiagnostic} sourceText={receipt.sourceText} currentAiMode={receiptAiPolicy.mode} />
+{canPreviewLayout && <div className="my-3 text-sm">
+  <Link prefetch={false} className="font-semibold text-blue-800 underline" href={`/fylgiskjol/${receipt.id}${preview ? "" : "?layout=1"}`}>
+    {preview ? "Til baka í vistaða yfirferð" : "Greina uppbyggingu PDF án vistunar"}
+  </Link>
+  {layoutParam === "1" && !preview && <p role="status">Ekki tókst að staðfesta PDF eða lesa staðsetningar. Fyrri gögn haldast.</p>}
+</div>}
+<ReceiptReadingDiagnostic preview={preview} value={receipt.readingDiagnostic} sourceText={receipt.sourceText} currentAiMode={receiptAiPolicy.mode} />
 {!isTableReceipt && !isManualBookedReceipt &&
   !receipt.aiDetectedDocuments.some(
     (document) =>
@@ -860,7 +928,7 @@ perf("next review lookup / ready to render");
               </div>
               <div>
                 <dt className="text-sm text-slate-600">Upphæð</dt>
-                <dd className="font-semibold text-slate-950">{formatNumber(receipt.amount)} kr.</dd>
+                <dd className="font-semibold text-slate-950">{unknownReceiptAmount ? "Óþekkt fjárhæð" : `${formatNumber(receipt.amount)} kr.`}</dd>
               </div>
               {receipt.merchantKennitala && (
                 <div>
@@ -879,12 +947,12 @@ perf("next review lookup / ready to render");
         ) : (
           <div className="border rounded-lg p-4">
             <h2 className="text-xl font-semibold mb-3">
-              OCR lestur
+              Skjalalestur
             </h2>
 
             <p>
               <strong>Staða:</strong>{" "}
-              {receipt.company.vatRegistered === false && receipt.ocrStatus
+              {receipt.readingDiagnostic || confirmedReading || (!receipt.ocrStatus && receipt.sourceText) ? readingStatus : receipt.company.vatRegistered === false && receipt.ocrStatus
                 ? receipt.ocrStatus
                     .replace(/\s*Athuga VSK-tímabil\.?/gi, "")
                     .trim()
@@ -907,7 +975,7 @@ perf("next review lookup / ready to render");
 
             <p className="mt-1">
               <strong>Söluaðili:</strong>{" "}
-              {receipt.merchantName ?? "Óþekktur"}
+              {receipt.merchantName ?? (suggestions ? "Óskráður · sjá tillögur" : "Óþekktur")}
             </p>
 
             {receipt.ocrText && (
@@ -987,6 +1055,9 @@ perf("next review lookup / ready to render");
         {originalFileUrl && !isTableReceipt && (
           <div className="lg:sticky lg:top-4">
             <ReceiptReviewSourceViewer
+              confirmed={confirmedReading}
+              reviewSummary={canRegisterField && partial ? <ReadingReviewSummary key={receipt.updatedAt.toISOString()} initial={reviewDefaults(partial,receipt,savedAttempt.reviewDraft?.corrections)}/> : null}
+              suggestions={suggestions && !canRegisterField ? <ReadingSuggestions value={suggestions} compact /> : null}
               sourceUrl={originalFileUrl}
               isPdf={(receipt.fileName ?? receipt.filePath ?? receipt.storagePath ?? "")
                 .toLowerCase()
@@ -1005,14 +1076,16 @@ perf("next review lookup / ready to render");
                     selectedDocument.voucherNumber == null &&
                     !selectedDocument.disposedAt
                 ),
-                dateLabel: selectedDocument?.date
+                dateLabel: !selectedDocument && receipt.date
+                  ? formatDate(receipt.date)
+                  : selectedDocument?.date
                   ? formatDate(selectedDocument.date)
                   : receipt.aiDate
                     ? formatDate(receipt.aiDate)
                     : receipt.date
                       ? formatDate(receipt.date)
                       : "Óþekkt",
-                amountLabel: `${formatNumber(
+                amountLabel: unknownReceiptAmount ? "Óþekkt fjárhæð" : `${formatNumber(
                   selectedDocument?.totalAmount ?? receipt.aiAmount ?? receipt.amount,
                 )} kr.`,
                 receiptNumber:
@@ -1047,9 +1120,21 @@ perf("next review lookup / ready to render");
           {!isManualBookedReceipt && (
             <div className="border rounded-lg p-4">
               <h2 className="text-xl font-semibold mb-3">
-                {t.gloggtSuggestion}
+                {reviewedValues?"Yfirfarið fylgiskjal":canRegisterField?"Yfirferð fylgiskjals":t.gloggtSuggestion}
               </h2>
-
+              {reviewedValues ? <ReadingReviewForm confirmed values={reviewedValues} locked={{}} revision="" />
+              : canRegisterField && partial ? <>
+                <ReadingReviewForm key={receipt.updatedAt.toISOString()} revision={receipt.updatedAt.toISOString()}
+                  values={reviewDefaults(partial,receipt,savedAttempt.reviewDraft?.corrections)}
+                  locked={protectedFields(receipt)} corrections={savedAttempt.reviewDraft?.corrections}
+                  discountPercent={partial.amounts?.discountPercent}
+                  review={mayReview?markReceiptReviewed.bind(null,receipt.id,receipt.updatedAt.toISOString()):undefined}
+                  save={!mayReview && canPrepare?saveReadingDraft.bind(null,receipt.id):undefined}/>
+                <ReadingSuggestions value={partial} detailsOnly />
+              </> : suggestions ? <>
+                {preview && <p className="mb-2 text-sm">Forskoðun úr PDF · ekki vistuð</p>}
+                <ReadingSuggestions value={suggestions} />
+              </> : <>
               <p>
                 <strong>Dagsetning:</strong>{" "}
                 {selectedDocument?.date
@@ -1067,6 +1152,20 @@ perf("next review lookup / ready to render");
                     ? `${formatNumber(receipt.aiAmount)} kr.`
                     : "Engin tillaga"}
               </p>
+              </>}
+              {partial && <div className="mt-3 space-y-3 border-t pt-3">
+                {personal.length>0 && <details><summary>Persónulegar vísbendingar</summary>
+                {personal.filter(h=>(h.field==="date"?receipt.date:receipt.receiptNumber)===null).map(h=>
+                  <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-950" key={h.field}>
+                    <strong>Persónuleg vísbending · óstaðfest</strong>
+                    <p>{h.field==="date"?"Reikningsdagur":"Reikningsnúmer"} · {h.field==="date"?formatDocumentDate(h.value):h.value}</p>
+                    <p>„{h.label}“ á línu {h.line} líkist fyrri leiðréttingum þínum hjá þessu fyrirtæki.</p>
+                    <ActionForm action={withdrawReadingHint.bind(null,receipt.id,receipt.updatedAt.toISOString(),h.field)}>
+                      <ActionSubmitButton type="submit" className="mt-1 underline">Hætta að nota þessar leiðréttingar</ActionSubmitButton>
+                    </ActionForm>
+                  </div>)}
+                </details>}
+              </div>}
             </div>
           )}
 

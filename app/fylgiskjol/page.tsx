@@ -1,3 +1,4 @@
+import { hasUnknownReceiptAmount } from "@/lib/receipts/reading/field-evidence";
 import {
   getRequestAuthContext,
   getRequestCompanyModuleSettings,
@@ -16,6 +17,7 @@ import { uiText } from "@/lib/i18n/ui";
 import PageHeader from "@/components/ui/PageHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import ReceiptBatchReader from "@/components/ReceiptBatchReader";
+import { readingStateLabel } from "@/lib/receipts/reading-diagnostic";
 import { getCompanyAccess } from "@/lib/core/access-control";
 import { originalReceiptFileName, unreadReceiptWhere } from "@/lib/receipts/unread-reading";
 
@@ -111,6 +113,7 @@ export default async function FylgiskjolPage() {
         date: true,
         aiDate: true,
         aiAmount: true,
+        _count: { select: { entries: true } },
         merchantName: true,
         readingDiagnostic: true,
         description: true,
@@ -141,7 +144,7 @@ export default async function FylgiskjolPage() {
     title: string;
     companyName: string;
     date: Date | null;
-    amount: number;
+    amount: number | null;
     statusText: string;
     duplicateVoucherNumber: number | null;
   };
@@ -155,7 +158,7 @@ export default async function FylgiskjolPage() {
       title: document.merchantName ?? t.unknownDocument,
       companyName: document.receipt.company.name,
       date: document.date,
-      amount: document.totalAmount ?? 0,
+      amount: document.totalAmount,
       statusText: document.needsAttentionAt
         ? "NEEDS_ATTENTION"
         : document.reviewedAt
@@ -173,7 +176,7 @@ export default async function FylgiskjolPage() {
       title: receipt.merchantName ?? receipt.description,
       companyName: receipt.company.name,
       date: receipt.aiDate ?? receipt.date,
-      amount: receipt.aiAmount ?? receipt.amount,
+      amount: hasUnknownReceiptAmount({ ...receipt, documentCount: 0, entryCount: receipt._count.entries }) ? null : receipt.aiAmount ?? receipt.amount,
       statusText:
         receipt.status === "REVIEWED"
           ? "Yfirfarið"
@@ -256,7 +259,7 @@ export default async function FylgiskjolPage() {
           </div>
 
           <div className="text-right font-semibold">
-            {formatNumber(item.amount)} kr.
+            {item.amount === null ? "Óþekkt fjárhæð" : `${formatNumber(item.amount)} kr.`}
           </div>
 
           <div className={`font-semibold ${statusClass}`}>
@@ -302,7 +305,7 @@ export default async function FylgiskjolPage() {
         </a>
       </div>
 
-      <ReceiptBatchReader key={companyId} companyId={companyId} canRead={access.canPrepareBookkeeping} receipts={unreadReceipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", diagnostic: receipt.readingDiagnostic }))} />
+      <ReceiptBatchReader key={companyId} companyId={companyId} canRead={access.canPrepareBookkeeping} receipts={unreadReceipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", readingLabel: receipt.readingDiagnostic ? readingStateLabel(receipt.readingDiagnostic) : undefined }))} />
 
       <div className="space-y-8">
         {needsReviewItems.length > 0 && (

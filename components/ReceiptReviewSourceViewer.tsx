@@ -207,12 +207,18 @@ export default function ReceiptReviewSourceViewer({
   isPdf,
   language,
   info,
+  suggestions,
+  reviewSummary,
+  confirmed,
   compact = false,
 }: {
   sourceUrl: string;
   isPdf: boolean;
   language: UiLanguage;
   info: ReviewInfo;
+  suggestions?: React.ReactNode;
+  reviewSummary?: React.ReactNode;
+  confirmed?: boolean;
   compact?: boolean;
 }) {
   const labels = copy[language] ?? copy.is;
@@ -771,6 +777,11 @@ export default function ReceiptReviewSourceViewer({
             </div>
 
             <div className="max-h-[370px] overflow-y-auto p-3 text-sm text-slate-800">
+              {reviewSummary ?? <>
+              {suggestions}
+              {(suggestions || confirmed) && <p className="mb-2 mt-3 border-t pt-2 font-semibold">
+                {confirmed ? "Staðfest gildi bókara" : "Skráð gildi"}
+              </p>}
               <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5">
                 <dt className="text-slate-500">{labels.merchant}</dt>
                 <dd className="min-w-0 font-semibold text-slate-950">
@@ -857,6 +868,7 @@ export default function ReceiptReviewSourceViewer({
                   </>
                 )}
               </dl>
+              </>}
 
               <div className="mt-3 border-t border-slate-200 pt-2.5">
                 <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">{labels.booking}</div>

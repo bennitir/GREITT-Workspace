@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import { OLIS_TEMPLATE, tryParseOlisReceipt } from "./olis";
+import { DETAILED_TEMPLATE } from "./reading/detailed-layout";
+import { tryParseStructuredReceipt } from "./reading/detailed-reader";
 
 import { extractTextFromPdfBuffer } from "@/lib/core/pdf-text";
 import { inspectCanonicalReceiptKnowledge } from "@/lib/insight/reconciliation";
@@ -1172,6 +1175,12 @@ export function extractDeterministicPurchaseLinesForTemplate(
   pageText: string,
   templateId: string | null | undefined,
 ): PurchaseLineLike[] {
+  if (templateId === OLIS_TEMPLATE) {
+    return tryParseOlisReceipt({ pages: [pageText] })?.result.documents[0]?.purchaseLines ?? [];
+  }
+  if (templateId === DETAILED_TEMPLATE) {
+    return tryParseStructuredReceipt({ pages: [pageText] })?.result.documents[0]?.purchaseLines ?? [];
+  }
   if (templateId === "LABELED_PURCHASE_INVOICE_V1") {
     return extractDeterministicLabeledPurchaseInvoiceLines(pageText);
   }
@@ -1864,6 +1873,13 @@ export function dedupeDetectedDocuments<T extends DetectedDocumentLike>(
 }
 
 export function shouldRunDeepInsight(document: DetectedDocumentLike) {
+  const metadata = document.extractionMetadata;
+  if (metadata && typeof metadata === "object" &&
+    [OLIS_TEMPLATE, DETAILED_TEMPLATE].includes(String((metadata as Record<string, unknown>).deterministicTemplateId))) {
+    // Structured local review belongs to the bookkeeper. Do not turn a partial local
+    // result into an automatic paid second read, including in AUTO mode.
+    return false;
+  }
   const type = String(document.documentType ?? "UNKNOWN");
   const role = String(document.documentRole ?? "REVIEW");
   const disposition = String(document.disposition ?? "");

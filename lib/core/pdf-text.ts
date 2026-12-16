@@ -1,4 +1,4 @@
-import { extractText } from "unpdf";
+import { extractText, extractTextItems } from "unpdf";
 
 /**
  * Les textalag úr PDF-buffer án þess að senda skjalið til AI
@@ -42,4 +42,14 @@ export async function extractTextPagesFromPdfBuffer(
   return Array.isArray(text)
     ? text.map((page) => String(page ?? ""))
     : [String(text ?? "")];
+}
+
+export type PdfCell = { str: string; x: number; y: number; width: number; height: number };
+
+/** PDF points, bottom-left origin. Keep original run order separately from visual order. */
+export async function extractPdfPositions(buffer: Buffer | Uint8Array): Promise<PdfCell[][]> {
+  const { items } = await extractTextItems(new Uint8Array(buffer));
+  return items.map(page => page.filter(item => item.str.trim()).map(
+    ({ str, x, y, width, height }) => ({ str, x, y, width, height })
+  ));
 }

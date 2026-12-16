@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { readingStateLabel } from "@/lib/receipts/reading-diagnostic";
 import { requireActiveCompanyPrepareBookkeepingAccess } from "@/lib/core/access-control";
 import { originalReceiptFileName, unreadReceiptWhere, type UnreadReceipt } from "@/lib/receipts/unread-reading";
 
@@ -13,5 +14,5 @@ export async function listUnreadReceipts(expectedCompanyId: number): Promise<Unr
     select: { id: true, fileName: true, status: true, readingDiagnostic: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return receipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", diagnostic: receipt.readingDiagnostic }));
+  return receipts.map(receipt => ({ id: receipt.id, fileName: originalReceiptFileName(receipt.fileName), attention: receipt.status === "NEEDS_ATTENTION", readingLabel: receipt.readingDiagnostic ? readingStateLabel(receipt.readingDiagnostic) : undefined }));
 }
