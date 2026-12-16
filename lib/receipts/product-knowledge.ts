@@ -358,12 +358,13 @@ export async function learnGlobalProductKnowledgeFromReview(
 
   // Ef bókunin er sundurliðuð í fleiri en eitt merkingarlegt samhengi getum
   // við ekki vitað hvaða vörulína á við hvaða kostnaðarlið. Þá lærum við ekki.
-  if (contexts.length !== 1) return { learned: 0 };
+  if (contexts.length !== 1 || accounts.filter(a => a.type === "EXPENSE" || a.entryRole === "EXPENSE").some(a => inferReceiptContextFromAccount(a) === "UNKNOWN")) return { learned: 0 };
   const context = contexts[0];
 
   let learned = 0;
 
   for (const line of purchaseLines) {
+    if (!line.lineTotal || line.lineTotal < 0) continue;
     const canonicalKey = buildGlobalProductCanonicalKey(line.description);
     if (!canonicalKey) continue;
 
@@ -489,6 +490,16 @@ export async function learnGlobalProductKnowledgeFromReview(
  * fær aðeins að nýta þekkingu sem hefur orðið ACTIVE með sjálfstæðum
  * staðfestingum. Engin fjárhæð, bókunarlykill eða fyrirtækjaupplýsing lekur.
  */
+export async function productKindsForCompany(companyId: number, keys: string[]) {
+  const rows = keys.length ? await prisma.globalProductKnowledge.findMany({
+    where: { canonicalKey: { in: [...new Set(keys)] } },
+    select: { canonicalKey: true, productKind: true, status: true,
+      evidence: { where: { companyId }, take: 1, select: { id: true } } },
+  }) : [];
+  return new Map(rows.filter(r => r.status === "ACTIVE" || (r.status === "CANDIDATE" && r.evidence.length > 0))
+    .map(r => [r.canonicalKey, r]));
+}
+
 export async function inferReceiptContextFromGlobalProductKnowledge(params: {
   companyId: number;
   extractionMetadata: unknown;
@@ -506,26 +517,7 @@ export async function inferReceiptContextFromGlobalProductKnowledge(params: {
     return { context: "UNKNOWN", source: "NONE", matchedProductCount: 0 };
   }
 
-  const knowledgeRows = await prisma.globalProductKnowledge.findMany({
-    where: { canonicalKey: { in: [...new Set(keyedLines.map((item) => item.key))] } },
-    select: {
-      id: true,
-      canonicalKey: true,
-      productKind: true,
-      status: true,
-      evidence: {
-        where: { companyId: params.companyId },
-        take: 1,
-        select: { id: true },
-      },
-    },
-  });
-
-  const usable = new Map(
-    knowledgeRows
-      .filter((row) => row.status === "ACTIVE" || row.evidence.length > 0)
-      .map((row) => [row.canonicalKey, row]),
-  );
+  const usable = await productKindsForCompany(params.companyId, keyedLines.map(item => item.key));
 
   const matchedKinds = keyedLines
     .map((item) => usable.get(item.key)?.productKind ?? null)

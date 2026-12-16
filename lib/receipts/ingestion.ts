@@ -1,3 +1,4 @@
+import { readCardPayment } from "./reading/core";
 import crypto from "crypto";
 import { OLIS_TEMPLATE, tryParseOlisReceipt } from "./olis";
 import { DETAILED_TEMPLATE } from "./reading/detailed-layout";
@@ -673,26 +674,6 @@ function findReceiptBundleMerchant(pageText: string) {
       merchantKennitala && /^\d{10}$/.test(merchantKennitala)
         ? merchantKennitala
         : null,
-  };
-}
-
-function findReceiptBundlePaymentInfo(pageText: string) {
-  const match = pageText.match(
-    /Greiðslukort\s+(VISA|MASTERCARD|MAESTRO|AMEX|AMERICAN\s+EXPRESS)\s+([0-9X* -]*?\d{4})(?=\s+[0-9][0-9.\s]*,[0-9]{2}\b)/i,
-  );
-  if (!match) return null;
-
-  const rawCardReference = normalizeWhitespace(match[2]);
-  const compactCardReference = rawCardReference.replace(/[^0-9X*]/gi, "");
-  const lastFourMatch = compactCardReference.match(/(\d{4})$/);
-  const network = normalizeWhitespace(match[1].toUpperCase());
-
-  return {
-    method: "CARD" as const,
-    rawLabel: `Greiðslukort ${network} ${rawCardReference}`,
-    network: network || null,
-    lastFour: lastFourMatch?.[1] ?? null,
-    source: "DOCUMENT_TEXT" as const,
   };
 }
 
@@ -1394,7 +1375,8 @@ function parseDeterministicReceiptBundlePage(
   const receiptNumber = receiptNumberMatch?.[1]?.trim() ?? null;
   const date = dateMatch ? parseIcelandicDateToIso(dateMatch[1]) : null;
   const totalAmount = totalMatch ? parseIcelandicAmount(totalMatch[1]) : null;
-  const paymentInfo = findReceiptBundlePaymentInfo(text);
+  const card = readCardPayment(text, totalAmount);
+  const paymentInfo = card?.verified ? card : null;
 
   const hasMerchantIdentity = Boolean(
     seller.merchantName || seller.merchantKennitala,

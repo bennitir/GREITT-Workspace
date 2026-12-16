@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { readCanonicalPurchaseLines } from "./product-knowledge";
-import { learnDecisions, ruleRecord, ruleScope, type AvailableDecision, type HistoricalRuleSource, type RuleAccount } from "./confirmed-rules";
+import { settlementIdentity, learnDecisions, ruleRecord, ruleScope, type AvailableDecision, type HistoricalRuleSource, type RuleAccount } from "./confirmed-rules";
 
 const sourceSelect = {
   id: true, receiptId: true, merchantName: true, summary: true, totalAmount: true,
@@ -35,11 +35,28 @@ const fingerprint = (value: unknown) => createHash("sha256").update(stable(value
 
 // Read-only derivation from final, actor-attributed bookings. Never use a
 // suggestion audit or AccountingPattern as evidence of the bookkeeper's choice.
+// A masked card is supporting evidence only, never a payment confirmation.
+export function consistentCardAccount(rows: { account: string | null }[], accounts: RuleAccount[]) {
+  const account = rows[0]?.account;
+  if (!account || rows.length < 2 || rows.some(r => r.account !== account)) return null;
+  return accounts.some(a => a.number === account && a.isActive !== false &&
+    a.type === "SHORT_TERM_LIABILITY" && a.entryRole === "GENERAL") ? account : null;
+}
+
+export function singleBalancedCredit(entries: Source["bookingEntries"], total: number) {
+  const credits = entries.filter(e => e.credit > 0);
+  if (total <= 0 || credits.length !== 1 || credits[0].credit !== total ||
+    entries.some(e => e.credit < 0 || e.debit < 0 || (e.debit > 0 && e.account === credits[0].account)) ||
+    entries.reduce((n, e) => n + e.debit, 0) !== total) return null;
+  return credits[0].account;
+}
+
 export async function deriveHistoricalDecisions(db: Pick<Prisma.TransactionClient, "aiDetectedDocument" | "auditEvent" | "accountingPattern">,
-  input: { companyId: number; documentIds: number[]; scope: string; accounts: RuleAccount[] }) {
+  input: { companyId: number; documentIds: number[]; scope: string; card?: string | null; accounts: RuleAccount[] }) {
   const existing = await db.accountingPattern.findMany({ where: { companyId: input.companyId,
     patternType: "CONFIRMED_DECISION_V1", OR: [{ matchKey: input.scope }, { matchKey: { startsWith: `${input.scope}|` } }] },
-    select: { decisionRole: true, matchKey: true, status: true } });
+    select: { decisionRole: true, matchKey: true, status: true, valueData: true,
+      evidence: { orderBy: { id: "desc" }, take: 1, select: { action: true } } } });
   const docs = await db.aiDetectedDocument.findMany({ where: {
     id: { in: input.documentIds }, receipt: { companyId: input.companyId },
     approvedAt: { not: null }, voucherNumber: { not: null }, reviewedAt: { not: null },
@@ -48,13 +65,17 @@ export async function deriveHistoricalDecisions(db: Pick<Prisma.TransactionClien
   const eligible = docs.filter(d => d.receipt.companyId === input.companyId && d.approvedAt &&
     d.reviewedAt && d.voucherNumber != null && !d.disposedAt && !d.duplicateMarkedAt &&
     d.reviewedContentRevision === d.contentRevision &&
-    ruleScope(d.merchantName ?? "", readCanonicalPurchaseLines(d.extractionMetadata)) === input.scope);
+    ((input.card && settlementIdentity(d.extractionMetadata, d.totalAmount ?? 0) === input.card) ||
+      ruleScope(d.merchantName ?? "", readCanonicalPurchaseLines(d.extractionMetadata)) === input.scope));
   const ids = eligible.map(d => d.id);
   const audits = ids.length ? await db.auditEvent.findMany({ where: { companyId: input.companyId, source: "USER", userId: { not: null },
     OR: [
       { action: "BOOK_RECEIPT", parentEntityType: "AiDetectedDocument", parentEntityId: { in: ids } },
       { action: "SET_VAT_DEDUCTION_PERCENT", entityType: "AiDetectedDocument", entityId: { in: ids } },
     ] }, orderBy: { id: "desc" } }) : [];
+  const unknownPayments: { account: string | null; source: HistoricalRuleSource }[] = [];
+  const cardPayments: typeof unknownPayments = [];
+  const conflicts = new Set<string>(existing.filter(e => e.status === "CONFLICT").map(e => e.decisionRole));
   const groups = new Map<string, AvailableDecision[]>();
   for (const doc of eligible) {
     const book = audits.find(a => {
@@ -80,13 +101,28 @@ export async function deriveHistoricalDecisions(db: Pick<Prisma.TransactionClien
     const source: HistoricalRuleSource = { documentId: doc.id, receiptId: doc.receiptId, companyId: input.companyId,
       contentRevision: doc.contentRevision, bookAuditId: book.id, userId: book.userId, approvedAt: doc.approvedAt!.toISOString(),
       vatAuditId: vatAudit?.id ?? null, fingerprint: fingerprint(sourceFacts), facts: sourceFacts };
+    if (input.card && settlementIdentity(doc.extractionMetadata, doc.totalAmount ?? 0) === input.card)
+      cardPayments.push({ account: singleBalancedCredit(doc.bookingEntries, doc.totalAmount ?? 0), source });
+    if (ruleScope(doc.merchantName ?? "", readCanonicalPurchaseLines(doc.extractionMetadata)) !== input.scope) continue;
     const decisions = learnDecisions({ merchant: doc.merchantName ?? "", lines: readCanonicalPurchaseLines(doc.extractionMetadata),
       accounts: input.accounts, entries: doc.bookingEntries, total: doc.totalAmount ?? 0, summary: doc.summary,
       metadata: { ...metadata, vatDeduction: vatAudit ? vat : null } });
+    // Missing payment details are never evidence of a bank or card identity.
+    // Keep a consensus hint separate from durable payment rules.
+    const credits = doc.bookingEntries.filter(e => e.credit > 0);
+    const credit = credits.length === 1 && credits[0].credit === doc.totalAmount && !credits[0].debit
+      && decisions.some(d => d.role === "COST_ACCOUNT") &&
+      ruleRecord(metadata.canonicalExtraction).paymentInfo == null ? credits[0] : null;
+    unknownPayments.push({ account: credit?.account ?? null, source });
     for (const d of decisions) {
       // Any persisted decision, including a rejection, owns its scope. History
       // may supply missing decisions, never undo a later explicit disposition.
-      if (existing.some(e => e.decisionRole === d.role && e.matchKey === d.key)) continue;
+      const persisted = existing.find(e => e.decisionRole === d.role && e.matchKey === d.key);
+      if (persisted) {
+        if (persisted.status === "ACTIVE" && persisted.evidence[0]?.action === "DERIVED_FROM_BOOKED" &&
+          stable(persisted.valueData) !== stable(d.value)) conflicts.add(d.role);
+        continue;
+      }
       const key = `${d.role}:${d.key}`;
       const rows = groups.get(key) ?? [];
       rows.push({ ...d, id: null, evidenceId: null, updatedAt: source.approvedAt,
@@ -94,20 +130,30 @@ export async function deriveHistoricalDecisions(db: Pick<Prisma.TransactionClien
       groups.set(key, rows);
     }
   }
-  const decisions: AvailableDecision[] = [], conflicts: string[] = [];
+  const decisions: AvailableDecision[] = [];
   for (const [key, rows] of groups) {
-    if (new Set(rows.map(r => stable(r.value))).size !== 1) { conflicts.push(key); continue; }
+    if (new Set(rows.map(r => stable(r.value))).size !== 1) { conflicts.add(key.split(":")[0]); continue; }
     decisions.push({ ...rows[0], historicalSources: rows.flatMap(r => r.historicalSources ?? []) });
   }
-  return { decisions, conflicts, governed: existing.length > 0 || decisions.length > 0 || conflicts.length > 0 };
+  const account = unknownPayments[0]?.account;
+  const settlementHint = account && new Set(unknownPayments.map(p => p.source.receiptId)).size >= 2 &&
+    unknownPayments.every(p => p.account === account) &&
+    !existing.some(e => e.decisionRole === "SETTLEMENT_ACCOUNT") &&
+    input.accounts.some(a => a.number === account && a.isActive !== false && a.type === "ACCOUNTS_PAYABLE")
+    ? { account, sources: unknownPayments.map(p => p.source) } : null;
+  const cardAccount = input.card && !existing.some(e => e.decisionRole === "SETTLEMENT_ACCOUNT" && e.matchKey === `${input.scope}|${input.card}`)
+    ? consistentCardAccount(cardPayments, input.accounts) : null;
+  const cardHint = cardAccount ? { account: cardAccount, sources: cardPayments.map(p => p.source) } : null;
+  return { decisions, cardHint, conflicts: [...conflicts], settlementHint,
+    governed: existing.length > 0 || decisions.length > 0 || conflicts.size > 0 };
 }
 
 // Materialize only the decisions actually used, atomically with the new draft.
 // Batch writes avoid per-rule round trips; no source booking or old pattern is updated.
 export async function preserveHistoricalDecisions(tx: Prisma.TransactionClient, companyId: number, actorId: number,
-  used: AvailableDecision[]): Promise<AvailableDecision[]> {
+  used: AvailableDecision[], supportingSources: HistoricalRuleSource[] = []): Promise<AvailableDecision[]> {
   const historical = used.filter(d => d.id === null && d.historicalSources?.length);
-  const sources = [...new Map(used.flatMap(d => d.historicalSources ?? []).map(s => [s.documentId, s])).values()];
+  const sources = [...new Map([...supportingSources, ...used.flatMap(d => d.historicalSources ?? [])].map(s => [s.documentId, s])).values()];
   if (!sources.length) return used;
   const current = await tx.aiDetectedDocument.findMany({ where: { id: { in: sources.map(s => s.documentId) }, receipt: { companyId } }, select: sourceSelect });
   for (const source of sources) {

@@ -1,4 +1,4 @@
-import { icelandicNumberPattern as numberPattern, parseIcelandicNumber as number, printedPrecision as precision, parseDocumentDate as date, productTolerance, comparePrintedValue } from "./core";
+import { readCardPayment, icelandicNumberPattern as numberPattern, parseIcelandicNumber as number, printedPrecision as precision, parseDocumentDate as date, productTolerance, comparePrintedValue } from "./core";
 import { readSupplier, isOlisText } from "./suppliers";
 import { findDetailedHeader, recognizesDetailedLayout, DETAILED_TEMPLATE, OLIS_TEMPLATE, type NumericColumn } from "./detailed-layout";
 
@@ -118,7 +118,7 @@ function parsePage(text: string, pageNumber: number, templateId: string) {
     documentRole: statement ? "SUPPORTING" : valid ? "BOOKABLE" : "REVIEW",
     classificationConfidence: valid || statement ? 1 : 0.5,
     environmentReviewRequired: false, environmentReviewReason: null,
-    loanInfo: null, insuranceInfo: null, insurancePolicies: [], paymentSchedule: null, paymentInfo: null,
+    loanInfo: null, insuranceInfo: null, insurancePolicies: [], paymentSchedule: null, paymentInfo: statement ? null : readCardPayment(normalized, totalAmount),
     purchaseLines, bookingEntries: [], pageNumber,
     localReadingEvidence: { parser: templateId, schemaVersion: 1, supplier, transactionDate, source: { kind: "DOCUMENT_TEXT", pageNumber },
       columns: header?.columns ?? [], semantics: { priceIncludesVat: true, discountKind: "AMOUNT_INCLUDING_VAT", totalsColumns: !printedTotals ? [] : printedTotals.quantity === null ? ["net", "vat", "total"] : ["quantity", "discount", "net", "vat", "total"] }, validation: valid ? "RECONCILED" : "REVIEW",

@@ -50,14 +50,17 @@ export default function ReceiptReadingDiagnostic({ value, sourceText, currentAiM
     {typeof data.durationMs === "number" && <p className="text-sm text-slate-600">Tími: {(data.durationMs / 1000).toFixed(1)} sek. AI-köll: {String(data.calls ?? 0)}. AI-upphleðslur: {String(data.uploads ?? 0)}. {data.costIsk === 0 ? "Kostnaður: 0 kr." : "Kostnaður: sjá AI-notkun; óstaðfest svör geta kostað."}</p>}
     </div>
     {partialFields && <ReadingFieldEvidence value={partialFields} stored={!preview && partialFields===data.fieldEvidence} />}
-    {Array.isArray(data.previousReadings) && data.previousReadings.map((prior,i)=>
-      <details key={i}><summary className="cursor-pointer">Fyrri tilraun {i+1} · {readingStateLabel(prior)} · {typeof prior?.finishedAt==="string" ? formatDocumentDate(prior.finishedAt.slice(0,10))+" "+prior.finishedAt.slice(11,19) : ""}</summary>
+    {hasReadingEvidence && <ReadingEvidence value={readingDocuments} />}
+    {Array.isArray(data.previousReadings) && data.previousReadings.length>0 && <details className="mt-3 border-t pt-2">
+      <summary className="cursor-pointer font-semibold">Lestrarsaga sama fylgiskjals · eldri tilraunir ({data.previousReadings.length})</summary>
+      {[...data.previousReadings].reverse().map((prior,i)=>
+      <details key={i}><summary className="cursor-pointer">Eldri lestur · {i+1} · {readingStateLabel(prior)} · {typeof prior?.finishedAt==="string" ? formatDocumentDate(prior.finishedAt.slice(0,10))+" "+prior.finishedAt.slice(11,19) : ""}</summary>
         {prior?.fieldEvidence?.fields && <ReadingFieldEvidence value={prior.fieldEvidence} stored />}
         <ReadingEvidence value={prior?.readingDocuments ?? prior?.olisDocuments} />
       </details>)}
+    </details>}
     <details><summary className="cursor-pointer font-semibold">Frumtexti úr PDF</summary><pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-sm">{sourceText || "Ekkert vistað PDF-textalag. Frumskjalið er áfram tiltækt."}</pre></details>
     <p className="text-sm text-slate-600">Frumtexti er heimild; lestur og AI-samantekt eru túlkun. Sannprófun lesara og AI-öryggistala koma ekki í stað staðfestingar bókara.</p>
-    {hasReadingEvidence && <ReadingEvidence value={readingDocuments} />}
     </details>
   </section>;
 }

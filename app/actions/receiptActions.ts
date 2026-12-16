@@ -73,7 +73,8 @@ import path from "path";
 import os from "os";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { applyDecisions, canTeachAllCostLines, isCostAccount, readConfirmedVatBasis, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
+import { readCardPayment } from "@/lib/receipts/reading/core";
+import { settlementIdentity, applyDecisions, canTeachAllCostLines, isCostAccount, readConfirmedVatBasis, ruleRecord, ruleScope } from "@/lib/receipts/confirmed-rules";
 import { learnReviewedRules, loadReviewedRules } from "@/lib/receipts/confirmed-rule-repository";
 import { deriveHistoricalDecisions, preserveHistoricalDecisions } from "@/lib/receipts/historical-accounting-decisions";
 import { replaceBookingSuggestionStatus } from "@/lib/receipts/booking-suggestion-summary";
@@ -97,6 +98,7 @@ import {
   globalProductCanonicalKeysEquivalent,
   inferReceiptContextFromAccount,
   inferReceiptContextFromGlobalProductKnowledge,
+  productKindsForCompany,
   learnGlobalProductKnowledgeFromReview,
   readCanonicalPurchaseLines,
 } from "@/lib/receipts/product-knowledge";
@@ -5170,6 +5172,7 @@ function classifyDeterministicReceiptContext(pageText: string): DeterministicRec
     /\bpylsa/,
     /\bsamloka/,
     /\bkaffi\b/,
+    /\b(orkudrykk|gosdrykk|avaxtasaf|samlok|veitingar)/,
     /\bmaltid/,
     /\bkjukling/,
     /\bpizza\b/,
@@ -5240,13 +5243,14 @@ function readCanonicalCardIdentity(extractionMetadata: unknown) {
   );
   const paymentInfo = receiptSuggestionJsonRecord(canonicalExtraction?.paymentInfo);
 
+  if (paymentInfo?.method !== "CARD" || paymentInfo.verified === false) return null;
   const network =
     typeof paymentInfo?.network === "string"
       ? normalizeAccountingPatternPart(paymentInfo.network)
       : "";
   const lastFour =
     typeof paymentInfo?.lastFour === "string"
-      ? paymentInfo.lastFour.replace(/\D/g, "").slice(-4)
+      ? paymentInfo.lastFour
       : "";
 
   if (!network || !/^\d{4}$/.test(lastFour)) return null;
@@ -5269,9 +5273,17 @@ function accountSemanticallyMatchesReceiptContext(
  * kemur aðeins inn þegar nákvæm kortategund + síðustu fjórir stafir passa við
  * áður staðfesta greiðslulínu hjá sama fyrirtæki. Ekkert AI-kall fer fram hér.
  */
-export async function applyConfirmedBookingSuggestions(
+export async function applyConfirmedBookingSuggestions(documentId: number) {
+  return buildConfirmedBookingSuggestion(documentId);
+}
+
+// Only the authenticated rebuild action can supply a replacement transaction.
+async function buildConfirmedBookingSuggestion(
   documentId: number,
-  options?: { refreshCurrentPurchaseLines?: boolean },
+  rebuild?: {
+    revision: number;
+    replace: (save: (tx: Prisma.TransactionClient) => Promise<void>) => Promise<void>;
+  },
 ) {
   const document = await prisma.aiDetectedDocument.findUnique({
     where: { id: documentId },
@@ -5297,7 +5309,11 @@ export async function applyConfirmedBookingSuggestions(
 
   if (
     document.documentRole !== "BOOKABLE" ||
-    document.bookingEntries.length > 0 ||
+    (rebuild ? document.contentRevision !== rebuild.revision :
+      document.bookingEntries.length > 0 || document.contentRevision !== 1) ||
+    document.duplicateMarkedAt || document.disposition ||
+    tableRowEvidence(document.extractionMetadata) ||
+    ruleRecord(ruleRecord(document.extractionMetadata).vatDeduction).source === "USER_CONFIRMED" ||
     document.reviewedAt ||
     document.reviewedContentRevision != null ||
     document.approvedAt ||
@@ -5330,7 +5346,7 @@ export async function applyConfirmedBookingSuggestions(
   let learnedProductMatchCount = 0;
 
   const refreshCurrentPurchaseLines =
-    options?.refreshCurrentPurchaseLines === true && document.pageNumber != null;
+    Boolean(rebuild) && document.pageNumber != null;
   const currentMetadataRecord =
     receiptSuggestionJsonRecord(workingExtractionMetadata) ?? {};
   const currentCanonicalExtraction =
@@ -5401,6 +5417,8 @@ export async function applyConfirmedBookingSuggestions(
             deterministicReceiptContext: context,
             canonicalExtraction: {
               ...canonicalExtraction,
+              ...(sibling.id === document.id && !canonicalExtraction.paymentInfo
+                ? { paymentInfo: readCardPayment(pageText, document.totalAmount) } : {}),
               purchaseLines,
               purchaseLineParserVersion:
                 parsedPurchaseLines.length > 0
@@ -5410,7 +5428,7 @@ export async function applyConfirmedBookingSuggestions(
           });
           metadataByDocumentId.set(sibling.id, nextMetadata);
 
-          if (!sibling.reviewedAt && !sibling.approvedAt && sibling.voucherNumber == null) await tx.aiDetectedDocument.update({
+          if (!rebuild && !sibling.reviewedAt && !sibling.approvedAt && sibling.voucherNumber == null) await tx.aiDetectedDocument.update({
             where: { id: sibling.id },
             data: { extractionMetadata: nextMetadata },
           });
@@ -5444,7 +5462,9 @@ export async function applyConfirmedBookingSuggestions(
     }
   }
 
-  const currentCard = readCanonicalCardIdentity(workingExtractionMetadata);
+  const amount = Number(document.totalAmount ?? 0);
+  const identity = settlementIdentity(workingExtractionMetadata, amount);
+  const currentCard = identity?.startsWith("card:") ? readCanonicalCardIdentity(workingExtractionMetadata) : null;
   const currentMerchant = normalizeAccountingPatternPart(document.merchantName);
   const currentDeterministicTemplateId = readDeterministicTemplateId(
     workingExtractionMetadata,
@@ -5471,7 +5491,7 @@ export async function applyConfirmedBookingSuggestions(
   // Nýleg yfirfarin skjöl gefa almenna fyrirtækjasögu, en í safnskjali þarf
   // einnig að tryggja að eldri yfirfarnar systursíður detti ekki út bara vegna
   // almenns `take`-marks. Þetta er enn fyrirtækjasértæk saga, ekki sérkóði.
-  const [recentPriorDocuments, siblingPriorDocuments] = await Promise.all([
+  const [recentPriorDocuments, siblingPriorDocuments, bookedMerchantIds] = await Promise.all([
     prisma.aiDetectedDocument.findMany({
       where: {
         id: { not: document.id },
@@ -5495,6 +5515,18 @@ export async function applyConfirmedBookingSuggestions(
       orderBy: { reviewedAt: "desc" },
       select: priorDocumentSelect,
     }),
+    // The general product window must not hide older final merchant bookings.
+    document.merchantName && readCanonicalPurchaseLines(workingExtractionMetadata).length
+      ? prisma.aiDetectedDocument.findMany({
+          where: {
+            id: { not: document.id }, receipt: { companyId: document.receipt.companyId },
+            merchantName: { equals: document.merchantName.trim(), mode: "insensitive" },
+            reviewedAt: { not: null }, approvedAt: { not: null }, voucherNumber: { not: null },
+            disposedAt: null, duplicateMarkedAt: null,
+          },
+          select: { id: true },
+        })
+      : [],
   ]);
 
   const priorDocuments = [
@@ -5823,6 +5855,30 @@ export async function applyConfirmedBookingSuggestions(
     }
   }
 
+  const kinds = await productKindsForCompany(document.receipt.companyId, currentProductKeys);
+  const lineContexts = new Map(currentProductLines.map(({ line, canonicalKey }) => {
+    const kind = kinds.get(canonicalKey)?.productKind;
+    const signal = classifyDeterministicReceiptContext(line.description);
+    const learned = kind === "CONSUMABLE" ? "FOOD_SERVICE" : kind === "FUEL" ? "FUEL" : "UNKNOWN";
+    const context: DeterministicReceiptContext = !kind ? signal :
+      signal === "UNKNOWN" || signal === learned ? learned : "UNKNOWN";
+    return [canonicalKey, context];
+  }));
+  const contextChoices = await Promise.all([...new Set([...lineContexts.values(), currentContext])]
+    .filter(context => context !== "UNKNOWN").map(async context => {
+      const pattern = await prisma.accountingPattern.findUnique({
+        where: { companyId_patternType_decisionRole_matchKey: {
+          companyId: document.receipt.companyId, patternType: "ACCOUNT_SELECTION",
+          decisionRole: "EXPENSE_ACCOUNT", matchKey: `context:${context}`,
+        } }, include: { targetAccount: true },
+      });
+      const matching = document.receipt.company.accounts.filter(a => a.isActive && isCostAccount(a) &&
+        accountSemanticallyMatchesReceiptContext(a, context));
+      const account = pattern ? (pattern.status === "ACTIVE" && pattern.confidence >= 0.6
+        ? matching.find(a => a.number === pattern.targetAccount?.number) : null)
+        : matching.length === 1 ? matching[0] : null;
+      return { context, pattern, account };
+    }));
   const productDebitSuggestions = currentProductLines.flatMap(
     ({ line, canonicalKey }) => {
       if (line.lineTotal == null || !(line.lineTotal > 0)) return [];
@@ -5836,11 +5892,11 @@ export async function applyConfirmedBookingSuggestions(
       const historicalAccount = historicalAccountNumber
         ? accountByNumber.get(historicalAccountNumber)
         : null;
-      const account =
-        patternAccount ??
-        (historicalAccount && isCostAccount(historicalAccount)
-          ? historicalAccount
-          : null);
+      const choice = contextChoices.find(c => c.context === lineContexts.get(canonicalKey));
+      const ambiguous = (historicalAccounts?.size ?? 0) > 1 ||
+        (!patternAccount && eligibleProductPatterns.some(p => p.matchKey === `product:${canonicalKey}`));
+      const account = patternAccount ?? (ambiguous ? null :
+        historicalAccount && isCostAccount(historicalAccount) ? historicalAccount : choice?.account);
 
       if (!account) return [];
 
@@ -5852,9 +5908,9 @@ export async function applyConfirmedBookingSuggestions(
           debit: line.lineTotal,
           credit: 0,
           canonicalKey,
-          source: patternAccount
-            ? "PRODUCT_PATTERN"
-            : "REVIEWED_LINE_TEXT",
+          context: choice?.context,
+          source: patternAccount ? "PRODUCT_PATTERN" : historicalAccount ? "REVIEWED_LINE_TEXT"
+            : choice?.pattern ? "CONFIRMED_CONTEXT" : "GENERAL_CONTEXT",
         },
       ];
     },
@@ -5865,20 +5921,7 @@ export async function applyConfirmedBookingSuggestions(
   // Fyrirtækjasértæk mapping frá almennu transaction-context yfir í
   // reikningslykil. Þannig er t.d. CONSUMABLE/FOOD_SERVICE sameiginleg
   // þekking en 4910 helst eingöngu ákvörðun þessa fyrirtækis.
-  const contextPattern =
-    currentContext !== "UNKNOWN"
-      ? await prisma.accountingPattern.findUnique({
-          where: {
-            companyId_patternType_decisionRole_matchKey: {
-              companyId: document.receipt.companyId,
-              patternType: "ACCOUNT_SELECTION",
-              decisionRole: "EXPENSE_ACCOUNT",
-              matchKey: `context:${currentContext}`,
-            },
-          },
-          include: { targetAccount: true },
-        })
-      : null;
+  const contextPattern = contextChoices.find(c => c.context === currentContext)?.pattern;
 
   const safeContextPatternAccount =
     contextPattern?.status === "ACTIVE" &&
@@ -5943,13 +5986,9 @@ export async function applyConfirmedBookingSuggestions(
     .filter((entry) => {
       const account = accountByNumber.get(String(entry.account).trim());
       if (!account) return false;
-      if (currentCard) return true;
+      if (currentCard) return account.type === "BANK" || (account.entryRole === "PAYMENT" && account.type !== "CASH");
       return (
-        currentPaymentMethod === "bank_claim" &&
-        (account.type === "ACCOUNTS_PAYABLE" ||
-          account.type === "BANK" ||
-          account.type === "CASH" ||
-          account.entryRole === "PAYMENT")
+        currentPaymentMethod === "bank_claim" && account.type === "ACCOUNTS_PAYABLE"
       );
     });
   const creditAccountNumbers = Array.from(
@@ -5973,20 +6012,13 @@ export async function applyConfirmedBookingSuggestions(
       const historicalAccountNumbers = historicalAccounts
         ? [...historicalAccounts].sort()
         : [];
-      const uniqueHistoricalAccountNumber =
-        historicalAccountNumbers.length === 1
-          ? historicalAccountNumbers[0]
-          : null;
-      const chosenAccountNumber =
-        patternAccount?.number ?? uniqueHistoricalAccountNumber;
+      const suggestion = productDebitSuggestions.find(s => s.canonicalKey === canonicalKey);
+      const chosenAccountNumber = suggestion?.account ?? null;
 
-      let decision:
-        | "PRODUCT_PATTERN"
-        | "REVIEWED_HISTORY"
-        | "AMBIGUOUS_HISTORY"
-        | "NO_HISTORY"
-        | "NO_LINE_TOTAL" = "NO_HISTORY";
-      if (line.lineTotal == null || !(line.lineTotal > 0)) {
+      let decision: string = "NO_HISTORY";
+      if (line.lineTotal === 0) {
+        decision = "FREE_ITEM";
+      } else if (line.lineTotal == null || !(line.lineTotal > 0)) {
         decision = "NO_LINE_TOTAL";
       } else if (patternAccount) {
         decision = "PRODUCT_PATTERN";
@@ -5994,7 +6026,7 @@ export async function applyConfirmedBookingSuggestions(
         decision = "REVIEWED_HISTORY";
       } else if (historicalAccountNumbers.length > 1) {
         decision = "AMBIGUOUS_HISTORY";
-      }
+      } else if (suggestion) decision = suggestion.source;
 
       return {
         description: line.description,
@@ -6002,7 +6034,7 @@ export async function applyConfirmedBookingSuggestions(
         quantity: line.quantity,
         lineTotal: line.lineTotal,
         decision,
-        chosenAccountNumber,
+        chosenAccountNumber: line.lineTotal === 0 ? null : chosenAccountNumber,
         historicalAccountNumbers,
       };
     },
@@ -6010,7 +6042,7 @@ export async function applyConfirmedBookingSuggestions(
 
   const diagnosticExistingMetadata =
     receiptSuggestionJsonRecord(workingExtractionMetadata) ?? {};
-  const diagnosticMetadata = toPrismaInputJsonValue({
+  const diagnosticMetadata = {
     ...diagnosticExistingMetadata,
     bookingSuggestionDiagnostic: {
       version: "v1",
@@ -6024,14 +6056,10 @@ export async function applyConfirmedBookingSuggestions(
         : null,
       lines: rebuildLineDiagnostics,
     },
-  });
-  await prisma.aiDetectedDocument.update({
-    where: { id: document.id },
-    data: { extractionMetadata: diagnosticMetadata },
-  });
+  };
   workingExtractionMetadata = diagnosticMetadata;
 
-  const amount = Number(document.totalAmount ?? 0);
+
   if (!(amount > 0)) {
     return { changed: false, reason: "NO_AMOUNT" };
   }
@@ -6054,6 +6082,7 @@ export async function applyConfirmedBookingSuggestions(
     recurringDebitEntries.length > 0 &&
     recurringDebitEntries.length === recurringTemplate.debitEntries.length;
   const useRecurringCredit =
+    Boolean(identity) && recurringCreditEntries.every(e => e.account === creditAccountNumber) &&
     recurringCreditEntries.length > 0 &&
     recurringCreditEntries.length === recurringTemplate.creditEntries.length;
 
@@ -6087,7 +6116,7 @@ export async function applyConfirmedBookingSuggestions(
   // bókunarsnið né línusértæk vara hefur þegar fundið sinn reikning.
   if (
     !useRecurringDebit &&
-    productDebitSuggestions.length === 0 &&
+    currentCanonicalPurchaseLines.length === 0 &&
     debitAccountNumber &&
     debitExample
   ) {
@@ -6136,8 +6165,11 @@ export async function applyConfirmedBookingSuggestions(
   const scope = ruleScope(document.merchantName ?? "", currentCanonicalPurchaseLines);
   const historical = scope ? await deriveHistoricalDecisions(prisma, {
     companyId: document.receipt.companyId, scope,
-    documentIds: recurringMerchantDocuments.map(p => p.id), accounts: document.receipt.company.accounts,
-  }) : { decisions: [], conflicts: [], governed: false };
+    card: currentCard && ruleRecord(ruleRecord(workingExtractionMetadata).canonicalExtraction).paymentInfo &&
+      ruleRecord(ruleRecord(ruleRecord(workingExtractionMetadata).canonicalExtraction).paymentInfo).verified === true
+      ? identity : null,
+    documentIds: [...new Set([...recurringMerchantDocuments, ...bookedMerchantIds].map(p => p.id))], accounts: document.receipt.company.accounts,
+  }) : { decisions: [], conflicts: [], governed: false, settlementHint: null, cardHint: null };
   const ruleSuggestion = applyDecisions({ merchant: document.merchantName ?? "", lines: currentCanonicalPurchaseLines,
     total: amount, summary: document.summary, metadata: workingExtractionMetadata,
     accounts: document.receipt.company.accounts, vatRegistered: document.receipt.company.vatRegistered,
@@ -6147,9 +6179,27 @@ export async function applyConfirmedBookingSuggestions(
     return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
   if (!ruleSuggestion && productPatterns.some(p => p.status !== "ACTIVE"))
     return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
-  if (ruleSuggestion) suggestedEntries.splice(0, suggestedEntries.length,
-    ...ruleSuggestion.entries.map(entry => ({ ...entry, documentId: document.id })));
-  else {
+  const cardHint = historical.cardHint && !(ruleSuggestion?.entries ?? suggestedEntries).some(e => e.credit > 0)
+    && (ruleSuggestion?.entries ?? suggestedEntries).some(e => e.debit > 0) ? historical.cardHint : null;
+  const settlementHint = cardHint ?? (ruleSuggestion && !ruleSuggestion.entries.some(e => e.credit > 0) &&
+    ruleRecord(ruleRecord(workingExtractionMetadata).canonicalExtraction).paymentInfo == null
+    ? historical.settlementHint : null);
+  if (ruleSuggestion) {
+    suggestedEntries.splice(0, suggestedEntries.length,
+      ...ruleSuggestion.entries.map(entry => ({ ...entry, documentId: document.id })));
+    // Report the actual applied decisions, not just the earlier product lookup.
+    const diagnostic = diagnosticMetadata.bookingSuggestionDiagnostic;
+    diagnostic.purchaseLineCount = currentCanonicalPurchaseLines.length;
+    diagnostic.productSuggestionCount = ruleSuggestion.used.filter(d => d.role === "COST_ACCOUNT").length;
+    diagnostic.lines = currentCanonicalPurchaseLines.slice(0, 30).map(line => ({
+      description: line.description, canonicalKey: buildGlobalProductCanonicalKey(line.description) ?? "",
+      quantity: line.quantity, lineTotal: line.lineTotal,
+      decision: line.lineTotal === 0 ? "FREE_ITEM" : "CONFIRMED_DECISION",
+      chosenAccountNumber: line.lineTotal === 0 ? null :
+        ruleSuggestion.entries.find(entry => entry.text === line.description)?.account ?? null,
+      historicalAccountNumbers: [],
+    }));
+  } else {
     if (!Number.isSafeInteger(amount)) return { changed: false, reason: "RULE_REQUIRES_REVIEW" };
     const rounded = roundDraftKronur(suggestedEntries, new Set(document.receipt.company.accounts
       .filter(a => a.type === "VAT_INPUT" || a.entryRole === "VAT_INPUT").map(a => a.number)),
@@ -6158,15 +6208,22 @@ export async function applyConfirmedBookingSuggestions(
     suggestedEntries.splice(0, suggestedEntries.length, ...rounded);
   }
 
+  if (settlementHint) suggestedEntries.push({
+    documentId, account: settlementHint.account, debit: 0, credit: amount,
+    text: cardHint ? "Kort samkvæmt fyrri bókunum · óafstemmt" :
+      "Viðskiptaskuld samkvæmt fyrri bókunum · staðfesta þarf greiðslumáta",
+  });
+
   if (suggestedEntries.length === 0) {
     return { changed: false, reason: "NO_CONFIRMED_PATTERN" };
   }
 
   const matchedProductCanonicalKeys = new Set(
-    productDebitSuggestions.map((item) => item.canonicalKey),
+    ruleSuggestion ? currentProductLines.filter(p => p.line.lineTotal !== 0).map(p => p.canonicalKey)
+      : productDebitSuggestions.map((item) => item.canonicalKey),
   );
   const unmatchedProductLines = currentProductLines
-    .filter((item) => !matchedProductCanonicalKeys.has(item.canonicalKey))
+    .filter((item) => item.line.lineTotal !== 0 && !matchedProductCanonicalKeys.has(item.canonicalKey))
     .slice(0, 20)
     .map((item) => ({
       description: item.line.description,
@@ -6176,11 +6233,13 @@ export async function applyConfirmedBookingSuggestions(
     }));
 
   const user = await getEffectiveUser();
-  await prisma.$transaction(async (tx) => {
+  const save = async (tx: Prisma.TransactionClient) => {
     const reusedPatterns = ruleSuggestion?.used ?? [
       ...(!useRecurringDebit ? productPatterns.filter(p => productDebitSuggestions.some(s =>
         s.source === "PRODUCT_PATTERN" && p.matchKey === `product:${s.canonicalKey}` && p.targetAccount?.number === s.account)) : []),
-      ...(!useRecurringDebit && productDebitSuggestions.length === 0 && safeContextPatternAccount && contextPattern ? [contextPattern] : []),
+      ...contextChoices.flatMap(c => !useRecurringDebit && c.pattern && productDebitSuggestions.some(s =>
+        s.source === "CONFIRMED_CONTEXT" && s.context === c.context) ? [c.pattern] : []),
+      ...(!useRecurringDebit && currentCanonicalPurchaseLines.length === 0 && safeContextPatternAccount && contextPattern ? [contextPattern] : []),
     ];
     for (const used of reusedPatterns) {
       if (used.id === null) continue; // Historical proof is revalidated below.
@@ -6192,14 +6251,15 @@ export async function applyConfirmedBookingSuggestions(
     const stillEmpty = await tx.aiDetectedDocumentEntry.count({
       where: { documentId: document.id },
     });
-    if (stillEmpty > 0) return;
+    if (stillEmpty > 0) throw new Error("Bókunarlínur hafa breyst. Endurhlaðið skjalinu.");
 
-    if (ruleSuggestion) {
+    if (ruleSuggestion || settlementHint) {
       if (!user) throw new Error("Innskráning vantar.");
-      ruleSuggestion.used = await preserveHistoricalDecisions(tx, document.receipt.companyId, user.id, ruleSuggestion.used);
+      const preserved = await preserveHistoricalDecisions(tx, document.receipt.companyId, user.id, ruleSuggestion?.used ?? [], settlementHint?.sources);
+      if (ruleSuggestion) ruleSuggestion.used = preserved;
     }
 
-    await claimDetectedDocumentContentMutation(tx, {
+    if (!rebuild) await claimDetectedDocumentContentMutation(tx, {
       companyId: document.receipt.companyId,
       receiptId: document.receiptId,
       documentId: document.id,
@@ -6226,17 +6286,20 @@ export async function applyConfirmedBookingSuggestions(
       ? `Tillaga úr rekjanlegum reglum bókara án AI. ${ruleSuggestion.vatStatus === "RULE_APPLIED" ? "VSK og frádráttarhlutfall reiknuð af fjárhæðum þessa skjals." : "VSK-meðferð bíður ákvörðunar bókara."}`
       : useRecurringDebit
         ? "Heilt debetsnið endurnýtt úr yfirförnum skjölum með sömu fjárhæðum. VSK-meðferð bíður yfirferðar bókara."
-        : "Tillaga að reikningslyklum úr fyrri ákvörðunum. VSK-meðferð bíður ákvörðunar bókara.";
-    const provenance = { version: 1, roundingPolicy: ISK_ROUNDING_POLICY, method: ruleSuggestion ? "CONFIRMED_DECISIONS" : useRecurringDebit ? "EXACT_TEMPLATE" : "ACCOUNT_HINTS",
+        : "Tillaga að reikningslyklum eftir vörusögu eða kostnaðarflokki. VSK-meðferð bíður ákvörðunar bókara.";
+    const provenance = { version: 1, draftRevision: document.contentRevision + 1, roundingPolicy: ISK_ROUNDING_POLICY, method: ruleSuggestion ? "CONFIRMED_DECISIONS" : useRecurringDebit ? "EXACT_TEMPLATE" : "ACCOUNT_HINTS",
       decisions: ruleSuggestion?.used ?? [], recurringSources: recurringTemplate.sources,
       legacyProductDecisions: !ruleSuggestion && !useRecurringDebit ? productDebitSuggestions.map(item => ({
-        key: item.canonicalKey, account: item.account, source: item.source,
+        key: item.canonicalKey, account: item.account, source: item.source, context: item.context,
+        contextPatternId: item.source === "CONFIRMED_CONTEXT" ? contextChoices.find(c => c.context === item.context)?.pattern?.id : undefined,
         patterns: item.source === "PRODUCT_PATTERN" ? productPatterns.filter(p =>
           p.matchKey === `product:${item.canonicalKey}` && p.targetAccount?.number === item.account).map(p => ({
             id: p.id, updatedAt: p.updatedAt.toISOString(), evidenceIds: p.evidence.map(e => e.id),
           })) : [],
         historicalDocumentsConsidered: item.source === "REVIEWED_LINE_TEXT" ? priorDocuments.map(p => ({ id: p.id, receiptId: p.receiptId })) : [],
       })) : [],
+      settlementHint: settlementHint ? { account: settlementHint.account, paymentVerified: false,
+        sources: settlementHint.sources.map(s => ({ documentId: s.documentId, receiptId: s.receiptId, bookAuditId: s.bookAuditId })) } : null,
       settlementSources: !ruleSuggestion && !useRecurringCredit ? paymentMatchedPriorDocuments.map(p => ({ id: p.id, receiptId: p.receiptId })) : [],
       vatStatus: ruleSuggestion?.vatStatus ?? "REQUIRES_REVIEW", balanced: fullyBalancedSuggestion };
     const nextSummary = replaceBookingSuggestionStatus(previousSummary, summaryNote);
@@ -6245,7 +6308,8 @@ export async function applyConfirmedBookingSuggestions(
       where: { id: document.id },
       data: { summary: nextSummary, extractionMetadata: toPrismaInputJsonValue({
         ...ruleRecord(workingExtractionMetadata), confirmedRuleReuse: provenance,
-        ...(ruleSuggestion?.vatDeduction ? { vatDeduction: ruleSuggestion.vatDeduction } : {}),
+        ...(ruleSuggestion?.vatDeduction ? { vatDeduction: ruleSuggestion.vatDeduction } :
+          ruleRecord(diagnosticExistingMetadata.vatDeduction).source === "CONFIRMED_RULE" ? { vatDeduction: null } : {}),
       }) },
     });
 
@@ -6272,7 +6336,7 @@ export async function applyConfirmedBookingSuggestions(
           recurringTemplateEvidenceCount: recurringTemplate.evidenceCount,
           recurringDebitReused: useRecurringDebit,
           recurringCreditReused: useRecurringCredit,
-          productLineSuggestionCount: productDebitSuggestions.length,
+          productLineSuggestionCount: diagnosticMetadata.bookingSuggestionDiagnostic.productSuggestionCount,
           productLineSuggestionSources: productDebitSuggestions.map(
             (item) => item.source,
           ),
@@ -6286,7 +6350,9 @@ export async function applyConfirmedBookingSuggestions(
         },
       },
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  };
+  if (rebuild) await rebuild.replace(save);
+  else await prisma.$transaction(save, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   revalidatePath(`/fylgiskjol/${document.receiptId}`);
   return { changed: true, reason: "APPLIED" };
@@ -9252,8 +9318,18 @@ export async function rebuildDetectedDocumentBookingSuggestion(documentId: numbe
   }
 
   const user = await getEffectiveUser();
+  const metadata = ruleRecord(document.extractionMetadata);
+  const reuse = ruleRecord(metadata.confirmedRuleReuse);
+  // LES-05's first automatic suggestion claimed revision 1 -> 2. Any
+  // subsequent manual change increments the revision, including text edits.
+  const initialLegacySuggestion = document.contentRevision === 2 && reuse.version === 1 &&
+    reuse.method === "ACCOUNT_HINTS" && reuse.draftRevision == null && Array.isArray(reuse.legacyProductDecisions);
+  if ((document.contentRevision !== 1 && reuse.draftRevision !== document.contentRevision && !initialLegacySuggestion) ||
+      ruleRecord(metadata.vatDeduction).source === "USER_CONFIRMED") {
+    throw new Error("Handvirkar breytingar eða eldri drög eru varin. Bókunarlínur haldast óbreyttar.");
+  }
 
-  await prisma.$transaction(async (tx) => {
+  const replace = (save: (tx: Prisma.TransactionClient) => Promise<void>) => prisma.$transaction(async (tx) => {
     await claimDetectedDocumentContentMutation(tx, {
       companyId: document.receipt.companyId,
       receiptId: document.receiptId,
@@ -9289,11 +9365,10 @@ export async function rebuildDetectedDocumentBookingSuggestion(documentId: numbe
         },
       },
     });
+    await save(tx);
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-  const result = await applyConfirmedBookingSuggestions(documentId, {
-    refreshCurrentPurchaseLines: true,
-  });
+  const result = await buildConfirmedBookingSuggestion(documentId, { revision: document.contentRevision, replace });
 
   revalidatePath(`/fylgiskjol/${document.receiptId}`);
   revalidatePath("/fylgiskjol");

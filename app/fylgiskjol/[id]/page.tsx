@@ -173,7 +173,7 @@ export default async function ReceiptPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ document?: string; insightPrivacy?: string; layout?: string }>;
+  searchParams: Promise<{ document?: string; insightPrivacy?: string; layout?: string; suggestion?: string }>;
 }) {
   const perfStartedAt = Date.now();
   let perfLastAt = perfStartedAt;
@@ -244,6 +244,7 @@ const canEdit = companyAccess.canWrite ?? false;
   
   const {
     document: documentParam,
+    suggestion: suggestionStatus,
     insightPrivacy: insightPrivacyParam,
     layout: layoutParam,
   } = await searchParams;
@@ -2168,7 +2169,7 @@ perf("next review lookup / ready to render");
   </div>
 ) : document.documentRole === "BOOKABLE" ? (
   <>
-    {canEdit && !isTableReceipt &&
+    {canEdit && canBook && !isTableReceipt &&
       !document.reviewedAt &&
       !document.approvedAt &&
       document.voucherNumber == null &&
@@ -2176,14 +2177,18 @@ perf("next review lookup / ready to render");
       document.bookingEntries.length > 0 ? (
         <div className="mb-3 rounded border border-sky-200 bg-sky-50 p-3">
           <p className="text-sm text-sky-950">
-            Ef tillagan inniheldur rangar OCR-/hauslínur má hreinsa hana og
-            endurbyggja úr staðfestum bókunum og vörusögu án AI.
+            Endurbygging nýtir bókanir og vörusögu fyrirtækisins. Handvirkar breytingar eru varðar.
           </p>
+          {selectedDocumentId === document.id && suggestionStatus === "review" && (
+            <p role="status" className="mt-2 text-sm text-amber-900">
+              Fyrri ákvarðanir stangast á eða nægja ekki fyrir nýja tillögu. Fyrri línur haldast óbreyttar.
+            </p>
+          )}
           <ActionForm
             action={async () => {
               "use server";
-              await rebuildDetectedDocumentBookingSuggestion(document.id);
-              redirect(`/fylgiskjol/${receipt.id}?document=${document.id}`);
+              const result = await rebuildDetectedDocumentBookingSuggestion(document.id);
+              redirect(`/fylgiskjol/${receipt.id}?document=${document.id}${result.changed ? "" : "&suggestion=review"}`);
             }}
             className="mt-2"
           >
@@ -2201,7 +2206,11 @@ perf("next review lookup / ready to render");
             if (!diagnostic) return null;
 
             const decisionLabel: Record<string, string> = {
-              PRODUCT_PATTERN: "staðfest product-pattern",
+              CONFIRMED_DECISION: "staðfest ákvörðun innan fyrirtækis",
+              FREE_ITEM: "núllkrónulína · engin bókun",
+              PRODUCT_PATTERN: "staðfest vöruregla",
+              CONFIRMED_CONTEXT: "kostnaðarflokkur úr reglu fyrirtækis",
+              GENERAL_CONTEXT: "almennur kostnaðarflokkur · yfirfara lykil",
               REVIEWED_HISTORY: "fannst í yfirfarinni sögu",
               AMBIGUOUS_HISTORY: "ósamræmd saga",
               NO_HISTORY: "engin örugg reikningssaga",
@@ -2211,7 +2220,7 @@ perf("next review lookup / ready to render");
             return (
               <details className="mt-3 rounded border border-sky-200 bg-white p-3">
                 <summary className="cursor-pointer text-sm font-semibold text-sky-950">
-                  Greining endurbyggingar · fann {diagnostic.purchaseLineCount} vörulínur · {diagnostic.productSuggestionCount} með örugga reikningstengingu
+                  Greining endurbyggingar · fann {diagnostic.purchaseLineCount} vörulínur · {diagnostic.productSuggestionCount} með tillögu að reikningslykli
                 </summary>
                 <div className="mt-2 space-y-2 text-xs text-slate-700">
                   {diagnostic.lines.length === 0 ? (
@@ -2248,6 +2257,12 @@ perf("next review lookup / ready to render");
           })()}
         </div>
       ) : null}
+    {canBook && !document.reviewedAt && !document.approvedAt &&
+      ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).draftRevision === document.contentRevision &&
+      Boolean(ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).settlementHint) &&
+      <p className="mb-2 text-sm text-amber-900">
+        Mótbókun er tillaga úr samhljóða lokabókunum. Greiðsla og bankaafstemming eru óstaðfest.
+      </p>}
     {canBook && <AccountingRuleDetails documentId={document.id}
       reviewed={Boolean(document.reviewedAt && document.reviewedContentRevision === document.contentRevision)}
       provenance={ruleRecord(document.extractionMetadata).confirmedRuleReuse

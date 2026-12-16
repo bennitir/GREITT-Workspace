@@ -15,6 +15,11 @@ function compile(text, deps = {}, globals = {}) {
   return mod.exports;
 }
 const read = file => fs.readFileSync(file, 'utf8');
+let loadTs, tableRowEvidence;
+test.before(async () => {
+  ({ require: loadTs } = await import('tsx/cjs/api'));
+  ({ tableRowEvidence } = loadTs('../lib/receipts/table-workflow.ts', __filename));
+});
 const rounding = compile(read('lib/receipts/isk-rounding.ts'));
 const rules = compile(read('lib/receipts/confirmed-rules.ts'), { './isk-rounding': rounding });
 const summary = compile(read('lib/receipts/booking-suggestion-summary.ts'));
@@ -28,10 +33,10 @@ const repository = compile(read('lib/receipts/confirmed-rule-repository.ts'), {
 const recurring = compile(read('lib/receipts/recurring-booking.ts'), { '@/lib/receipts/ingestion': { normalizeIdentityText: rules.ruleKey } });
 const sourceText = read('app/actions/receiptActions.ts');
 const ast = ts.createSourceFile('receiptActions.ts', sourceText, ts.ScriptTarget.Latest, true);
-const names = new Set(['rebuildDetectedDocumentBookingSuggestion', 'applyConfirmedBookingSuggestions',
+const names = new Set(['rebuildDetectedDocumentBookingSuggestion', 'applyConfirmedBookingSuggestions', 'buildConfirmedBookingSuggestion',
   'receiptSuggestionJsonRecord', 'toPrismaInputJsonValue', 'normalizeAccountingPatternPart',
   'scaleVatSnapshots', 'roundVatDeductionAmount',
-  'readCachedDeterministicReceiptContext', 'readDeterministicTemplateId', 'readCanonicalPaymentMethod',
+  'classifyDeterministicReceiptContext', 'readCachedDeterministicReceiptContext', 'readDeterministicTemplateId', 'readCanonicalPaymentMethod',
   'readCanonicalCardIdentity', 'adaptRecurringBookingText', 'accountSemanticallyMatchesReceiptContext']);
 const functions = ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).map(n => n.getText(ast)).join('\n') + '\nexport { scaleVatSnapshots };';
 assert.equal(ast.statements.filter(n => ts.isFunctionDeclaration(n) && names.has(n.name?.text)).length, names.size);
@@ -101,15 +106,62 @@ function fixture(options = {}) {
   if (options.missingBookAudit) state.audits = [vat];
   if (options.revoked) state.patterns.push({ id: 600, companyId: 7, patternType: 'CONFIRMED_DECISION_V1',
     decisionRole: 'VAT_DEDUCTION', matchKey: rules.ruleScope(old.merchantName, sourceLines), status: 'REVOKED', valueData: { percent: 75 }, updatedAt: vatAt, evidence: [] });
+  if (options.basket) {
+    const { freeLines } = loadTs('../lib/receipts/fixtures/les05.ts', __filename);
+    const { tryParseStructuredReceipt } = loadTs('../lib/receipts/reading/detailed-reader.ts', __filename);
+    const parsed = tryParseStructuredReceipt({ pages: [freeLines] }).result.documents[0];
+    state.patterns = [];
+    state.audits = state.audits.filter(a => a.action === 'BOOK_RECEIPT');
+    for (const d of state.docs) {
+      const isDraft = d.id === draft.id;
+      const next = isDraft && options.newProduct ? tryParseStructuredReceipt({ pages: [
+        freeLines.replace("Prufuvara", options.newProduct).replace("Prufudrykkur 0,5 ltr", options.secondProduct ?? "Prufudrykkur 0,5 ltr") +
+        "\nGreiðslukort Visa **** 1111 " + (options.mismatch ? "1.665,00" : "1.664,00"),
+      ] }).result.documents[0] : null;
+      const basket = clone((next ?? parsed).purchaseLines);
+      if (options.newProduct) {
+        const chart = d.receipt.company.accounts;
+        Object.assign(chart[0], { name: "Veitingakostnaður" });
+        Object.assign(chart[1], { name: "Eldsneyti", type: "EXPENSE", entryRole: "EXPENSE" });
+        Object.assign(chart[3], { type: "SHORT_TERM_LIABILITY", entryRole: "GENERAL" });
+      }
+      if (!isDraft && options.changedAmount) basket[0].lineTotal -= 100;
+      if (!isDraft && options.noFreeHistory) basket.splice(1, 2);
+      if (isDraft && options.otherCost) basket[0].description = 'Annar kostnaður';
+      d.totalAmount = basket.reduce((n, l) => n + l.lineTotal, 0);
+      d.summary = parsed.summary;
+      d.merchantName = parsed.merchantName;
+      const paymentInfo = next ? next.paymentInfo : options.card || options.newProduct ? { method: 'CARD', network: 'Visa',
+        lastFour: isDraft && options.changedCard ? '2222' : '1111' } : null;
+      d.extractionMetadata = { deterministicReceiptContext: 'UNKNOWN',
+        canonicalExtraction: { purchaseLineParserVersion: 'fixture-v1', purchaseLines: basket, paymentInfo } };
+      if (isDraft) {
+        d.bookingEntries = [];
+        newLines.splice(0, newLines.length, ...basket);
+        continue;
+      }
+      d.bookingEntries = [
+        { account: options.differentAccount && d.id === 103 ? '4980' : '4400', text: 'Vörukaup', debit: d.totalAmount, credit: 0 },
+        { account: options.cardConflict && d.id === 103 ? 'other' : '2000', text: 'Viðskiptaskuld', debit: 0, credit: d.totalAmount },
+      ];
+      const audit = state.audits.find(a => a.parentEntityId === d.id);
+      if (audit) Object.assign(audit.metadata, { totalAmount: d.totalAmount, bookingEntries: clone(d.bookingEntries) });
+      if (options.outsideWindow) d.outsideWindow = true;
+    }
+    if (options.card || options.bank) for (const d of state.docs) d.receipt.company.accounts[3].type = 'BANK';
+  }
+  if (options.empty) { state.docs[0].receipt.companyId = 8; state.audits = []; }
   const original = clone(old), originalLegacy = clone(legacy);
   let sourceReads = 0;
   const db = {
     aiDetectedDocument: {
       findUnique: async ({ where }) => clone(state.docs.find(d => d.id === where.id)),
       findFirst: async ({ where }) => clone(state.docs.find(d => d.id === where.id && d.receipt.companyId === where.receipt.companyId)),
-      findMany: async ({ where }) => {
+      findMany: async ({ where, take }) => {
         if (where.id?.in && options.tamperSource && ++sourceReads === 2) state.docs[0].bookingEntries[1].account = '4400';
-        return clone(state.docs.filter(d => (!where.id?.in || where.id.in.includes(d.id)) &&
+        return clone(state.docs.filter(d => (!take || !d.outsideWindow) &&
+          (!where.merchantName || where.merchantName.equals === d.merchantName) &&
+          (!where.id?.in || where.id.in.includes(d.id)) &&
           (!where.id?.not || d.id !== where.id.not) && (!where.receiptId || d.receiptId === where.receiptId) &&
           (!where.receipt?.companyId || d.receipt.companyId === where.receipt.companyId) &&
           (!where.reviewedAt || d.reviewedAt) && (!where.approvedAt || d.approvedAt) && (!where.voucherNumber || d.voucherNumber != null)));
@@ -125,9 +177,11 @@ function fixture(options = {}) {
       findMany: async ({ where }) => { assert.equal(where.companyId, 7); return clone(state.audits.filter(a => a.companyId === 7 && ['BOOK_RECEIPT', 'SET_VAT_DEDUCTION_PERCENT'].includes(a.action))); },
       create: async ({ data }) => { const a = { ...clone(data), id: state.nextId++ }; state.audits.push(a); return a; },
     },
+    globalProductKnowledge: { findMany: async () => options.products ?? [] },
     accountingPattern: {
-      findMany: async ({ where, include }) => { assert.equal(where.companyId, 7); return clone(state.patterns.filter(p => p.companyId === 7 && p.patternType === where.patternType && (!where.status || p.status === where.status)).map(p => ({ ...p,
-        evidence: include?.evidence ? state.evidence.filter(e => e.patternId === p.id).sort((a, b) => b.id - a.id).slice(0, 1) : p.evidence }))); },
+      findUnique: async () => null,
+      findMany: async ({ where, include, select }) => { assert.equal(where.companyId, 7); return clone(state.patterns.filter(p => p.companyId === 7 && p.patternType === where.patternType && (!where.status || p.status === where.status)).map(p => ({ ...p,
+        evidence: (include?.evidence || select?.evidence) ? state.evidence.filter(e => e.patternId === p.id).sort((a, b) => b.id - a.id).slice(0, 1) : p.evidence }))); },
       findFirst: async ({ where }) => clone(state.patterns.find(p => p.id === where.id && p.status === where.status && p.companyId === where.companyId)),
       createManyAndReturn: async ({ data }) => data.map(d => { assert.equal(d.patternType, 'CONFIRMED_DECISION_V1'); const p = { ...clone(d), id: state.nextId++, updatedAt: new Date() }; state.patterns.push(p); return clone(p); }),
     },
@@ -135,7 +189,7 @@ function fixture(options = {}) {
   };
   db.$transaction = async fn => { const saved = clone(state); try { return await fn(db); } catch (e) { state = saved; throw e; } };
   const api = compile(functions, {}, {
-    ...rules, ...rounding, ...repository, ...history, ...summary, ...recurring, prisma: db,
+    ...rules, ...rounding, ...repository, ...history, ...summary, ...recurring, tableRowEvidence, prisma: db,
     Prisma: { TransactionIsolationLevel: { Serializable: 'Serializable' } },
     getEffectiveUser: async () => ({ id: 22 }), requireActiveCompanyBookAccess: async () => 7,
     requireCompanyBookAccess: async companyId => assert.equal(companyId, 7), revalidatePath: () => {},
@@ -144,11 +198,12 @@ function fixture(options = {}) {
     readCanonicalPurchaseLines: canon,
     buildGlobalProductCanonicalKey: t => rules.ruleKey(t).replaceAll(' ', '_'),
     globalProductCanonicalKeysEquivalent: (a, b) => a === b,
-    inferReceiptContextFromGlobalProductKnowledge: async () => ({ context: 'UNKNOWN' }),
-    inferReceiptContextFromAccount: () => 'UNKNOWN',
+    ...compile(read('lib/receipts/product-knowledge.ts'), {
+      '@/lib/prisma': { prisma: db }, '@/lib/receipts/ingestion': { normalizeIdentityText: rules.ruleKey },
+    }),
+    ...compile(read('lib/receipts/reading/core.ts')),
     downloadReceiptBuffer: async () => Buffer.from('synthetic PDF'),
     extractTextPagesFromPdfBuffer: async () => ['synthetic page'],
-    classifyDeterministicReceiptContext: () => 'UNKNOWN',
     extractDeterministicPurchaseLinesForTemplate: () => clone(newLines),
     normalizePurchaseLine: l => l,
   });
@@ -218,4 +273,170 @@ test('server VAT adjustment allocates whole krónur across multiple rows and zer
   assert.deepEqual(api.scaleVatSnapshots([{ id: 1, debit: 1, credit: 0 }, { id: 2, debit: 1, credit: 0 }], 'debit', 3, true),
     [{ id: 1, amount: 2 }, { id: 2, amount: 1 }]);
   assert.deepEqual(api.scaleVatSnapshots([{ id: 1, debit: 0, credit: 0 }], 'debit', 1000, true), [{ id: 1, amount: 1000 }]);
+});
+
+for (const changedAmount of [false, true]) {
+  test('LES-05 actual suggestion uses concordant final baskets, changed amount = ' + changedAmount, async () => {
+    const f = fixture({ basket: true, secondSource: true, changedAmount, noFreeHistory: changedAmount, outsideWindow: true });
+    const d = f.state().docs[1];
+    assert.equal((await f.api.applyConfirmedBookingSuggestions(102)).changed, true);
+    assert.deepEqual(d.bookingEntries.map(e => [e.account, e.debit, e.credit]),
+      [['4400', 1266, 0], ['4400', 398, 0], ['2000', 0, 1664]]);
+    assert.deepEqual(canon(d.extractionMetadata).map(l => l.lineTotal), [1266, 0, 0, 398]);
+    const reuse = d.extractionMetadata.confirmedRuleReuse;
+    assert.equal(reuse.balanced, true);
+    assert.equal(reuse.vatStatus, 'REQUIRES_REVIEW');
+    assert.equal(reuse.settlementHint.paymentVerified, false);
+    assert.deepEqual(reuse.settlementHint.sources.map(s => s.bookAuditId), [401, 403]);
+    assert.equal(d.extractionMetadata.bookingSuggestionDiagnostic.productSuggestionCount, 2);
+    assert.equal(f.state().patterns.some(p => p.decisionRole === 'SETTLEMENT_ACCOUNT'), false);
+    assert.equal(d.approvedAt, null);
+    assert.equal(d.voucherNumber, null);
+    assert.deepEqual(f.state().docs[0], f.original);
+  });
+}
+test('same merchant cannot transfer an unrelated cost or its payment', async () => {
+  const f = fixture({ basket: true, secondSource: true, otherCost: true });
+  await f.api.applyConfirmedBookingSuggestions(102);
+  assert.deepEqual(f.state().docs[1].bookingEntries.map(e => [e.debit, e.credit]), [[398, 0]]);
+  assert.equal(f.state().patterns.length, 0);
+});
+test('disagreeing accounts block the whole suggestion', async () => {
+  const f = fixture({ basket: true, secondSource: true, differentAccount: true });
+  assert.equal((await f.api.applyConfirmedBookingSuggestions(102)).reason, 'RULE_REQUIRES_REVIEW');
+  assert.deepEqual(f.state().docs[1].bookingEntries, []);
+});
+test('foreign company cannot supply any booking or settlement', async () => {
+  const f = fixture({ basket: true, otherCompany: true });
+  await f.api.applyConfirmedBookingSuggestions(102);
+  assert.deepEqual(f.state().docs[1].bookingEntries, []);
+  assert.equal(f.state().evidence.length, 0);
+});
+test('known card requires network and same last four, unknown payment never chooses bank', async () => {
+  for (const options of [{ card: true }, { card: true, changedCard: true }, { bank: true }, {}]) {
+    const f = fixture({ basket: true, changedAmount: true, secondSource: Boolean(options.bank), ...options });
+    await f.api.applyConfirmedBookingSuggestions(102);
+    const d = f.state().docs[1];
+    assert.equal(d.bookingEntries.reduce((n, e) => n + e.credit, 0), options.card && !options.changedCard ? 1664 : 0);
+    assert.equal(d.bookingEntries.reduce((n, e) => n + e.debit, 0), 1664);
+  }
+});
+test('manual correction survives both opening and rebuilding', async () => {
+  const f = fixture();
+  await f.api.rebuildDetectedDocumentBookingSuggestion(102);
+  const d = f.state().docs[1];
+  d.bookingEntries[0].text = 'Leiðrétt útgjöld';
+  d.contentRevision++;
+  const before = structuredClone(d);
+  assert.equal((await f.api.applyConfirmedBookingSuggestions(102)).changed, false);
+  await assert.rejects(f.api.rebuildDetectedDocumentBookingSuggestion(102), /Handvirkar/);
+  assert.deepEqual(f.state().docs[1], before);
+});
+test('VAT conflict or failed source recheck preserves original draft atomically', async () => {
+  for (const options of [{conflict: true}, {tamperSource: true}]) {
+    const f = fixture(options);
+    const before = structuredClone(f.state().docs[1]);
+    if (options.conflict) assert.equal((await f.api.rebuildDetectedDocumentBookingSuggestion(102)).reason, 'RULE_REQUIRES_REVIEW');
+    else await assert.rejects(f.api.rebuildDetectedDocumentBookingSuggestion(102), /Heimild/);
+    assert.deepEqual(f.state().docs[1], before);
+  }
+});
+test('first LES-05 partial suggestion can be rebuilt without losing source rows', async () => {
+  const f = fixture({ basket: true, secondSource: true });
+  const d = f.state().docs[1];
+  d.contentRevision = 2;
+  d.bookingEntries = [{ account: '4400', text: canon(d.extractionMetadata)[3].description, debit: 398, credit: 0 }];
+  d.extractionMetadata.confirmedRuleReuse = { version: 1, method: 'ACCOUNT_HINTS',
+    legacyProductDecisions: [{ account: '4400', source: 'REVIEWED_LINE_TEXT' }] };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await f.api.rebuildDetectedDocumentBookingSuggestion(102)).changed, true);
+    assert.deepEqual(d.bookingEntries.map(e => [e.debit, e.credit]), [[1266, 0], [398, 0], [0, 1664]]);
+    assert.equal(canon(d.extractionMetadata).length, 4);
+    assert.equal((d.summary.match(/GLÖGGT:/g) ?? []).length, 1);
+    assert.equal(d.extractionMetadata.confirmedRuleReuse.draftRevision, d.contentRevision);
+  }
+});
+test('subsequent conflicting final cost blocks reuse of a previously derived pattern', async () => {
+  const f = fixture({ basket: true, secondSource: true });
+  await f.api.applyConfirmedBookingSuggestions(102);
+  const state = f.state();
+  const later = structuredClone(state.docs[0]);
+  later.id = 104; later.receiptId = 94; later.bookingEntries[0].account = '4980';
+  const book = structuredClone(state.audits[0]);
+  Object.assign(book, {id: 404, entityId: 94, parentEntityId: 104});
+  Object.assign(book.metadata, { receiptId: 94, detectedDocumentId: 104, bookingEntries: structuredClone(later.bookingEntries) });
+  state.docs.push(later); state.audits.push(book);
+  const before = structuredClone(state.docs[1]);
+  assert.equal((await f.api.rebuildDetectedDocumentBookingSuggestion(102)).reason, 'RULE_REQUIRES_REVIEW');
+  assert.deepEqual(state.docs[1], before);
+});
+
+test('new product and exact history coexist with audited card liability without teaching a payment rule', async () => {
+  for (const options of [{}, { cardConflict: true }, { mismatch: true }, { missingBookAudit: true }, { outsideWindow: true }]) {
+    const f = fixture({ basket: true, changedAmount: true, secondSource: true, newProduct: 'Samloka', ...options });
+    await f.api.applyConfirmedBookingSuggestions(102);
+    const d = f.state().docs[1], reuse = d.extractionMetadata.confirmedRuleReuse;
+    assert.equal(d.approvedAt, null);
+    assert.equal(d.extractionMetadata.canonicalExtraction.purchaseLines.length, 4);
+    assert.equal(reuse.vatStatus, 'REQUIRES_REVIEW');
+    assert.equal(f.state().patterns.length, 0);
+    if (!options.outsideWindow) {
+      assert.deepEqual(reuse.legacyProductDecisions.map(l => l.source), ['GENERAL_CONTEXT', 'REVIEWED_LINE_TEXT']);
+      assert.deepEqual(d.bookingEntries.filter(e => e.debit).map(e => e.debit), [1266, 398]);
+    }
+    const credit = d.bookingEntries.find(e => e.credit);
+    if (options.cardConflict || options.mismatch || options.missingBookAudit) assert.equal(credit, undefined);
+    else {
+      assert.equal(credit.account, '2000');
+      assert.equal(credit.credit, 1664);
+      assert.equal(reuse.settlementHint.sources.length, 2);
+      assert.equal(reuse.settlementHint.paymentVerified, false);
+    }
+  }
+});
+
+test('no company history: product taxonomy and local semantic chart only, never majority vote', async () => {
+  for (const [secondProduct, status, expected] of [
+    ['Eldsneyti','ACTIVE',['4400','4980']], ['Nýjung','ACTIVE',['4400']],
+    ['Nýjung','DISPUTED',[]], ['Nýjung','CANDIDATE',[]],
+  ]) {
+    const f = fixture({ basket: true, newProduct: 'Testfood', secondProduct, empty: true,
+      products: [{ canonicalKey: 'testfood_með_viðbót'.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), status, productKind: 'CONSUMABLE', evidence: [] }] });
+    await f.api.applyConfirmedBookingSuggestions(102);
+    assert.deepEqual(f.state().docs[1].bookingEntries.map(e => e.account), expected);
+  }
+});
+
+test('reviewed final draft survives a fresh runtime and supports a later receipt with a new parser version', async () => {
+  const options = { basket: true, newProduct: 'Samloka', secondProduct: 'Kaffi', empty: true };
+  const first = fixture(options);
+  const fresh = structuredClone(first.state().docs[1]);
+  await first.api.applyConfirmedBookingSuggestions(102);
+  const booked = structuredClone(first.state().docs[1]);
+  assert.deepEqual(booked.bookingEntries.map(e => e.account), ['4400', '4400']);
+  assert.equal(booked.approvedAt, null);
+  // Only the test ledger simulates the human review and final BOOK_RECEIPT event.
+  const when = new Date('2026-11-01T11:00:00Z');
+  Object.assign(booked, { id: 190, receiptId: 290, reviewedAt: when, approvedAt: when,
+    reviewedContentRevision: booked.contentRevision, voucherNumber: 9 });
+  Object.assign(booked.receipt.company.accounts[3], { type: 'BANK', entryRole: 'PAYMENT' });
+  booked.bookingEntries.push({ account: '2000', text: 'Kort', debit: 0, credit: booked.totalAmount });
+  const audit = { id: 491, companyId: 7, userId: 13, source: 'USER', action: 'BOOK_RECEIPT',
+    parentEntityType: 'AiDetectedDocument', parentEntityId: booked.id, entityType: 'Receipt', entityId: booked.receiptId,
+    metadata: { receiptId: booked.receiptId, detectedDocumentId: booked.id, totalAmount: booked.totalAmount,
+      voucherNumber: booked.voucherNumber, bookingEntries: booked.bookingEntries }, afterData: { approvedAt: when.toISOString() } };
+  const { serialize, deserialize } = await import('node:v8');
+  const snapshot = serialize({ booked, audit });
+  const next = fixture(options);
+  const saved = deserialize(snapshot);
+  fresh.receipt.company.accounts = structuredClone(saved.booked.receipt.company.accounts);
+  fresh.extractionMetadata.canonicalExtraction.purchaseLineParserVersion = 'fixture-v2';
+  next.state().docs = [saved.booked, fresh];
+  next.state().audits = [saved.audit];
+  assert.equal(next.state().patterns.length, 0);
+  await next.api.applyConfirmedBookingSuggestions(102);
+  const result = next.state().docs[1];
+  assert.equal(result.extractionMetadata.confirmedRuleReuse.method, 'CONFIRMED_DECISIONS');
+  assert.deepEqual(result.bookingEntries.map(e => e.account), ['4400','4400','2000']);
+  assert.equal(result.approvedAt, null);
 });

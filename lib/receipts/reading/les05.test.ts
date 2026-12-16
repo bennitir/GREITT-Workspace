@@ -135,3 +135,14 @@ test("automatic suggestions require edit and booking access even on an otherwise
  assert.equal(permitted(true,true,[],null,null,null,{current:1},1),undefined);
  assert.equal(permitted(true,true,[{}],null,null,null,{current:null},1),undefined);
 });
+
+test("one masked card and a matching printed payment survive a detailed receipt", () => {
+ const parse = (s:string) => tryParseStructuredReceipt({pages:[freeLines+"\n"+s]})!.result.documents[0].paymentInfo;
+ const line="Greiðslukort VISA **** **** **** 3141 1.664,00";
+ const card=parse(line);
+ assert.equal(card?.amount,1664);
+ assert.equal(card?.lastFour,"3141");
+ assert.equal(card?.network,"VISA");
+ for(const bad of [line+"\n"+line,line.replace("664","663"),line.replace("VISA","???"),line.replace("3141","123")])
+   assert.notEqual(parse(bad)?.verified,true);
+});

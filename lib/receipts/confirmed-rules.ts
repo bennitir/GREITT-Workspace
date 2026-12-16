@@ -42,8 +42,29 @@ export type Decision = {
   key: string;
   value: { account?: string; percent?: number; rate?: number; nonDeductibleAccount?: string };
 };
+// Keep free items in the source. They neither consume a cost account nor
+// change the scope of the paid basket. Unknown and negative amounts still fail.
+function paidLines(lines: RuleLine[]) {
+  return lines.filter(line => line.lineTotal !== 0);
+}
+
+export function settlementIdentity(metadata: unknown, total: number) {
+  const payment = ruleRecord(ruleRecord(ruleRecord(metadata).canonicalExtraction).paymentInfo);
+  const method = ruleKey(String(payment.method ?? ""));
+  if (method === "bank claim") return method;
+  const network = typeof payment.network === "string" ? ruleKey(payment.network) : "";
+  if (method === "card" && payment.verified !== false && (payment.amount == null || payment.amount === total) && network && typeof payment.lastFour === "string" && /^\d{4}$/.test(payment.lastFour))
+    return `card:${network}:${payment.lastFour}`;
+  return null;
+}
+
+function validSettlement(identity: string, account?: RuleAccount) {
+  return identity === "bank claim" ? account?.type === "ACCOUNTS_PAYABLE"
+    : account?.type === "BANK" || (account?.entryRole === "PAYMENT" && account.type !== "CASH");
+}
+
 export function ruleScope(merchant: string, lines: RuleLine[]) {
-  const keys = lines.map(l => ruleKey(l.description));
+  const keys = paidLines(lines).map(l => ruleKey(l.description));
   if (!ruleKey(merchant) || !keys.length || keys.some(k => !k) || new Set(keys).size !== keys.length) return null;
   return JSON.stringify([ruleKey(merchant), keys.sort()]);
 }
@@ -51,6 +72,7 @@ export function learnDecisions(input: {
   merchant: string; lines: RuleLine[]; entries: RuleEntry[]; accounts: RuleAccount[];
   metadata: unknown; summary: string; total: number;
 }): Decision[] {
+  input = { ...input, lines: paidLines(input.lines) };
   const scope = ruleScope(input.merchant, input.lines);
   if (!scope || input.total <= 0 || input.entries.some(e => !input.accounts.some(a => a.number === e.account && a.isActive !== false)) ||
     Math.abs(input.lines.reduce((s, l) => s + (l.lineTotal ?? 0), 0) - input.total) > 0.02 ||
@@ -95,14 +117,11 @@ export function learnDecisions(input: {
     result.push({ role: "VAT_TREATMENT", key: scope, value: { account: [...vatAccounts][0], rate: basis.vatRate } });
     result.push({ role: "VAT_DEDUCTION", key: scope, value: { percent, nonDeductibleAccount: [...nonDeductibleAccounts][0] ?? costs[0]?.account } });
   }
-  const payment = ruleRecord(ruleRecord(ruleRecord(input.metadata).canonicalExtraction).paymentInfo);
-  const method = typeof payment.method === "string" ? ruleKey(payment.method) : "";
-  const settlements = input.entries.filter(e => e.credit === input.total && !e.debit && input.accounts.some(a =>
-    a.number === e.account && (["BANK", "CASH", "ACCOUNTS_PAYABLE"].includes(a.type) || a.entryRole === "PAYMENT")));
-  // A payment method without card/bank identity must not select a bank account.
-  if (method === "bank claim" && settlements.length === 1 && input.accounts.some(a =>
-    a.number === settlements[0].account && a.type === "ACCOUNTS_PAYABLE")) {
-    result.push({ role: "SETTLEMENT_ACCOUNT", key: `${scope}|${method}`, value: { account: settlements[0].account } });
+  const identity = settlementIdentity(input.metadata, input.total);
+  const credits = input.entries.filter(e => e.credit > 0);
+  if (identity && credits.length === 1 && credits[0].credit === input.total && !credits[0].debit &&
+    validSettlement(identity, input.accounts.find(a => a.number === credits[0].account))) {
+    result.push({ role: "SETTLEMENT_ACCOUNT", key: `${scope}|${identity}`, value: { account: credits[0].account } });
   }
   return result;
 }
@@ -117,6 +136,7 @@ export type AvailableDecision = Decision & { id: number | null; updatedAt: strin
   historicalSources?: HistoricalRuleSource[] };
 export function applyDecisions(input: { merchant: string; lines: RuleLine[]; total: number; metadata: unknown;
   summary: string; accounts: RuleAccount[]; vatRegistered: boolean | null; decisions: AvailableDecision[] }) {
+  input = { ...input, lines: paidLines(input.lines) };
   const scope = ruleScope(input.merchant, input.lines);
   const used: AvailableDecision[] = [];
   const find = (role: Decision["role"], key: string) => {
@@ -157,9 +177,9 @@ export function applyDecisions(input: { merchant: string; lines: RuleLine[]; tot
       fullVatAmount: basis.vatAmount, deductibleVatAmount: deductible, nonDeductibleVatAmount: non,
       reason: "Tillaga úr staðfestri reglu; bíður yfirferðar bókara." };
   }
-  const method = ruleKey(String(ruleRecord(ruleRecord(ruleRecord(input.metadata).canonicalExtraction).paymentInfo).method ?? ""));
-  const settlement = find("SETTLEMENT_ACCOUNT", `${scope}|${method}`);
-  if (settlement && active(settlement.value.account)?.type === "ACCOUNTS_PAYABLE") {
+  const identity = settlementIdentity(input.metadata, input.total);
+  const settlement = identity && find("SETTLEMENT_ACCOUNT", `${scope}|${identity}`);
+  if (identity && settlement && validSettlement(identity, active(settlement.value.account))) {
     entries.push({ account: settlement.value.account!, text: "Greiðslumótreikningur úr staðfestri reglu", debit: 0, credit: input.total });
     used.push(settlement);
   }

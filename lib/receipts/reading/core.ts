@@ -38,3 +38,19 @@ export function comparePrintedValue(printed: number, derived: number, tolerance 
   const difference = printed - derived;
   return { printed, derived, difference, tolerance, matches: Number.isFinite(difference) && Math.abs(difference) <= tolerance + 1e-7 };
 }
+
+// Keep only a masked reference. A card line is not evidence of reconciliation.
+export function readCardPayment(text: string, total: number | null) {
+  if (!/\bGreiðslukort\b/i.test(text)) return null;
+  const invalid = { method: "UNVERIFIED", verified: false, source: "DOCUMENT_TEXT",
+    rawLabel: "Óstaðfestar kortaupplýsingar", network: null, lastFour: null, amount: null } as const;
+  if (!total || total <= 0 || (text.match(/\bGreiðslukort\b/gi) ?? []).length !== 1) return invalid;
+  const match = text.match(/\bGreiðslukort\s+(VISA|MASTERCARD|MAESTRO|AMEX|AMERICAN\s+EXPRESS)\s+([0-9X* -]*?\d{4})\s+([0-9][0-9. ]*,[0-9]{2})(?!\d)/i);
+  if (!match) return invalid;
+  const amount = parseIcelandicNumber(match[3].replace(/ /g, ""));
+  if (amount !== total) return invalid;
+  const network = match[1].replace(/\s+/g, " ").toUpperCase();
+  const lastFour = match[2].slice(-4);
+  return { method: "CARD", verified: true, amount, network, lastFour,
+    rawLabel: "Greiðslukort " + network + " ****" + lastFour, source: "DOCUMENT_TEXT" } as const;
+}

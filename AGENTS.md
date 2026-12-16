@@ -18,3 +18,8 @@ LES-02 varðveisla: `docs/profunargogn/LESTRARSAFN.md` lýsir prófunarlögum og
 ## LES-04 — ein yfirferð bókara
 
 Lesnar tillögur birtast í viðeigandi yfirferðarreitum. Bókari leiðréttir aðeins það sem er rangt eða vantar. Nýta núverandi „Merkja yfirfarið“ til að staðfesta gögn og varðveita viðeigandi lærdóm í sömu aðgerð. Ekki bæta við staðfestingu fyrir hvern reit eða sérstökum lærdómsskrefum. Aðgreina frumgildi, leiðréttingar og staðfest gildi í bakgrunni. Varðveita handvirka vinnu og heimildamörk. Drög og óstaðfestar vísbendingar kenna ekki reglur. Tæknileg greining og lærdómssaga eru valfrjáls. Engin sjálfvirk bókun. Sjá docs/arkitektur/LES-04-LESTRARTHEKKING.md.
+
+## BÓKÞ-02 — uppsöfnuð virkni og þekking
+
+Kanna fyrst núverandi virkni, vinnulóg, hönnun, gögn og próf fyrir viðkomandi ferli. Byggja áfram á staðfestum leiðum og sameiginlegum gagnasniðum. Varðveita fyrri virkni, vinnsluferil, heimildir og uppruna. Þegar samþættingu vantar skal laga hana við uppsprettuna og bæta við varanlegu prófi sem fer í gegnum venjulegt vinnuflæði. Ekki stofna samhliða kerfi eða sérreglu til að leysa einstakt dæmi.
+Almenn vöruþekking styður flokkun hverrar línu. Lyklar, VSK og mótbókun ráðast af eigin gögnum fyrirtækisins. Mótbókun staðfestir aldrei greiðslu eða afstemmingu. Keyra node scripts/receipts/test-reading.cjs við útgáfu og breytingar á lestri eða bókunartillögum. Tímaraðað mat má aðeins nota eldri heimildir. Raungögn eiga ekki heima í Git.

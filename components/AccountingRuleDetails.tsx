@@ -15,12 +15,16 @@ function describe(value: unknown) {
 function ReuseDetails({ value }: { value: string }) {
   const data = ruleRecord(JSON.parse(value));
   const decisions = Array.isArray(data.decisions) ? data.decisions.map(ruleRecord) : [];
+  const hint = ruleRecord(data.settlementHint);
+  const supporting = Array.isArray(hint.sources) ? hint.sources.map(ruleRecord) : [];
   const sources = Array.isArray(data.recurringSources) ? data.recurringSources.map(ruleRecord) : [];
   return <div className="my-2 text-sm">
     <p>{data.method === "CONFIRMED_DECISIONS" ? "Tillaga úr aðskildum reglum bókara." : data.method === "EXACT_TEMPLATE" ? "Endurnýtt bókunarsnið með sömu fjárhæðum." : "Tillaga að reikningslyklum."}</p>
     <p>{data.vatStatus === "RULE_APPLIED" ? "VSK og frádráttarhlutfall reiknuð samkvæmt staðfestri reglu." : "VSK-meðferð bíður yfirferðar bókara."}</p>
     {decisions.map((d, i) => <p key={i}>{labels[String(d.role)] ?? String(d.role)}: {describe(d.value)} · regla #{String(d.id)}, atvik #{String(d.evidenceId)}, notandi {String(d.userId ?? "óskráður")}
       {d.sourceReceiptId && d.sourceDocumentId ? <> · <a className="underline" href={`/fylgiskjol/${d.sourceReceiptId}?document=${d.sourceDocumentId}`}>Skoða heimild</a></> : null}</p>)}
+    {supporting.map((s, i) => <p key={i}>Mótreikningur {String(hint.account)} ·
+      <a className="underline" href={`/fylgiskjol/${s.receiptId}?document=${s.documentId}`}> lokabókun #{String(s.receiptId)} / {String(s.documentId)}</a></p>)}
     {sources.map((s, i) => <p key={i}>Heimild: {String(s.receiptNumber ?? "án reikningsnúmers")}
       {s.receiptId && s.documentId ? <> · <a className="underline" href={`/fylgiskjol/${s.receiptId}?document=${s.documentId}`}>#{String(s.receiptId)} / {String(s.documentId)}</a></> : null}</p>)}
   </div>;
