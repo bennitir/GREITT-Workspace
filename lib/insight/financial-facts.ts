@@ -1,0 +1,48 @@
+import { parseDocumentDate } from "../receipts/reading/core";
+
+const partTypes = new Map([
+  ["index", "LOAN_PRINCIPAL_INDEXATION"], ["interest", "LOAN_INTEREST"],
+  ["interestIndex", "LOAN_INTEREST_INDEXATION"], ["fee", "LOAN_PAYMENT_FEE"],
+  ["collection", "LOAN_COLLECTION_FEE"], ["withholding", "TAX_WITHHOLDING"],
+  ["insurance", "TAX_PAYROLL_LEVY"], ["vat", "TAX_VAT_SETTLEMENT"], ["assessment", "TAX_ASSESSMENT"],
+]);
+
+type SourceFact = {
+  factType: string; label: string; numberValue?: number; textValue?: string;
+  dateValue?: Date; metadata?: Record<string, unknown>;
+};
+function object(value:unknown):Record<string,unknown> {
+  return value && typeof value==="object" && !Array.isArray(value) ? value as Record<string,unknown> : {};
+}
+
+// Observations from the document, independent of expense recognition.
+// DOCUMENT_TOTAL and LOAN_PRINCIPAL already exist in receipt-derived.
+export function financialFacts(input:unknown):SourceFact[] {
+  const f=object(input);
+  const facts:SourceFact[]=[];
+  if(!Array.isArray(f.parts))return facts;
+  for(const item of f.parts){
+    const part=object(item);
+    const factType=partTypes.get(String(part.role));
+    if(!factType || typeof part.amount!=="number" || !Number.isFinite(part.amount) || typeof part.label!=="string")continue;
+    facts.push({factType,label:part.label,numberValue:f.kind==="CREDIT"?-Math.abs(part.amount):part.amount,
+      metadata:{line:part.line,role:part.role,kind:f.kind}});
+  }
+  if(f.kind!=="LOAN")return facts;
+  if(typeof f.balance==="number" && Number.isFinite(f.balance)){
+    const printed=object(object(f.printed).balance);
+    facts.push({factType:"LOAN_BALANCE",label:typeof printed.label==="string"?printed.label:"Eftirstöðvar",
+      numberValue:f.balance,metadata:{line:printed.line,dueDate:f.dueDate}});
+  }
+  for(const [key,factType,label] of [
+    ["dueDate","LOAN_DUE_DATE","Gjalddagi"],["bondDate","LOAN_BOND_DATE","Útgáfudagur skuldabréfs"],
+  ]){
+    const value=f[key];
+    const date=typeof value==="string"?parseDocumentDate(value):null;
+    if(date)facts.push({factType,label,dateValue:new Date(date)});
+  }
+  if(typeof f.collector==="string")facts.push({factType:"LOAN_COLLECTOR",label:"Innheimtuaðili",textValue:f.collector});
+  const installment=object(f.occurrence).verbatimText;
+  if(typeof installment==="string")facts.push({factType:"LOAN_INSTALLMENT_REFERENCE",label:"Afborgun",textValue:installment});
+  return facts;
+}

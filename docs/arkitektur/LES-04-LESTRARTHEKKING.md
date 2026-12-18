@@ -12,6 +12,10 @@
 
 LES-04 skrifar ekkert í bókhalds- eða vörulærdóm. Enginn viðskiptatexti, gildi, auðkenni, hösh eða kennitölur færast úr AuditEvent í reglupakka. Ekki nota afmáun eða sjálfvirkan útflutning til að búa til almenn prófunargögn. Einstök leiðrétting er fyrirtækjagagn.
 
+## Rekstrarflokkun og lestrarþekking — 18.12.2026
+
+[Regla eiganda um fjárhagsskjöl](LES-01-SAMEIGINLEG-LESTRARVEL.md) gildir einnig um varðveislu og endurnýtingu. Ef bókari flokkar lið utan rekstrar skal varðveita lesið gildi og uppruna þess fyrir heimilaða notkun í Innsýn. Venjulegur bókunarritill og yfirferð eru áfram í boði óháð rekstrartengslum. Innsýn nýtir sömu frumgögn samhliða bókun. Flokkunin ein telst hvorki leiðrétting á lestri né heimild til að sleppa sambærilegum liðum síðar. Gögn tengd kennitölu og ákvarðanir bókara haldast innan sömu fyrirtækja- og aðgangsmarka.
+
 ## Staðfesting og persónuleg endurnýting
 
 LES-05 notar eitt yfirferðarform fyrir vistaðan hlutalestur. Hlutverk með undirbúningsheimild getur leiðrétt sjálfvistuð fyrirtækjadrög (reviewDraft). Einungis hlutverk með yfirferðarheimild má staðfesta með „Merkja yfirfarið“. Forskoðun er skrifvarin. Drög, upprunalegar tillögur, leiðréttingar og staðfest gildi eru aðgreind innan readingDiagnostic. Handvirk yfirferð ver gegn endurlestri. Gildi sem þegar voru skráð eru læst í þessu formi.

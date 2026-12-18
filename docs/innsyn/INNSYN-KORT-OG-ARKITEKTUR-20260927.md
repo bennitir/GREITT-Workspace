@@ -3,6 +3,12 @@
 Dagsetning: 27.09.2026  
 Staða: hönnun og fyrsti öruggi arkitektúrgrunnur – **ekki enn ný production-sýn**.
 
+## Viðbót eiganda 18.12.2026 — fjárhagsyfirlit eftir kennitölu
+
+Innsýn skal geta nýtt [sundurliðaðar upplýsingar úr afhentum skjölum](../arkitektur/LES-01-SAMEIGINLEG-LESTRARVEL.md) fyrir viðeigandi kennitölu, samhliða venjulegri bókun og einnig þegar bókari gjaldfærir ekkert í rekstri. Valfrjáls afgreiðsla án bókunar er aldrei forsenda Innsýnar. Fyrirtækjaeinangrun, persónuvernd og aðgangsheimildir gilda jafnt um frumgögn og samantektir.
+
+Sýna má eignir, skuldir, afborganir, vexti, verðbætur og gjöld með heimild og stöðu staðfestingar. Aðgreina skal lesna kröfu, staðfesta greiðslu og bókaðan kostnað. Sami liður má ekki tvíteljast þegar bókun bætist við. Einkaliðir og óflokkuð gögn mega ekki færast sjálfkrafa inn í rekstrarafkomu. Innsýn bendir á frávik og bókari ákveður meðferð.
+
 ## 1. Af hverju Innsýn er til
 
 Upprunavandamálið er ekki skortur á bókhaldsgögnum heldur bilið milli gagna og stjórnendaskilnings.

@@ -7844,3 +7844,77 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 - Þekktur birtingargalli, óleystur og utan lotunnar. Yfirferðarspjaldið getur sýnt „Engar bókunarlínur enn“ þótt tillögur sjáist í bókunarritli. Þetta þarf að skoða sérstaklega í ReceiptReviewSourceViewer. Á 74 er línufjöldinn í raun núll.
 - Útgáfugrunnur 799a0d37cd643cde1875ea38c7915d931c9d3ddd. 12 skrár, 7 breyttar og 5 nýjar, með eldri óstiguðum færslum sama vinnulógs. Afmarkaður listi, SHA-256 og breytingaskrá í .scratch/owner16/les06-release utan Git. Engin PDF, prófaðgangar eða uppsetning prófgrunns í pakka. Staging, commit, push og Production bíða samþykkis.
 - 167/167 próf, TypeScript og einangruð heildarsmíð stóðust. Edge með AI OFF staðfesti viðvörun á fyrsta skjá, tengil í samanburð við 69 og enga lykilábendingu á 74. Engin tvíritsviðvörun á 75. Mæld lota 12:49:38–13:01:53 UTC, samtals 00:12:15 með bið.
+
+### 18.12.2026 — LES-06 · staðbundið Git-commit
+- Samþykktar 12 skrár úr files.txt á main. Foreldri 799a0d37cd643cde1875ea38c7915d931c9d3ddd, eitt commit 3915a79a03d9a9b985a37b70d2bcc6969d2f228e kl. 07:05:33 UTC. 7 breyttar, 5 nýjar, +558/−21. ZIP, SHA-256 12/12 og samanburður við samþykkta breytingaskrá eftir skrá stóðust. SHA-256 Git-diffs fyrir og eftir commit c05badbf5de7adca32b06d916837e7f0495954b97ded0bf7946da2af21dfa9fd. Stigað diff sýndi auða lokalínu í les06.ts í fixtures og financial-entries.ts. Óbreytt til samræmis við samþykktar gátsummur.
+- Eigandaprófun 75, 80, 78, 77, 70 og 73 stóðst. Athugasemd eiganda við 74 leiddi til sýnilegrar tvíritsviðvörunar, staðfest í Edge. Birtingargalli yfirferðarspjalds áfram opinn. Óbreyttur kóði, fyrri 167/167, TypeScript og smíð ekki endurtekin.
+- main einu commiti á undan staðbundinni origin/main tilvísun. Index tómt. Óskyldar óraktar skrár varðveittar. Þessi lokafærsla er óstiguð. Engin migration, push eða Production-aðgerð.
+- Upphaf 17.12. kl. 13:03:04 UTC. Kerfisheimild fyrir staging beið yfir nótt. Mæld lokastaðfesting og commit 18.12. kl. 07:04:37–07:06:01 UTC, 84 sekúndur með bið. Virkur tími fyrir næturhlé ekki aðskiljanlegur frá bið með vissu.
+
+### 18.12.2026 — LES-06 · GitHub main og Vercel Preview
+
+- Fyrir push staðfesti innskráð Vercel-stjórnborð í Chrome að Production Branch Tracking er utgafa/samstaeda-forskodun-20261106. Auto-assign Custom Production Domains óvirkt og handvirkt Promote nauðsynlegt. Skrifvarin API-fyrirspurn hafði skilað 403.
+- Eftir samþykki eiganda var aðeins refs/heads/main sent án force og án taga. Git ls-remote fyrir og eftir staðfesti fast-forward úr 799a0d37cd643cde1875ea38c7915d931c9d3ddd í [3915a79a03d9a9b985a37b70d2bcc6969d2f228e](https://github.com/bennitir/GREITT-Workspace/commit/3915a79a03d9a9b985a37b70d2bcc6969d2f228e). Staðfest á GitHub kl. 07:17:15 UTC.
+- [Vercel GLXRBEpF5UebvXCMrCsC8tiEW8ac](https://vercel.com/glo-e-ggt/greitt-workspace/GLXRBEpF5UebvXCMrCsC8tiEW8ac) Preview READY á main kl. 07:17:51 UTC með sama fulla Git SHA.
+- Eftir push staðfest [BÓKÞ-02 Hxy8hyXwekYuL2pQRhnLqdYpyXh9](https://vercel.com/glo-e-ggt/greitt-workspace/Hxy8hyXwekYuL2pQRhnLqdYpyXh9) Production Ready og Current á www.gloggt.is með commit 799a0d37cd643cde1875ea38c7915d931c9d3ddd. Varðveitt fyrir afturhvarf. Engar stillingabreytingar, migrations, þróun eða endurtekin próf. Production-smíð LES-06 og Promote bíða sérstaks samþykkis.
+- Mæld lota 07:09:49–07:19:04 UTC, samtals 00:09:15 með bið.
+
+### 18.12.2026 — LES-06 · Production-smíð bíður auðkenningar
+- Eigandi samþykkti smíð án lénatengingar eða Promote. Staðfest Preview GLXRBEpF5UebvXCMrCsC8tiEW8ac READY og GitHub-tengill á 3915a79a03d9a9b985a37b70d2bcc6969d2f228e. Smíðarskipun prisma generate og next build.
+- Vercel sýndi óvirka sjálfvirka lénatengingu við val á Production í Redeploy. Engin ný smíð sást eftir endurhleðslu útgáfulista. Við endurtekningu úr útgáfuyfirliti birtist Verify Your Identity og beiðni um auðkenningu eiganda. Nýtt auðkenni og READY óstaðfest. Athuga útgáfulista áður en reynt er aftur.
+- BÓKÞ-02 Hxy8hyXwekYuL2pQRhnLqdYpyXh9, commit 799a0d3, áfram síðasta staðfesta Production-útgáfa og afturhvarfsmöguleiki. Staðfesta www.gloggt.is aftur eftir smíð. Engin migration, stillingabreyting eða Promote.
+- Mæld lota 07:21:48–07:25:24 UTC, 00:03:36 fram að auðkenningarhléi.
+
+### 18.12.2026 — LES-06 · Production-smíð staðfest eftir auðkenningu
+- Skrifvarin staðfesting í Vercel. [EB7Z11KFTnMGD2W2KZjaoDRZP5fm](https://vercel.com/glo-e-ggt/greitt-workspace/EB7Z11KFTnMGD2W2KZjaoDRZP5fm) úr Preview GLXRBEpF5UebvXCMrCsC8tiEW8ac, Production Ready og Staged. Git-tengill á 3915a79a03d9a9b985a37b70d2bcc6969d2f228e. Smíð 1 mín. 38 sek. Assigning Custom Domains Skipped.
+- [BÓKÞ-02 Hxy8hyXwekYuL2pQRhnLqdYpyXh9](https://vercel.com/glo-e-ggt/greitt-workspace/Hxy8hyXwekYuL2pQRhnLqdYpyXh9) áfram Production Ready og Current á www.gloggt.is, commit 799a0d37cd643cde1875ea38c7915d931c9d3ddd. Varðveitt fyrir afturhvarf. Engin endursmíð, migration, stillingabreyting eða Promote. Virkjun bíður sérstaks samþykkis.
+- Staðfesting 07:34:23–07:35:43 UTC, 80 sekúndur. Með fyrri 216 sekúndum samtals 296 sekúndur án auðkenningarhlés.
+
+### 18.12.2026 — LES-06 · virk á www.gloggt.is
+
+- Eftir sérstakt samþykki eiganda staðfesti ég Production Ready og Staged og Git-tengil á 3915a79a03d9a9b985a37b70d2bcc6969d2f228e. Kl. 07:38:01 UTC valdi ég Promote á [EB7Z11KFTnMGD2W2KZjaoDRZP5fm](https://vercel.com/glo-e-ggt/greitt-workspace/EB7Z11KFTnMGD2W2KZjaoDRZP5fm). Vercel svaraði Deployment promoted. Eftir endurhleðslu kl. 07:38:19 UTC staðfesti ég Ready, Production og Current á www.gloggt.is fyrir sama SHA. Nákvæm sekúnda umferðarskipta óstaðfest.
+- HTTPS í aðskildum vafra, forsíða vísaði á /innskraning. GLÖGGT, Netfang, Lykilorð, Skrá inn og Gleymt lykilorð birtust. Sýna og fela tómt lykilorð virkaði. Engin innskráning eða prófun á raunbókhaldi.
+- Vercel Runtime Logs fyrir þetta deployment síðustu 30 mínútur eftir uppfærslu sýndu 0 Error, 0 Fatal og 0 Warning. Engar samsvarandi keyrslufærslur voru komnar. CDN Requests fyrir sömu útgáfu staðfestu 307 á /, 200 á /innskraning, 200 á þremur JavaScript-skrám og 304 á tveimur beiðnum um sw.js. Engin 4xx eða 5xx í þessum sjö beiðnum.
+- [BÓKÞ-02 Hxy8hyXwekYuL2pQRhnLqdYpyXh9](https://vercel.com/glo-e-ggt/greitt-workspace/Hxy8hyXwekYuL2pQRhnLqdYpyXh9), commit 799a0d37cd643cde1875ea38c7915d931c9d3ddd, staðfest Production Ready eftir virkjun og varðveitt fyrir afturhvarf. Engin migration, stillingabreyting, breyting á raunbókhaldi eða smíð. Eigandi tekur við raunprófun með AI OFF.
+- Mæld lota 07:37:23–07:41:24 UTC, samtals 00:04:01.
+
+### 18.12.2026 — Grundvallarregla eiganda um fjárhagsgögn og rekstrartengsl
+
+- Frá og með þessari ákvörðun gildir um öll fjárhagsskjöl að rekstrartengsl eru flokkunaratriði. Lesa skal alla fjárhagsliði, sundurliða og varðveita með uppruna og óvissu óháð rekstri, einkafjármálum eða óákveðinni flokkun. Þetta nær til eigna, skulda, afborgana, vaxta, verðbóta og gjalda. Upplýsingar skulu geta fylgt viðeigandi kennitölu og nýst í Innsýn óháð gjaldfærslu. Fyrirtækjaeinangrun, persónuvernd og aðgangsheimildir óbreyttar. GLÖGGT aðstoðar og bendir á ósamræmi. Bókari ræður endanlegri bókhaldsmeðferð. Engin sjálfvirk bókun.
+- Skráð í AGENTS.md og arkitektúr LES-01, LES-04 og Innsýnar. Eldri skilyrði um staðfestingu rekstrartengsla fyrir bókun mega ekki takmarka lestur eða varðveislu.
+- Opið lestrarvandamál LES-06. Eigandi staðfesti ófullnægjandi sundurliðun greiðsluseðils að fjárhæð 209.514 kr. í raunprófun. Orsök og einstaka liði sem vantar á eftir að staðfesta. Meta skal sundurliðun sjálfstætt óháð rekstrarflokkun.
+- Skjölun eingöngu. Engin breyting á keyrslu, bókhaldi eða Production. Lota 07:49:24–07:50:31 UTC.
+
+### 18.12.2026 — LES-06.1 · Lestur og varðveisla óháð rekstrartengslum
+
+- Haldið áfram á ócommituðum breytingum. Í hreinsaðri endurgerð vantaði 474 kr. gjald í sundurliðun LES-06. Sameiginlegur lesari þekkir nú samsett gjaldheiti, línuskipti, krónumerkingar og eftirstöðvar með verðbótum. Engin auðkenning tiltekins lánveitanda. Frumskjalið sjálft var ekki prófað og nákvæm uppsetning þess er óstaðfest.
+- Nafnverð 39.009 + verðbætur 326 + vextir 168.300 + verðbætur vaxta 1.405 + gjald 474 = 209.514 kr. Eftirstöðvar 51.386.522 kr. aðskildar. Afborgun 1 af 480, gjalddagi 01.12.2026. Aðskilin lánveitandi og innheimtuaðili, lánsnúmer og innheimtubréf. Dagsetning skuldabréfs fyllir ekki út dagsetningu seðils. Án dagsetningar seðils fer skjalið í yfirferð þótt summa stemmi.
+- Lesnir fjárhagsliðir varðveitast í fyrirliggjandi InsightFact með tengingu við heimild innan fyrirtækis í sömu færslu og lestur. Bókari getur einnig valið að varðveita önnur greind skjöl fyrir Innsýn án bókunar. Endurlestur verndar slíka afgreiðslu. Varnir við bókun og tvíritum haldast. Innsýn sýnir allt að 30 nýleg skjöl um eignir og skuldir eða varðveitt án bókunar. Staða samkvæmt skjali er hvorki staðfest greiðsla né samanlögð núverandi skuldastaða.
+- Staðbundin Edge-prófun í próffyrirtæki 23 með AI OFF. Tvö tilbúin PDF með aðskildum gerviauðkennum fóru um venjulega móttöku og lestur. Staðfest 18 færslur í Innsýn fyrir hvort skjal, þar með taldir allir fimm liðir. Skjal 81 varðveitt með „Varðveita fyrir Innsýn – ekki bóka“, endurhlaðið og staðfest í Innsýn. Skjal 82 bíður yfirferðar. Engin bókunarnúmer, bókunarlínur eða tengingar við fjárhagsatburði. AI-teljarar 0 fyrir og eftir.
+- Öll 169 próf stóðust með node scripts/receipts/test-reading.cjs. Fyrri 167 varðveitt og tvö ný próf fyrir PDF-sundurliðun og varðveislu við línuskipti og krónuósamræmi. Venjulegt AI OFF próf nær líka yfir nýja dæmið. TypeScript án úttaks stóðst.
+- Afmarkað ESLint á sjö skrám og einangruð staðbundin heildarsmíð stóðust. Node gaf DEP0190 viðvörun um shell í staðbundnu smíðuskriftunni. Engin Production-tenging, migration, staging, commit eða push. Mældir lotugluggar 07:58:51–08:00:44 og 11:47:00–12:09:06 UTC, samtals 00:23:59 með bið eftir heimildum og keyrslum, án kvótahlés.
+
+### 18.12.2026 — LES-06.1 · Leiðrétting eftir eigandaprófun skjals 82
+
+- Eigandi benti á að varðveisla án bókunar væri orðin eina raunhæfa afgreiðslan. Skjal 82 hafði REVIEW vegna óstaðfestrar dagsetningar seðils. Ritillinn var bundinn við BOOKABLE og LES-06 krafðist jafnframt umhverfisstaðfestingar fyrir lán almennt. Þetta hindraði bókara í að fylla sjálfan út það sem vantaði.
+- Einstaklingsrekstur og félög nota sama bókhaldsferli. Óstaðfest rekstrartengsl mega hvorki útiloka venjulegan bókunarritil né hindra val lykla, leiðréttingu, yfirferð eða bókun viðeigandi skjals. Bókari ræður bókuninni. Sá sem annast ársuppgjör metur endanlega rekstrartengsl og skattalega meðferð. Innsýn nýtir lesin gögn samhliða bókun. Varðveisla án bókunar er valfrjáls. Aðgangsheimildir, rétt kennitala, tvítekningarvarnir og kröfur um gildar bókanir halda gildi sínu. Uppfært í AGENTS.md og arkitektúr LES-01, LES-04 og Innsýnar.
+- Núverandi ritill opnast einnig fyrir viðeigandi skjöl í yfirferð og Innsýn. Samræmd sundurliðun láns getur fyllt óvistuð drög ef engar línur eru vistaðar. Engin fyrirframákvörðun um lykil, greiðslu eða skattalega meðferð. Bókari getur breytt texta og fjárhæðum, valið lykla og vistað. Vistun krefst réttra heimilda, ný drög verða að passa við útgáfu skjalsins. Bókun krefst áfram yfirferðar. Sjálfstæðar varnir um aðild, fyrri kröfur, fylgigögn og tvírit haldast. Eldri sjálfvirkar rekstrarspurningar LES vegna lána eru aðgreindar frá raunverulegum auðkennamisræmum.
+- Edge í próffyrirtæki 23 með AI OFF. Skjal 82 óbreytt í grunni. Staðfest fimm debetliðir og mótlína 209.514 kr. í óvistuðum drögum. Yfirferðarspjald sýnir drög og rétt stöðuskilaboð um Innsýn. Varðveisla án bókunar er valfrjáls.
+- Á sérstöku gerviskjali 83 voru sex línur vistaðar með prufulyklum og tilbúinni dagsetningu. Handvirk textaleiðrétting hélst eftir endurhleðslu. „Merkja yfirfarið“ staðfesti rétta útgáfu og „Bóka fylgiskjal“ birtist. Allar 18 lesnar Innsýn-færslur héldust. Ekkert bókunarnúmer, engin fjárhagsatburðatenging eða AI-kall. Prófið staðfestir vinnuferlið fram að bókun. Það staðfestir hvorki faglegt lyklaval né lokabókun.
+- Fyrsta heildarkeyrsla kallaði á að uppfæra prófunarumhverfi fyrir ný föll og breytur. Eftir að það var gert stóðust öll 170 próf með node scripts/receipts/test-reading.cjs. TypeScript, git diff --check, endurtekin vafraathugun og einangruð heildarsmíð stóðust. Sama DEP0190 viðvörun vegna staðbundinnar smíðuskriftu. Engin Production-tenging, migration, staging, commit eða push.
+- Mæld lota 12:22:20–12:42:38 UTC, samtals 00:20:18 með bið eftir heimildum og keyrslum.
+
+### 18.12.2026 — LES-06.1 · Vistun eftir eigandaprófun skjals 82
+
+- Staðfest í opnum Chrome-flipa að eitt bil fremst í dagsetningarreit varð til þess að ströng sniðprófun skilaði tómri innri dagsetningu. Græn skilaboð byggðust eingöngu á lyklum og jafnvægi. Yfirferð beið vistaðra lína.
+- Sameiginlegur ritill fjarlægir bil við jaðra, sannreynir almanaksdag og notar sama gildi fyrir skilaboð, vistun og dagatal. Gjalddagi var aðeins í lestrargögnum. Nú er afdráttarlaus lesinn gjalddagi sýndur sem valfrjáls tillaga þegar dagsetningu vantar. Bókari getur valið hana eða skráð aðra dagsetningu.
+- Staðbundið AI OFF. Edge á gerviskjali 84 staðfesti tillögu, óvirka vistun á 31.02.2026, handvirka breytingu og vistun sex lína með bili fremst í dagsetningu. Eftir endurhleðslu var yfirferð virk og tókst. 18 Innsýn-færslur, engin bókun, AI-teljarar núll. 171/171 próf og TypeScript stóðust.
+- Uppfærsla prófunarsíðunnar tæmdi óvistaða reiti. Endurheimti dagsetningu og alla sex fyrri lykla í opnum Chrome-flipa skjals 82, staðfesti virkan vistunarhnapp og lét eiganda eftir að vista og yfirfara. Engin migration, Production-breyting, commit eða push.
+- Lota 13:56:06–14:21:29 UTC, 00:25:23 með bið eftir heimildum og keyrslum.
+
+### 18.12.2026 — LES-06.1 · Þróunarhlé og útgáfuundirbúningur
+
+- Eigandaprófun skjals 82 staðfesti handvirkt val sex reikningslykla og jafnvægi við 209.514 kr. en stóðst ekki vistun. Eftir leiðréttingu staðfesti þróunaraðili virkan vistunarhnapp í opnum flipa og vistun og yfirferð á sérstöku staðbundnu skjali. Eigandi hefur ekki staðfest vistun, yfirferð eða lokabókun á skjali 82 eftir leiðréttingu. Raunlestur upprunalegs greiðsluseðils í nýrri útgáfu og endanleg bókun eru óstaðfest.
+- Fyrirliggjandi 171/171 próf, TypeScript og vafraprófun með AI OFF. Síðasta heildarsmíð var fyrir síðustu dagsetningarleiðréttingu. Engin endurtekning eða ný prófunarskjöl við lokafrágang. Frekari lagfæringar byggist á raunverulegri notkun.
+- Staðbundinn Git-pakki á grunni 3915a79. Afmarkaðar 20 skrár með reglum, vinnulóg, hönnun, kóða og prófum. Engin breyting á gagnasniði Prisma eða þörf á migration. Óleyst eldri migration-saga látin óbreytt.
+- Eftir heimild fyrir push skal staðfesta Vercel-grein, óvirka sjálfvirka lénatengingu og grunncommit á GitHub. Senda aðeins samþykkt SHA á main án force, staðfesta sama SHA og Preview READY. Production-smíð úr sama SHA án lénatengingar og staðfesting á READY og Staged fyrir handvirkt Promote. Staðfesta þáverandi virka útgáfu fyrir afturhvarf. Síðast staðfest LES-06 EB7Z11KFTnMGD2W2KZjaoDRZP5fm. Engin virkjun án samþykkis eiganda. Eftir virkjun skal staðfesta www.gloggt.is, HTTPS, innskráningarsíðu og keyrsluvillur.

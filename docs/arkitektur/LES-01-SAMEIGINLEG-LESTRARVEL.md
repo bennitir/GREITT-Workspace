@@ -4,6 +4,16 @@ Viðbót 15.12.2026 — [LES-04 um varanlega lestrarþekkingu, staðfestingar, f
 
 Samþykkt hönnunarregla eiganda 14.12.2026. Gildir um áframhaldandi þróun skjalalestrar.
 
+## Lestur óháð rekstrartengslum — 18.12.2026
+
+Regla eiganda gildir um öll fjárhagsskjöl. Lesa skal alla liði og varðveita fjárhæðir, heiti, uppruna, tengsl og óvissu. Halda skal stöðu eigna og skulda aðskildri frá hreyfingum og varðveita afborganir, vexti, verðbætur og gjöld hvert fyrir sig. Ef sundurliðun stemmir ekki við heild skal varðveita læsilega liði og sýna frávikið.
+
+Gögn skulu geta fylgt viðeigandi kennitölu. Óviss aðild bíður yfirferðar í heimiluðu umhverfi. Kennitala á skjali veitir engan aðgang og heimilar engan flutning milli fyrirtækja. Hvorki val bókara á einkafjármálum né óstaðfest rekstrartengsl mega stöðva lestur eða fella niður upplýsingar. Engin sjálfvirk bókun.
+
+Einstaklingsrekstur og félög nota sama bókhaldsferli. Óstaðfest rekstrartengsl mega hvorki útiloka venjulegan bókunarritil né hindra val lykla, leiðréttingu, yfirferð eða bókun viðeigandi skjals. Bókari ræður bókuninni. Sá sem annast ársuppgjör metur endanlega rekstrartengsl og skattalega meðferð. Innsýn nýtir lesin gögn samhliða bókun. Varðveisla án bókunar er valfrjáls. Aðgangsheimildir, rétt kennitala, tvítekningarvarnir og kröfur um gildar bókanir halda gildi sínu.
+
+Við sannprófun skal sama skjal skila sömu lesnu liðum og heimildum fyrir rekstur, einkafjármál og óákveðna flokkun. [Innsýn](../innsyn/INNSYN-KORT-OG-ARKITEKTUR-20260927.md) skal geta nýtt upplýsingarnar innan óbreyttra aðgangs- og persónuverndarmarka.
+
 ## Sameiginlegt ferli og kjarni
 
 Móttaka, PDF-textaútdráttur, síður, hash-/skjalatvítekningar, fyrirtækjaheimildir, canonical extraction, vistun, endurlestur og AI-02 stefna eru áfram fyrirliggjandi ferli. Ekki búa til hliðstæða skjalageymslu eða bókunarleið.

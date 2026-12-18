@@ -1,3 +1,4 @@
+import { FinancialDocuments } from "./_components/FinancialDocuments";
 import { getEffectiveUser } from "@/lib/core/access-control";
 import { formatNumber } from "@/lib/locale";
 import { cookies } from "next/headers";
@@ -2863,6 +2864,8 @@ return {
             {currentYear}
           </div>
         </div>
+
+        <FinancialDocuments companyId={companyId} />
 
         {insightAnnualStatement && insightBankYear && (
           <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm md:p-6">

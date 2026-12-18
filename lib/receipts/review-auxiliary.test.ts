@@ -1,3 +1,4 @@
+import { canDraftBooking, needsEnvironmentCheck } from "./reading/booking-draft";
 import { tableRowEvidence } from "./table-workflow";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -63,7 +64,7 @@ function harness(options: { learningFails?: boolean; auditFails?: boolean;
     draft,
   });
   const deps = {
-    tableRowEvidence,
+    tableRowEvidence, canDraftBooking, needsEnvironmentCheck,
     learnReviewedRules: async () => 0, // No booking lines in this isolated fixture.
     crypto, console: { info: () => {}, error: () => {} },
     Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },

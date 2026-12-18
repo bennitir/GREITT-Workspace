@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { indexed, plain, payroll, notice, correction } from "../fixtures/les06";
+import { indexed, indexedBreakdown, plain, payroll, notice, correction } from "../fixtures/les06";
 import { syntheticOlisPdf } from "../fixtures/olis01-pdf";
 import { extractTextPagesFromPdfBuffer } from "../../core/pdf-text";
+import { financialFacts } from "../../insight/financial-facts";
 import { readFinancial } from "./financial";
 
 const doc = (text:string) => readFinancial([text])!.result.documents[0];
@@ -79,4 +80,83 @@ test("VAT settlement and supporting proof retain separate meanings",()=>{
   const vat=doc(payroll.replace("Ný skattkrafa","VSK-uppgjör").replace("Staðgreiðsla 5.000\nTryggingagjald 750","VSK 5.750"));
   assert.equal(vat.financialEvidence.kind,"VAT");
   assert.equal(vat.documentRole,"BOOKABLE");
+});
+
+
+test("LES-06.1 PDF keeps the installment even without issue date, binding or business decision",async()=>{
+  const pages=await extractTextPagesFromPdfBuffer(syntheticOlisPdf([indexedBreakdown]));
+  const d=readFinancial(pages)!.result.documents[0];
+  const f=d.financialEvidence;
+  assert.equal(d.merchantName,"Tilbúinn lánasjóður");
+  assert.equal(f.collector,"Dæmainnheimta");
+  assert.equal(d.date,null);
+  assert.equal(f.bondDate,"2026-11-02");
+  assert.equal(f.dueDate,"2026-12-01");
+  assert.equal(f.occurrence?.sequenceText,"1");
+  assert.equal(f.occurrence?.totalText,"480");
+  assert.deepEqual(f.parts.map(p=>[p.role,p.amount]),[["principal",39009],["index",326],["interest",168300],["interestIndex",1405],["fee",474]]);
+  assert.equal(f.balance,51386522);
+  assert.equal(f.sum,209514);
+  assert.equal(d.totalAmount,209514);
+  assert.ok(f.check?.matches);
+  assert.match(d.summary,/Sundurliðun stemmir/);
+  assert.equal(d.documentRole,"REVIEW");
+  assert.equal(d.paymentInfo,null);
+  assert.deepEqual(d.bookingEntries,[]);
+});
+
+test("LES-06.1 observations survive a wrapped fee and an inconsistent total without posting",()=>{
+  const d=doc(indexedBreakdown.replace("Tilkynningar- og","Tilkynningar-\nog").replace("209.514","209.515"));
+  assert.equal(d.documentRole,"REVIEW");
+  assert.doesNotMatch(d.summary,/Sundurliðun stemmir/);
+  assert.deepEqual(d.bookingEntries,[]);
+  const facts=financialFacts(d.financialEvidence);
+  assert.deepEqual(facts.filter(f=>f.numberValue!=null).map(f=>[f.factType,f.numberValue]),[
+    ["LOAN_PRINCIPAL_INDEXATION",326],["LOAN_INTEREST",168300],
+    ["LOAN_INTEREST_INDEXATION",1405],["LOAN_PAYMENT_FEE",474],["LOAN_BALANCE",51386522],
+  ]);
+  assert.equal(facts.find(f=>f.factType==="LOAN_COLLECTOR")?.textValue,"Dæmainnheimta");
+  assert.equal(facts.find(f=>f.factType==="LOAN_DUE_DATE")?.dateValue?.toISOString().slice(0,10),"2026-12-01");
+  assert.equal(facts.find(f=>f.factType==="LOAN_BOND_DATE")?.dateValue?.toISOString().slice(0,10),"2026-11-02");
+});
+
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "./booking-draft";
+
+test("ordinary booking editor accepts incomplete financial readings without asserting business purpose",()=>{
+  const d=doc(indexedBreakdown);
+  const source={...d,extractionMetadata:{deterministicTemplateId:"LES-06-v1",canonicalExtraction:d}};
+  assert.equal(canDraftBooking(source),true);
+  assert.equal(needsEnvironmentCheck(source),false);
+  assert.equal(doc(indexed).environmentReviewRequired,false);
+  const old={...source,environmentReviewRequired:true,environmentReviewReason:"Staðfestu hvort lánið tilheyrir rekstri."};
+  assert.equal(needsEnvironmentCheck(old),false);
+  assert.equal(needsEnvironmentCheck({...old,environmentReviewReason:"Kennitala móttakanda er önnur"}),true);
+  const rows=initialBookingRows(source);
+  assert.deepEqual(rows.map(r=>[r.account,r.debit,r.credit]),[
+    ["",39009,0],["",326,0],["",168300,0],["",1405,0],["",474,0],["",0,209514],
+  ]);
+  assert.equal(canDraftBooking({...source,documentRole:"SUPPORTING"}),false);
+  assert.equal(canDraftBooking({...source,documentRole:"INSIGHT_SOURCE",documentType:"ACCOUNTING_DOCUMENT",extractionMetadata:null}),true);
+  assert.equal(canDraftBooking({...source,extractionMetadata:{canonicalExtraction:doc(notice)}}),false);
+  for(const guard of [{duplicateMarkedAt:new Date()},{disposedAt:new Date()},{approvedAt:new Date()},{voucherNumber:1},{reviewedAt:new Date()}]){
+    assert.deepEqual(initialBookingRows({...source,...guard}),[]);
+  }
+  assert.deepEqual(initialBookingRows({...source,totalAmount:1}),[]);
+  assert.deepEqual(initialBookingRows({...source,extractionMetadata:{canonicalExtraction:doc(indexedBreakdown.replace("209.514","209.515"))}}),[]);
+});
+
+import { bookingDateInput, proposedDueDate } from "./booking-date";
+
+test("editor accepts pasted dates with whitespace and keeps a due date optional",()=>{
+  const d = doc(indexedBreakdown);
+  const metadata = {canonicalExtraction:d};
+  assert.equal(bookingDateInput(" 01.12.2026"),"2026-12-01");
+  assert.equal(bookingDateInput("\u00a001.12.2026\u00a0"),"2026-12-01");
+  assert.equal(bookingDateInput("31.02.2026"),null);
+  assert.equal(bookingDateInput(""),null);
+  assert.equal(proposedDueDate(metadata),"2026-12-01");
+  assert.equal(bookingDateInput("30.11.2026"),"2026-11-30");
+  assert.equal(d.date,null);
+  assert.equal(proposedDueDate({canonicalExtraction:{financialEvidence:{bondDate:"2026-11-02"}}}),null);
+  assert.equal(proposedDueDate({canonicalExtraction:{financialEvidence:{dueDate:"2026-12-01",issues:["Ósamhljóða reitir: Gjalddagi"]}}}),null);
 });

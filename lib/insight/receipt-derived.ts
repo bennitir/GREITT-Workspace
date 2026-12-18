@@ -1,3 +1,5 @@
+import type { Prisma } from "@/app/generated/prisma/client";
+import { financialFacts } from "./financial-facts";
 import { prisma } from "@/lib/prisma";
 import { RECEIPT_PROCESSING_VERSION } from "@/lib/receipts/ingestion";
 import { resolveCanonicalInsightEntity } from "@/lib/insight/entity-identity";
@@ -31,7 +33,11 @@ function asNonEmptyString(value: unknown) {
  * án þess að gera nýja faglega ályktun.
  */
 export async function persistReceiptDerivedInsight(documentId: number) {
-  const document = await prisma.aiDetectedDocument.findUnique({
+  return prisma.$transaction(tx => persistDerivedInTransaction(tx, documentId));
+}
+
+export async function persistDerivedInTransaction(tx: Prisma.TransactionClient, documentId: number) {
+  const document = await tx.aiDetectedDocument.findUnique({
     where: { id: documentId },
     include: {
       receipt: {
@@ -52,7 +58,6 @@ export async function persistReceiptDerivedInsight(documentId: number) {
   const receiptId = document.receiptId;
   const source = RECEIPT_DERIVED_INSIGHT_SOURCE;
 
-  return prisma.$transaction(async (tx) => {
     await tx.insightFact.deleteMany({
       where: {
         companyId,
@@ -200,6 +205,10 @@ export async function persistReceiptDerivedInsight(documentId: number) {
         confidence: document.classificationConfidence,
         metadata: { currency: "ISK" },
       });
+    }
+
+    for (const fact of financialFacts(canonicalExtraction?.financialEvidence)) {
+      facts.push({ ...fact, confidence: document.classificationConfidence });
     }
 
     const insurerName = asNonEmptyString(insuranceInfo?.insurerName);
@@ -381,5 +390,4 @@ export async function persistReceiptDerivedInsight(documentId: number) {
       factCount: facts.length,
       merchantEntityId,
     };
-  });
 }

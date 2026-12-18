@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReceiptReadingDiagnostic from "../../components/ReceiptReadingDiagnostic";
 import { OLIS_TEMPLATE, isOlisText, tryParseOlisReceipt } from "./olis";
-import { indexed, payroll, notice, correction } from "./fixtures/les06";
+import { indexed, indexedBreakdown, payroll, notice, correction } from "./fixtures/les06";
 import { financialTemplate, readFinancial, recognizesFinancial } from "./reading/financial";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "./reading/detailed-reader";
 import { lesReceipt, lesReordered, lesMismatch } from "./fixtures/les01";
@@ -199,7 +199,7 @@ test("OFF: Olís valid/review/statement all use the real local selector with zer
     assert.equal(result.attempt.method, "LOCAL");
   }
   assert.equal(aiPreparations, 0);
-  for (const text of [indexed, payroll, notice, correction]) {
+  for (const text of [indexed, indexedBreakdown, payroll, notice, correction]) {
     const result = await run(text);
     assert.equal(result.deterministicAnalysis.templateId, financialTemplate);
     assert.equal(result.attempt.method, "LOCAL");

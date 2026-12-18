@@ -1,4 +1,5 @@
 "use server";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "@/lib/receipts/reading/booking-draft";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/receipts/financial-event-materialization";
 import { queueInsightForDocument } from "@/lib/insight/auto-enqueue";
 import { runInsightWorker } from "@/lib/insight/worker";
-import { persistReceiptDerivedInsight } from "@/lib/insight/receipt-derived";
+import { persistReceiptDerivedInsight, persistDerivedInTransaction } from "@/lib/insight/receipt-derived";
 import { recordAiUsage } from "@/lib/ai/usage";
 import { getBookkeepingWorkflowSettings } from "@/lib/core/bookkeeping-workflow";
 import {
@@ -455,6 +456,7 @@ async function runAutomaticInsightForDocuments(documentIds: number[]) {
           paymentSchedule: true,
           extractionMetadata: true,
           disposition: true,
+          insightMode: true,
           duplicateMarkedAt: true,
           _count: {
             select: { bookingEntries: true },
@@ -471,6 +473,10 @@ async function runAutomaticInsightForDocuments(documentIds: number[]) {
         await persistReceiptDerivedInsight(documentId);
         continue;
       }
+
+      // Local financial readings persist their observations atomically, including in batch mode.
+      if (document.insightMode === "RECEIPT_DERIVED" &&
+          ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).financialEvidence) continue;
 
       // Varnarregla: þegar fylgiskjalagreiningin hefur þegar búið til
       // raunverulegar bókunarlínur má sjálfvirk Innsýn aldrei lesa sama
@@ -2752,6 +2758,8 @@ const inventoryModuleEnabled = await isInventoryModuleEnabled(receipt.companyId)
       );
     }
 
+    if (await tx.aiDetectedDocument.findFirst({ where: { receiptId, disposition: "INSIGHT_ONLY" }, select: { id: true } }))
+      throw new Error("Endurlestur má ekki yfirskrifa skjal sem bókari hefur varðveitt fyrir Innsýn.");
     if (financial && await tx.aiDetectedDocument.findFirst({ where: { receiptId, OR: [
       { contentRevision: { gt: 1 } }, { reviewedAt: { not: null } }, { approvedAt: { not: null } },
       { disposedAt: { not: null } }, { duplicateMarkedAt: { not: null } }, { voucherNumber: { not: null } },
@@ -3137,6 +3145,7 @@ if (hasInvalidDate) {
           if (financial) {
             if (duplicateOnRead && document.documentRole !== "SUPPORTING") continue;
             await attachFinancial(tx, receipt.companyId, createdDocument, document);
+            if (!duplicateOnRead) await persistDerivedInTransaction(tx, createdDocument.id);
             continue;
           }
 
@@ -6436,6 +6445,11 @@ async function buildConfirmedBookingSuggestion(
     );
   }
 
+  if (needsEnvironmentCheck(document)) throw new Error("Staðfesta þarf rétt bókhaldsumhverfi.");
+  if (document.documentRole !== "BOOKABLE" && canDraftBooking(document)) {
+    throw new Error("Vistaðu bókunarlínur og dagsetningu áður en þú merkir skjalið yfirfarið.");
+  }
+
   markStage("authorization_and_document");
   if (tableRowEvidence(document.extractionMetadata)) {
     const accounts = await prisma.account.findMany({ where: { companyId, isActive: true }, select: { number: true, entryRole: true } });
@@ -7093,6 +7107,9 @@ async function finalizeDetectedDocumentWithoutBooking(
     throw new Error("Innskráning er nauðsynleg.");
   }
 
+  if (disposition === "INSIGHT_ONLY" && await requireActiveCompanyBookAccess() !== document.receipt.companyId) {
+    throw new Error("Virkt fyrirtæki hefur breyst.");
+  }
   const cleanReason = reason.trim();
   if (cleanReason.length < 3) {
     throw new Error("Skrá þarf stutta skýringu á afgreiðslu skjalsins.");
@@ -7125,6 +7142,22 @@ async function finalizeDetectedDocumentWithoutBooking(
           : "Fylgiskjal afgreitt án bókunar – utan atvinnurekstrarbókhalds.";
 
   await prisma.$transaction(async (tx) => {
+    if (disposition === "INSIGHT_ONLY") {
+      await lockDocumentIdentityCompany(tx, document.receipt.companyId);
+      const current = await tx.aiDetectedDocument.findFirst({
+        where: {
+          id: document.id, receipt: { companyId: document.receipt.companyId },
+          contentRevision: document.contentRevision, reviewedAt: null,
+          approvedAt: null, voucherNumber: null, disposition: null, disposedAt: null,
+          duplicateMarkedAt: null, financialEventLinks: { none: { role: { in: ["PRIMARY","STALE_PRIMARY"] } } },
+        },
+        select: { insightMode: true },
+      });
+      if (!current) throw new Error("Staða skjals leyfir ekki varðveislu án bókunar. Athugaðu yfirferð og tvírit.");
+      if (current.insightMode !== "RECEIPT_DERIVED" && current.insightMode !== "DEEP_AI") {
+        await persistDerivedInTransaction(tx, document.id);
+      }
+    }
     if (disposition === "DUPLICATE_RESOLVED") {
       // Tvírit má ekki tvítelja staðreyndir eða entity-tengingar í Innsýn.
       await tx.insightFact.deleteMany({
@@ -7895,6 +7928,7 @@ if (!document.date) {
   );
 }
 
+  if (needsEnvironmentCheck(document)) throw new Error("Staðfesta þarf rétt bókhaldsumhverfi.");
   perf("prechecks");
   if (tableRowEvidence(document.extractionMetadata)) {
     const accounts = await prisma.account.findMany({ where: { companyId: document.receipt.companyId, isActive: true }, select: { number: true, entryRole: true } });
@@ -9044,7 +9078,8 @@ export async function updateDetectedDocumentEntries(
     credit: number;
   }[],
   documentDate: string,
-  documentAmount: string
+  documentAmount: string,
+  initialRevision?: number
 ) {
   const companyId = await requireActiveCompanyPrepareBookkeepingAccess();
   const document =
@@ -9091,6 +9126,11 @@ export async function updateDetectedDocumentEntries(
       (account) => account.number
     )
   );
+  if (document.duplicateMarkedAt || !canDraftBooking(document)) {
+    throw new Error("Athugaðu stöðu skjals og möguleg tvírit áður en þú vistar bókunarlínur.");
+  }
+  const manualDraft = document.documentRole !== "BOOKABLE";
+  if (manualDraft && needsEnvironmentCheck(document)) throw new Error("Staðfesta þarf rétt bókhaldsumhverfi.");
   assertTableBookingEntries(document.extractionMetadata, entries, document.receipt.company.accounts);
 
   if (document.receipt.company.vatRegistered !== true) {
@@ -9183,12 +9223,20 @@ const existingEntries = await prisma.aiDetectedDocumentEntry.findMany({
   },
 });
 
+const creating = initialRevision !== undefined;
+if (creating && (document.contentRevision !== initialRevision || existingEntries.length ||
+    !initialBookingRows(document).length)) {
+  throw new Error("Drög hafa breyst. Endurhlaðið skjalið áður en haldið er áfram.");
+}
+if ((manualDraft || creating) && (!parsedDate || !totalDebit || !totalCredit)) {
+  throw new Error("Skráðu dagsetningu skjals og bókunarlínur í debet og kredit.");
+}
 if (submittedIds.size !== entries.length ||
-    entries.some((entry) => !Number.isSafeInteger(entry.id) || entry.id < 1)) {
+    entries.some((entry) => !Number.isSafeInteger(entry.id) || (creating ? entry.id >= 0 : entry.id < 1))) {
   throw new Error("Bókunarlínur innihalda ógild eða tvítekin auðkenni.");
 }
 const actualIds = new Set(existingEntries.map((entry) => entry.id));
-if (entries.some((entry) => !actualIds.has(entry.id))) {
+if (!creating && entries.some((entry) => !actualIds.has(entry.id))) {
   throw new Error("Bókunarlína tilheyrir ekki þessu fylgiskjali.");
 }
 
@@ -9226,9 +9274,16 @@ await prisma.$transaction(async (tx) => {
     data: {
       date: parsedDate,
       totalAmount: parsedAmount,
+      ...(manualDraft ? { documentRole: "BOOKABLE", classificationSource: "MANUAL" } : {}),
     },
   });
 
+  if (creating) {
+    await tx.aiDetectedDocumentEntry.createMany({
+      data: entries.map(({account,text,debit,credit}) => ({documentId,account,text,debit,credit})),
+    });
+    return;
+  }
   for (const entry of entries) {
     const updated = await tx.aiDetectedDocumentEntry.updateMany({
       where: {

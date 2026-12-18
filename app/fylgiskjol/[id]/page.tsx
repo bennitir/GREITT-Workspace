@@ -1,3 +1,5 @@
+import { proposedDueDate } from "@/lib/receipts/reading/booking-date";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "@/lib/receipts/reading/booking-draft";
 import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import ReadingSuggestions from "@/components/ReadingSuggestions";
 import ReadingReviewForm, { ReadingReviewSummary } from "@/components/ReadingReviewForm";
@@ -651,6 +653,13 @@ const suggestions = partial && readingStatus==="Lesið að hluta" ? partial : nu
 const savedAttempt=receipt.readingDiagnostic as {sourceHash?:string;fieldEvidence?:unknown;
   reviewDraft?:{corrections:ReviewValues};review?:{values:ReviewValues}}|null;
 const reviewedValues=receipt.status==="REVIEWED" && !selectedDocument ? savedAttempt?.review?.values : null;
+const reviewDocument = visibleDocuments.length === 1 ? visibleDocuments[0] : null;
+const dateSuggestion = reviewDocument && !reviewDocument.date && !reviewDocument.disposedAt &&
+  !reviewDocument.duplicateMarkedAt && canDraftBooking(reviewDocument)
+  ? proposedDueDate(reviewDocument.extractionMetadata) : null;
+const reviewLines = isManualBookedReceipt ? receipt.entries
+  : reviewDocument?.bookingEntries.length ? reviewDocument.bookingEntries
+  : reviewDocument && canPrepare ? initialBookingRows(reviewDocument) : [];
 const mayReview=companyAccess.canReviewBookkeeping;
 const canRegisterField = (canPrepare || mayReview) && !preview && partial?.textExtracted &&
   savedAttempt?.fieldEvidence===partial && savedAttempt.sourceHash &&
@@ -759,7 +768,7 @@ perf("next review lookup / ready to render");
         );
         return (
           <span key={document.id} role="alert" className="rounded border border-amber-400 bg-amber-50 px-3 py-2 font-semibold text-amber-950">
-            {canBook && document.documentRole === "BOOKABLE" && !document.reviewedAt ? (
+            {canBook && canDraftBooking(document) && !document.reviewedAt ? (
               <a className="underline" href={`#duplicate-${document.id}`}>{warning}</a>
             ) : warning}
           </span>
@@ -1010,7 +1019,7 @@ perf("next review lookup / ready to render");
         )}
          <div className="border rounded-lg p-4">
         <h2 className="text-xl font-semibold mb-3">
-          {isManualBookedReceipt || visibleDocuments.some((document) => document.documentRole === "BOOKABLE") ? "Bókun" : "Afgreiðsla"}
+          {isManualBookedReceipt || visibleDocuments.some(canDraftBooking) ? "Bókun" : "Afgreiðsla"}
         </h2>
 
 {visibleDocuments.some((document) => document.documentRole === "BOOKABLE" && !document.duplicateMarkedAt && !document.reviewedAt && !document.disposedAt) && (
@@ -1094,17 +1103,17 @@ perf("next review lookup / ready to render");
                     selectedDocument.voucherNumber == null &&
                     !selectedDocument.disposedAt
                 ),
-                dateLabel: !selectedDocument && receipt.date
+                dateLabel: reviewDocument?.date
+                  ? formatDate(reviewDocument.date)
+                  : !selectedDocument && receipt.date
                   ? formatDate(receipt.date)
-                  : selectedDocument?.date
-                  ? formatDate(selectedDocument.date)
                   : receipt.aiDate
                     ? formatDate(receipt.aiDate)
                     : receipt.date
                       ? formatDate(receipt.date)
                       : "Óþekkt",
                 amountLabel: unknownReceiptAmount ? "Óþekkt fjárhæð" : `${formatNumber(
-                  selectedDocument?.totalAmount ?? receipt.aiAmount ?? receipt.amount,
+                  reviewDocument?.totalAmount ?? receipt.aiAmount ?? receipt.amount,
                 )} kr.`,
                 receiptNumber:
                   selectedDocument?.receiptNumber ?? receipt.receiptNumber ?? null,
@@ -1115,12 +1124,9 @@ perf("next review lookup / ready to render");
                   selectedDocument && receipt.aiDetectedDocuments.length > 1
                     ? `${t.document} ${selectedDocumentIndex + 1} ${t.of} ${receipt.aiDetectedDocuments.length}`
                     : null,
-                bookingLines: (isManualBookedReceipt
-                  ? receipt.entries
-                  : selectedDocument?.bookingEntries ?? []
-                ).map((entry) => ({
+                bookingLines: reviewLines.map((entry) => ({
                   id: entry.id,
-                  account: entry.account,
+                  account: entry.id < 0 ? "Drög" : entry.account,
                   text: entry.text,
                   debitLabel:
                     entry.debit > 0 ? `${formatNumber(entry.debit)} kr.` : null,
@@ -1155,11 +1161,13 @@ perf("next review lookup / ready to render");
               </> : <>
               <p>
                 <strong>Dagsetning:</strong>{" "}
-                {selectedDocument?.date
-                  ? formatDate(selectedDocument.date)
+                {reviewDocument?.date
+                  ? formatDate(reviewDocument.date)
                   : receipt.aiDate
                     ? formatDate(receipt.aiDate)
-                    : "Engin tillaga"}
+                    : dateSuggestion
+                      ? formatDate(new Date(dateSuggestion)) + " (tillaga út frá gjalddaga)"
+                      : "Engin tillaga"}
               </p>
 
               <p className="mt-1">
@@ -1231,6 +1239,11 @@ perf("next review lookup / ready to render");
                       <p className="mt-2 text-sm">
                         {document.summary}
                       </p>
+                      {document.disposition === "INSIGHT_ONLY" && (
+                        <Link className="text-sm text-indigo-800 underline" href="/innsyn#fjarmal-skjal">
+                          Skoða varðveitt fjárhagsgögn í Innsýn
+                        </Link>
+                      )}
 
                       {(() => {
                         const latestInsightItem =
@@ -1263,7 +1276,9 @@ perf("next review lookup / ready to render");
                               ? "Bíður eftir Innsýn-vinnslu"
                               : latestAttemptFailed
                                 ? "Innsýn-vinnsla mistókst"
-                                : "Ekki unnið með Innsýn";
+                                : document.insightMode === "RECEIPT_DERIVED"
+                                  ? "Lesin gögn varðveitt í Innsýn"
+                                  : "Ekki unnið með Innsýn";
 
                         const statusClass = hasValidCompletedInsight
                           ? "border-green-300 bg-green-50 text-green-800"
@@ -1967,7 +1982,7 @@ perf("next review lookup / ready to render");
 
                       {document.documentRole === "BOOKABLE" &&
                         !document.duplicateMarkedAt &&
-                        document.bookingEntries.length === 0 &&
+                        document.bookingEntries.length === 0 && !initialBookingRows(document).length &&
                         !document.entityLinks.some(
                           (link) =>
                             link.role === "INSURANCE_POLICY" &&
@@ -2169,7 +2184,7 @@ perf("next review lookup / ready to render");
                   ? ` – ${t.duplicateOfVoucher} ${document.duplicateVoucherNumber}`
                   : ""
               }`
-            : "Ekki bókfært – utan rekstrar"}
+            : "Ekki bókfært – utan þessa umhverfis"}
     </div>
     {document.dispositionReason && (
       <p className="mt-2 text-sm text-slate-700">
@@ -2185,7 +2200,7 @@ perf("next review lookup / ready to render");
       </p>
     ) : null}
   </div>
-) : document.documentRole === "BOOKABLE" ? (
+) : canDraftBooking(document) ? (
   <>
     {canEdit && canBook && !isTableReceipt &&
       !document.reviewedAt &&
@@ -2285,8 +2300,19 @@ perf("next review lookup / ready to render");
       reviewed={Boolean(document.reviewedAt && document.reviewedContentRevision === document.contentRevision)}
       provenance={ruleRecord(document.extractionMetadata).confirmedRuleReuse
         ? JSON.stringify(ruleRecord(document.extractionMetadata).confirmedRuleReuse, null, 2) : null} />}
+    {document.documentRole !== "BOOKABLE" && !document.duplicateMarkedAt && (
+      <p className="mt-3 rounded bg-sky-50 p-3 text-sm text-sky-950">
+        Athugaðu lesna liði, veldu reikningslykla og vistaðu drög fyrir yfirferð.
+        {!document.date && " Skráðu dagsetningu skjals. Gjalddagi er ekki sjálfkrafa dagsetning skjals."}
+        {" "}Innsýn nýtir lesin gögn samhliða bókun. Endanleg rekstrartengsl og skattaleg meðferð eru metin við ársuppgjör.
+      </p>
+    )}
     <DetectedDocumentEntriesEditor
       key={document.id}
+      dueDateSuggestion={proposedDueDate(document.extractionMetadata)}
+      initialRows={!document.bookingEntries.length && canPrepare ? initialBookingRows(document) : []}
+      contentRevision={document.contentRevision}
+      manualDraft={document.documentRole !== "BOOKABLE"}
       documentId={document.id}
       entries={document.bookingEntries}
       accounts={accounts}
@@ -2303,7 +2329,7 @@ perf("next review lookup / ready to render");
       duplicateVoucherNumber={document.duplicateVoucherNumber}
       duplicateMarkedAt={document.duplicateMarkedAt}
       canBook={canBook}
-      canEdit={canEdit && !document.duplicateMarkedAt}
+      canEdit={canPrepare && !document.duplicateMarkedAt}
     />
     {document.voucherNumber !== null && originalFileUrl
       ? (() => {
@@ -2460,8 +2486,7 @@ perf("next review lookup / ready to render");
      <>               
                         {document.documentRole === "BOOKABLE" &&
                           !document.duplicateMarkedAt &&
-                          document.environmentReviewRequired &&
-                          !document.environmentConfirmedAt && (
+                          needsEnvironmentCheck(document) && (
                             <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                               <p className="font-semibold">Bókun bíður staðfestingar á umhverfi</p>
                               <p className="mt-1">
@@ -2472,7 +2497,7 @@ perf("next review lookup / ready to render");
                           )}
 
                         {canBook &&
-                          document.documentRole === "BOOKABLE" &&
+                          canDraftBooking(document) &&
                           document.duplicateMarkedAt &&
                           !document.disposedAt && (
                             <div id={`duplicate-${document.id}`} className="mt-3 scroll-mt-24 rounded border border-amber-300 bg-amber-50 p-4 text-amber-950">
@@ -2556,9 +2581,8 @@ perf("next review lookup / ready to render");
                             </div>
                           )}
 
-                        {document.documentRole === "BOOKABLE" &&
-                          !document.duplicateMarkedAt &&
-                          (!document.environmentReviewRequired || document.environmentConfirmedAt) && (
+                        {mayReview && canDraftBooking(document) &&
+                          !document.duplicateMarkedAt && !needsEnvironmentCheck(document) && (
                         <ActionForm
                           action={async () => {
                             "use server";
@@ -2605,15 +2629,19 @@ perf("next review lookup / ready to render");
                         >
                           <ActionSubmitButton
   type="submit"
-  disabled={document.bookingEntries.length === 0}
+  disabled={document.documentRole !== "BOOKABLE" || document.bookingEntries.length === 0}
   className="rounded bg-green-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
 >
   Merkja yfirfarið
 </ActionSubmitButton>
+{(document.documentRole !== "BOOKABLE" || !document.bookingEntries.length) && (
+  <p className="mt-1 text-sm text-slate-600">Vistaðu bókunarlínur til að virkja yfirferð.</p>
+)}
                         </ActionForm>
                         )}
 
-                        {canBook && document.documentRole === "INSIGHT_SOURCE" && (
+                        {canBook && !document.duplicateMarkedAt && !document.voucherNumber && !document.approvedAt && (
+                          <details className="mt-4 text-sm"><summary className="cursor-pointer">Valkostur · varðveita án bókunar</summary>
                           <ActionForm
                             action={async () => {
                               "use server";
@@ -2648,7 +2676,7 @@ perf("next review lookup / ready to render");
                             className="mt-3 rounded border border-indigo-200 bg-indigo-50 p-3"
                           >
                             <p className="text-sm text-indigo-900">
-                              Skjalið verður varðveitt fyrir Innsýn en engin bókun eða fylgiskjalsnúmer verður stofnað.
+                              Þú getur varðveitt skjalið í þessu umhverfi án gjaldfærslu, líka vegna einkafjármála. Þessi afgreiðsla lýkur yfirferð án bókunar eða fylgiskjalsnúmers.
                             </p>
                             <ActionSubmitButton
                               type="submit"
@@ -2657,6 +2685,7 @@ perf("next review lookup / ready to render");
                               Varðveita fyrir Innsýn – ekki bóka
                             </ActionSubmitButton>
                           </ActionForm>
+                          </details>
                         )}
 
                         {canBook && document.documentRole === "SUPPORTING" && (
@@ -2706,10 +2735,7 @@ perf("next review lookup / ready to render");
                         )}
 
                         {canBook &&
-                          !document.environmentConfirmedAt &&
-                          (document.environmentReviewRequired ||
-                            (document.documentRole === "REVIEW" &&
-                              document.documentType === "ACCOUNTING_DOCUMENT")) && (
+                          needsEnvironmentCheck(document) && (
                             <ActionForm
                               action={async (formData) => {
                                 "use server";
@@ -2759,7 +2785,7 @@ perf("next review lookup / ready to render");
                           </div>
                         )}
 
-                        {document.environmentConfirmedAt &&
+                        {document.environmentConfirmedAt && !canDraftBooking(document) && !document.duplicateMarkedAt &&
                           document.documentRole === "REVIEW" &&
                           document.documentType === "ACCOUNTING_DOCUMENT" &&
                           document.bookingEntries.length === 0 && (
@@ -2854,6 +2880,7 @@ perf("next review lookup / ready to render");
                           )}
 
                         {canBook && document.documentRole !== "INSIGHT_SOURCE" && document.documentRole !== "SUPPORTING" && (
+                          <details className="mt-3 text-sm"><summary className="cursor-pointer">Skjal tilheyrir öðru umhverfi</summary>
                           <ActionForm
                             action={async (formData) => {
                               "use server";
@@ -2917,7 +2944,7 @@ perf("next review lookup / ready to render");
                               name="outsideBusinessReason"
                               required
                               rows={2}
-                              placeholder="T.d. persónuleg trygging sem tengist ekki rekstri."
+                              placeholder="T.d. skjal sem tilheyrir annarri kennitölu."
                               className="mt-2 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
                             />
 
@@ -2928,6 +2955,7 @@ perf("next review lookup / ready to render");
                               Afgreiða utan þessa umhverfis
                             </ActionSubmitButton>
                           </ActionForm>
+                          </details>
                         )}
 
                         <ActionForm

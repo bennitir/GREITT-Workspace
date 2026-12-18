@@ -31,3 +31,19 @@ export const notice = payroll.replace("Ný skattkrafa","Greiðsluseðill vegna e
 export const correction = payroll.replace("Ný skattkrafa","Kreditreikningur\nUpprunaleg krafa: SK-121")
   .replace("Kröfunúmer: SK-121","Kreditreikningsnúmer: KR-93");
 
+// Synthetic reconstruction from the reported labels. No original PDF or identifiers.
+export const indexedBreakdown = `Greiðsluseðill
+Lánveitandi: Tilbúinn lánasjóður
+Innheimtuaðili: Dæmainnheimta
+Lánsnúmer: 771002
+Innheimtubréf númer: D-18
+Útgáfudagur skuldabréfs: 02.11.2026
+Gjalddagi: 01.12.2026
+Afborgun 1 af 480
+Afborgun nafnverðs 39.009 kr.
+Afborgun verðbóta 326 kr.
+Vextir 168.300 kr.
+Verðbætur vaxta 1.405 kr.
+Tilkynningar- og greiðslugjald 474 kr.
+Heild til greiðslu 209.514 kr.
+Eftirstöðvar með verðbótum 51.386.522 kr.`;

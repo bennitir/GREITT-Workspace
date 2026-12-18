@@ -1,4 +1,6 @@
 "use client";
+import { bookingDateInput } from "@/lib/receipts/reading/booking-date";
+import { formatDocumentDate } from "@/lib/receipts/reading/core";
 import { ActionButton } from "@/components/ui/ActionForm";
 import { ISK_ROUNDING_POLICY, splitWholeVat } from "@/lib/receipts/isk-rounding";
 import ApproveDocumentButton from "@/components/ApproveDocumentButton";
@@ -34,6 +36,10 @@ type VatDeduction = {
 type Props = {
   documentId: number;
   entries: Entry[];
+  initialRows?: Entry[];
+  dueDateSuggestion?: string | null;
+  contentRevision?: number;
+  manualDraft?: boolean;
 
   accounts: {
     number: string;
@@ -63,6 +69,10 @@ canEdit: boolean;
 export default function DetectedDocumentEntriesEditor({
   documentId,
   entries,
+  initialRows = [],
+  dueDateSuggestion,
+  contentRevision,
+  manualDraft = false,
   accounts,
   vatRegistered,
   vatDeduction,
@@ -209,14 +219,16 @@ export default function DetectedDocumentEntriesEditor({
     }));
   }
 
-  const [rows, setRows] = useState(() => normalizeEntries(entries));
+  const localDraft = !entries.length && initialRows.length > 0;
+  const sourceRows = localDraft ? initialRows : entries;
+  const [rows, setRows] = useState(() => normalizeEntries(sourceRows));
   const dirtyRef = useRef(false);
   const activeDocumentIdRef = useRef(documentId);
 
   // Server Components geta endursent ný prop-object við bakgrunnsuppfærslu
   // (t.d. router.refresh). Ekki má láta slíka uppfærslu skrifa yfir
   // bókunarlínur sem notandinn er byrjaður að breyta.
-  const normalizedServerRows = normalizeEntries(entries);
+  const normalizedServerRows = normalizeEntries(sourceRows);
   const serverRowsSignature = JSON.stringify(normalizedServerRows);
   const latestServerRowsRef = useRef(normalizedServerRows);
   latestServerRowsRef.current = normalizedServerRows;
@@ -264,7 +276,7 @@ export default function DetectedDocumentEntriesEditor({
   // og kallar ekki AI; ef ekkert öruggt mynstur finnst breytist ekkert.
   useEffect(() => {
     if (
-      entries.length > 0 ||
+      manualDraft || localDraft || entries.length > 0 ||
       reviewedAt ||
       approvedAt ||
       voucherNumber != null ||
@@ -299,7 +311,7 @@ export default function DetectedDocumentEntriesEditor({
     };
   }, [
     documentId,
-    entries.length,
+    entries.length, manualDraft, localDraft,
     reviewedAt,
     approvedAt,
     voucherNumber,
@@ -401,6 +413,15 @@ const [documentAmount, setDocumentAmount] = useState(
   totalCredit > 0 &&
   Math.abs(totalDebit - totalCredit) <= 0.01;
 
+  // Use the same validated value for feedback, picker, save eligibility and submission.
+  const parsedInput = bookingDateInput(dateInputValue);
+  const missingDate = !parsedInput && (localDraft || manualDraft || !!documentDate || !!dateInputValue.trim());
+  const missingAccount = rows.some(row => !row.account && (row.debit || row.credit));
+  const problem = !rows.length ? "Engar bókunarlínur"
+    : !balances ? "Debet og kredit stemma ekki"
+    : missingAccount ? "Debet og kredit stemma. Veldu reikningslykla."
+    : missingDate ? (dateInputValue.trim() ? "Ógild dagsetning. Notaðu dd.mm.áááá." : "Skráðu dagsetningu fyrir vistun.")
+    : null;
   const currentVatBasis = readVatBasis(rows);
   const currentVatInputAmount = currentVatBasis.currentVatInputAmount;
   const explicitNonDeductibleVatAmount =
@@ -480,10 +501,12 @@ const [documentAmount, setDocumentAmount] = useState(
       await updateDetectedDocumentEntries(
         documentId,
         rowsToSave,
-        documentDate,
-        documentAmount
+        parsedInput ?? "",
+        documentAmount,
+        localDraft ? contentRevision : undefined
       );
 
+      setDocumentDate(parsedInput ?? "");
       setMessage("Breytingar vistaðar.");
       dirtyRef.current = false;
       setHasUnsavedChanges(false);
@@ -531,6 +554,20 @@ async function handleMarkDuplicate() {
 
   return (
     <div className="mt-3 space-y-3">
+      {localDraft && <p className="text-sm text-slate-700">
+        Óvistuð drög úr sundurliðun. Veldu einnig mótreikning. Greiðsla er óstaðfest.
+      </p>}
+      {canEdit && !date && !documentDate && !dateInputValue.trim() && dueDateSuggestion && (
+        <button type="button" className="rounded border border-blue-300 px-3 py-2 text-sm text-blue-800"
+          onClick={() => {
+            setDateInputValue(formatDocumentDate(dueDateSuggestion));
+            markDirty();
+            setError("");
+            setMessage("");
+          }}>
+          Nota gjalddaga {formatDocumentDate(dueDateSuggestion)} sem dagsetningu skjals
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-3">
   <label className="text-sm">
     <span className="mb-1 block font-semibold">Dagsetning</span>
@@ -540,25 +577,12 @@ async function handleMarkDuplicate() {
         value={dateInputValue}
         disabled={!canEdit}
         onChange={(e) => {
-          const value = e.target.value;
-
-          setDateInputValue(value);
+          setDateInputValue(e.target.value);
           markDirty();
-
-          const match = value.match(
-            /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/
-          );
-
-          if (match) {
-            const [, day, month, year] = match;
-
-            setDocumentDate(
-              `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
-            );
-          } else {
-            setDocumentDate("");
-          }
+          setError("");
+          setMessage("");
         }}
+        onBlur={() => { if (parsedInput) setDateInputValue(formatDocumentDate(parsedInput)); }}
         placeholder="dd.mm.áááá"
         inputMode="numeric"
         className="min-w-0 flex-1 rounded border px-2 py-1"
@@ -578,12 +602,11 @@ async function handleMarkDuplicate() {
       <input
         ref={datePickerRef}
         type="date"
-        value={documentDate}
+        value={parsedInput ?? ""}
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
           const value = e.target.value;
-          setDocumentDate(value);
 
           if (value) {
             const [year, month, day] = value.split("-");
@@ -825,8 +848,13 @@ async function handleMarkDuplicate() {
             className="rounded border px-2 py-1"
             placeholder="Kredit"
           />
-          {!reviewedAt && (
+          {canEdit && !reviewedAt && (
   <ActionButton action={async () => {
+      if (localDraft) {
+        setRows(current => current.filter(row => row.id !== entry.id));
+        markDirty();
+        return;
+      }
       await deleteDetectedDocumentEntry(entry.id);
       // Eyðingin er þegar vistuð á server. Fjarlægjum línuna líka strax
       // úr local state svo dirty-vörnin haldi henni ekki sýnilegri.
@@ -838,8 +866,13 @@ async function handleMarkDuplicate() {
 )}
         </div>
       ))}
-{!reviewedAt && (
+{canEdit && !reviewedAt && (
   <ActionButton action={async () => {
+      if (localDraft) {
+        setRows(current => [...current, { id: Math.min(0, ...current.map(row => row.id))-1, account:"",text:"",debit:0,credit:0 }]);
+        markDirty();
+        return;
+      }
       await addDetectedDocumentEntry(documentId);
       router.refresh();
     }} className="mt-3 rounded border border-blue-600 px-3 py-2 text-sm text-blue-600">+ Bæta við bókunarlínu</ActionButton>
@@ -867,18 +900,10 @@ async function handleMarkDuplicate() {
 
         <div
   className={`mt-2 font-medium ${
-    rows.length === 0
-      ? "text-amber-700"
-      : balances
-        ? "text-green-700"
-        : "text-red-700"
+    problem ? "text-amber-800" : "text-green-700"
   }`}
 >
-  {rows.length === 0
-    ? "⚠ Engar bókunarlínur"
-    : balances
-      ? "✓ Bókun stemmir"
-      : "⚠ Debet og kredit stemma ekki"}
+  {problem ?? "✓ Bókun stemmir"}
 </div>
       </div>
 
@@ -888,12 +913,12 @@ async function handleMarkDuplicate() {
   <button
     type="button"
     onClick={handleSave}
-    disabled={saving || !balances}
+    disabled={saving || !!problem}
     className="rounded bg-blue-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
   >
     {saving ? "Vista..." : "Vista breytingar"}
   </button>
-) : canBook ? (
+) : !reviewedAt ? null : canBook ? (
   <ApproveDocumentButton documentId={documentId} />
 ) : (
   <div className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">

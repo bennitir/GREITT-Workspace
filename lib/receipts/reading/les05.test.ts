@@ -127,13 +127,15 @@ test("automatic suggestions require edit and booking access even on an otherwise
  assert.ok(start>=0 && call>start);
  // Execute the actual pre-request guard with no React, server action or database.
  const permitted=new Function("canEdit","canBook","entries","reviewedAt","approvedAt","voucherNumber",
-   "suggestionAttemptedDocumentRef","documentId",
+   "suggestionAttemptedDocumentRef","documentId","manualDraft","localDraft",
    editor.slice(start+"useEffect(() => {".length,call)+"return true;");
  for(const edit of [false,true]) for(const book of [false,true]){
    assert.equal(Boolean(permitted(edit,book,[],null,null,null,{current:null},1)),edit&&book);
  }
  assert.equal(permitted(true,true,[],null,null,null,{current:1},1),undefined);
  assert.equal(permitted(true,true,[{}],null,null,null,{current:null},1),undefined);
+ assert.equal(permitted(true,true,[],null,null,null,{current:null},1,true,false),undefined);
+ assert.equal(permitted(true,true,[],null,null,null,{current:null},1,false,true),undefined);
 });
 
 test("one masked card and a matching printed payment survive a detailed receipt", () => {

@@ -8,6 +8,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Grundvallarregla eiganda 18.12.2026 — fjárhagsgögn og rekstrartengsl
+
+Lesa skal alla fjárhagsliði afhentra skjala, sundurliða þá og varðveita óháð því hvort rekstrartengsl eru staðfest, óljós, blönduð eða engin. Þetta nær meðal annars til eigna, skulda, afborgana, vaxta, verðbóta og gjalda. Gögn skulu geta fylgt viðeigandi kennitölu innan heimilaðs umhverfis. Innsýn skal geta nýtt þau óháð gjaldfærslu í rekstri. Fyrirtækjaeinangrun, persónuvernd og aðgangsheimildir haldast óbreyttar.
+
+Rekstrartengsl eru flokkunaratriði. Óvissa um þau má aldrei hindra lestur, sundurliðun eða varðveislu. GLÖGGT sýnir heimildir, óvissu og ósamræmi. Bókari ákveður bókhaldsmeðferð. Engin sjálfvirk bókun.
+
+Einstaklingsrekstur og félög nota sama bókhaldsferli. Óstaðfest rekstrartengsl mega hvorki útiloka venjulegan bókunarritil né hindra val lykla, leiðréttingu, yfirferð eða bókun viðeigandi skjals. Bókari ræður bókuninni. Sá sem annast ársuppgjör metur endanlega rekstrartengsl og skattalega meðferð. Innsýn nýtir lesin gögn samhliða bókun. Varðveisla án bókunar er valfrjáls. Aðgangsheimildir, rétt kennitala, tvítekningarvarnir og kröfur um gildar bókanir halda gildi sínu.
+
 ## LES-01 — skjalalestur GLÖGGT
 
 Framtíðarþróun skjalalestrar skal fylgja `docs/arkitektur/LES-01-SAMEIGINLEG-LESTRARVEL.md`.
