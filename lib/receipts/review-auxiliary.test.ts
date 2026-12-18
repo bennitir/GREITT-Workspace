@@ -70,6 +70,9 @@ function harness(options: { learningFails?: boolean; auditFails?: boolean;
     requireActiveCompanyReviewBookkeepingAccess: async () => 7,
     getEffectiveUser: async () => ({ id: 13 }),
     lockDocumentIdentityCompany: async () => { companyLocks++; },
+    allowFinancialEvent: async () => true,
+    financialTemplate: "LES-06-v1",
+    ruleRecord: (value: unknown) => value ?? {},
     materializeReviewedPaymentSchedule: async () => {},
     materializeReviewedFinancialDocument: async () => {
       if (options.materializationFails) throw Error("financial materialization failed");

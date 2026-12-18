@@ -1,6 +1,8 @@
 "use server";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
+import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
+import { attachFinancial, allowFinancialEvent } from "@/lib/receipts/reading/financial-booking";
 import { readingWorkSnapshot } from "@/lib/receipts/reading-work-snapshot";
 import { localDifferences, sourceType } from "@/lib/receipts/reading/assistance";
 import { reviewReadingFields } from "@/lib/receipts/reading/review-transaction";
@@ -1700,8 +1702,12 @@ async function performReceiptAnalysis(
     }
   }
 
+  const financial = !structuredAnalysis && !deterministicSinglePagePosAnalysis && !deterministicBundleAnalysis &&
+    sourceTextForAnalysis && recognizesFinancial(sourceTextForAnalysis)
+      ? readFinancial(extension === ".pdf" ? await extractTextPagesFromPdfBuffer(sourceBuffer) : [sourceTextForAnalysis])
+      : null;
   const deterministicAnalysis = structuredAnalysis ?? deterministicSinglePagePosAnalysis ??
-    deterministicBundleAnalysis ??
+    deterministicBundleAnalysis ?? financial ??
     (sourceTextForAnalysis
       ? tryParseDeterministicKontoSalesInvoice({
           sourceText: sourceTextForAnalysis,
@@ -2746,6 +2752,10 @@ const inventoryModuleEnabled = await isInventoryModuleEnabled(receipt.companyId)
       );
     }
 
+    if (financial && await tx.aiDetectedDocument.findFirst({ where: { receiptId, OR: [
+      { contentRevision: { gt: 1 } }, { reviewedAt: { not: null } }, { approvedAt: { not: null } },
+      { disposedAt: { not: null } }, { duplicateMarkedAt: { not: null } }, { voucherNumber: { not: null } },
+    ] }, select: { id: true } })) throw new Error("Endurlestur má ekki yfirskrifa vinnu bókara.");
     await tx.aiDetectedDocument.deleteMany({
       where: {
         receiptId,
@@ -2899,6 +2909,7 @@ if (hasInvalidDate) {
                 sourceTextHash: receipt.sourceTextHash ?? null,
                 sourceTextSource: receipt.sourceTextSource ?? null,
                 canonicalExtraction: {
+                  ...(financial ? { financialEvidence: document.financialEvidence } : {}),
                   localReadingEvidence: document.localReadingEvidence ?? null,
                   loanInfo:
                     document.loanInfo && typeof document.loanInfo === "object"
@@ -2996,6 +3007,7 @@ if (hasInvalidDate) {
             document.merchantName,
           );
 
+          let duplicateOnRead = false;
           if (normalizedReceiptNumber && (normalizedMerchantKennitala || normalizedCreatedMerchant)) {
             // Fyrsta vörn: sama canonical fingerprint yfir annað upload.
             // Þetta nær m.a. sömu kvittun sem er tekin aftur sem önnur mynd.
@@ -3018,18 +3030,22 @@ if (hasInvalidDate) {
               },
             });
 
-            const duplicateCandidates = fingerprintDuplicate
+            const duplicateCandidates = fingerprintDuplicate && !financial
               ? [fingerprintDuplicate]
               : await tx.aiDetectedDocument.findMany({
                   where: {
                     id: { not: createdDocument.id },
                     receiptId: { not: receiptId },
-                    receiptNumber: { not: null },
+                    receiptNumber: financial ? document.receiptNumber : { not: null },
                     receipt: { companyId: receipt.companyId },
                   },
                   orderBy: { id: "desc" },
-                  take: 100,
+                  take: financial ? undefined : 100,
                   select: {
+                    extractionMetadata: !!financial,
+                    financialEventLinks: financial?.result.documents[0].financialEvidence.kind === "NOTICE"
+                      ? { where: { role: "PRIMARY", event: { companyId: receipt.companyId, eventType: { in: ["CHARGE", "ANNUAL_ASSESSMENT"] } } }, select: { eventId: true } }
+                      : false,
                     id: true,
                     receiptId: true,
                     merchantName: true,
@@ -3063,6 +3079,12 @@ if (hasInvalidDate) {
                 normalizedCreatedMerchant === candidateMerchant;
 
               if (!sameStrongMerchant && !sameNamedMerchant) return false;
+              if (financial && "extractionMetadata" in candidate) {
+                const previous = ruleRecord(ruleRecord(candidate.extractionMetadata).canonicalExtraction);
+                const occurrence = sameFinancialOccurrence(document.financialEvidence, ruleRecord(previous.financialEvidence),
+                  "financialEventLinks" in candidate && Array.isArray(candidate.financialEventLinks) && candidate.financialEventLinks.length > 0);
+                if (occurrence !== null) return occurrence;
+              }
 
               const sameAmount =
                 document.totalAmount != null &&
@@ -3079,6 +3101,7 @@ if (hasInvalidDate) {
             });
 
             if (strongDuplicate) {
+              duplicateOnRead = true;
               await tx.aiDetectedDocument.update({
                 where: { id: createdDocument.id },
                 data: {
@@ -3111,6 +3134,11 @@ if (hasInvalidDate) {
           }
 
           createdDocumentIds.push(createdDocument.id);
+          if (financial) {
+            if (duplicateOnRead && document.documentRole !== "SUPPORTING") continue;
+            await attachFinancial(tx, receipt.companyId, createdDocument, document);
+            continue;
+          }
 
           // Vörulínur eru varðveittar sem sjálfstæðar staðreyndir úr skjalinu.
           // Engin birgðahreyfing verður til hér. GLÖGGT parar aðeins örugglega
@@ -4639,6 +4667,8 @@ async function materializeReviewedPaymentSchedule(
       totalAmount?: number | null;
       summary?: string | null;
       paymentSchedule?: unknown;
+      receiptNumber?: string | null;
+      extractionMetadata?: unknown;
       bookingEntries?: Array<{ account: string; debit: number; credit: number; text?: string | null }>;
     };
   }
@@ -4721,7 +4751,7 @@ async function materializeReviewedPaymentSchedule(
     periodEnd: null,
     amount: scheduleTotal,
     currency,
-    externalReference: null,
+    externalReference: ruleRecord(document.extractionMetadata).deterministicTemplateId === financialTemplate ? document.receiptNumber ?? null : null,
     liabilityAccountId: liabilityAccount?.id ?? null,
     metadata: {
       source: "REVIEWED_DOCUMENT",
@@ -5309,6 +5339,7 @@ async function buildConfirmedBookingSuggestion(
 
   if (
     document.documentRole !== "BOOKABLE" ||
+    ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).financialEvidence ||
     (rebuild ? document.contentRevision !== rebuild.revision :
       document.bookingEntries.length > 0 || document.contentRevision !== 1) ||
     document.duplicateMarkedAt || document.disposition ||
@@ -6417,6 +6448,7 @@ async function buildConfirmedBookingSuggestion(
     // kennsluatviki. Enginn AI-kostnaður fellur til hér.
     let extractionMetadataForLearning = document.extractionMetadata;
     if (
+      ruleRecord(document.extractionMetadata).deterministicTemplateId !== financialTemplate &&
       document.pageNumber != null &&
       readCanonicalPurchaseLines(extractionMetadataForLearning).length === 0
     ) {
@@ -6495,7 +6527,8 @@ async function buildConfirmedBookingSuggestion(
 
     // Staðfest frumskjal með uppbyggðri greiðsluáætlun verður nú varanleg
     // FinancialEvent-skuldbinding með gjalddögum. Þetta bókar ekkert aftur.
-    if (document.classificationSource !== "MANUAL") {
+    const allowEvent = await allowFinancialEvent(tx, companyId, document);
+    if (allowEvent && document.classificationSource !== "MANUAL") {
       await materializeReviewedPaymentSchedule(tx, {
         companyId: document.receipt.companyId,
         receiptId: document.receiptId,
@@ -6503,10 +6536,12 @@ async function buildConfirmedBookingSuggestion(
       });
     }
 
-    await materializeReviewedFinancialDocument(tx, {
+    if (allowEvent) await materializeReviewedFinancialDocument(tx, {
       companyId: document.receipt.companyId,
       receiptId: document.receiptId,
-      document,
+      document: ruleRecord(document.extractionMetadata).deterministicTemplateId === financialTemplate
+        ? { ...document, entityLinks: await tx.documentEntityLink.findMany({where:{documentId},include:{entity:true}}) }
+        : document,
     });
 
     markStage("review_and_financial_materialization");

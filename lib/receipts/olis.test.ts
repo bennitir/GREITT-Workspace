@@ -8,6 +8,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReceiptReadingDiagnostic from "../../components/ReceiptReadingDiagnostic";
 import { OLIS_TEMPLATE, isOlisText, tryParseOlisReceipt } from "./olis";
+import { indexed, payroll, notice, correction } from "./fixtures/les06";
+import { financialTemplate, readFinancial, recognizesFinancial } from "./reading/financial";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "./reading/detailed-reader";
 import { lesReceipt, lesReordered, lesMismatch } from "./fixtures/les01";
 import { DETAILED_TEMPLATE } from "./reading/detailed-layout";
@@ -177,12 +179,12 @@ const compiled = ts.transpileModule(selector, { compilerOptions: { target: ts.Sc
 test("OFF: Olís valid/review/statement all use the real local selector with zero AI preparations or uploads", async () => {
   let aiPreparations = 0;
   let genericCalls = 0;
-  const run = new Function("recognizesStructuredReceipt", "tryParseStructuredReceipt", "extractTextPagesFromPdfBuffer", "prepareReceiptAiContext", "getEffectiveUser",
+  const run = new Function("recognizesFinancial", "readFinancial", "recognizesStructuredReceipt", "tryParseStructuredReceipt", "extractTextPagesFromPdfBuffer", "prepareReceiptAiContext", "getEffectiveUser",
     "sourceType", "readFieldEvidence", "extractPdfPositions", "tryParseDeterministicSinglePagePosReceipt", "tryParseDeterministicPageReceiptBundle", "tryParseDeterministicKontoSalesInvoice", "tryParseDeterministicLabeledPurchaseInvoice",
     `return async (sourceTextForAnalysis) => { const extension = '.pdf'; const sourceBuffer = sourceTextForAnalysis; const receiptId = 1;
       const receipt = { sourceTextHash: 'fixture', fileHash: 'fixture', company: {name:'Test',kennitala:null,vatRegistered:false,accounts:[]} };
       const options = {}; const attempt = {method:'LOCAL', reason:null}; ${compiled}; return { deterministicAnalysis, attempt }; };`)(
-      recognizesStructuredReceipt, tryParseStructuredReceipt, async (text: string) => [text], async () => { aiPreparations++; throw new Error("OFF"); }, async () => ({ id: 1 }),
+      recognizesFinancial, readFinancial, recognizesStructuredReceipt, tryParseStructuredReceipt, async (text: string) => [text], async () => { aiPreparations++; throw new Error("OFF"); }, async () => ({ id: 1 }),
       sourceType, readFieldEvidence, async () => [],
       ...Array.from({ length: 4 }, () => () => { genericCalls++; return null; }),
     );
@@ -194,6 +196,12 @@ test("OFF: Olís valid/review/statement all use the real local selector with zer
   for (const text of [lesReceipt, lesReordered, lesMismatch]) {
     const result = await run(text);
     assert.equal(result.deterministicAnalysis.templateId, DETAILED_TEMPLATE);
+    assert.equal(result.attempt.method, "LOCAL");
+  }
+  assert.equal(aiPreparations, 0);
+  for (const text of [indexed, payroll, notice, correction]) {
+    const result = await run(text);
+    assert.equal(result.deterministicAnalysis.templateId, financialTemplate);
     assert.equal(result.attempt.method, "LOCAL");
   }
   assert.equal(aiPreparations, 0);

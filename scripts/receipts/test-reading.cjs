@@ -2,6 +2,7 @@
 const { spawnSync } = require('node:child_process');
 const { resolve } = require('node:path');
 const suites = [
+  'lib/receipts/reading/les06.test.ts',
   'scripts/rebuild-historical-decisions.test.cjs',
   'scripts/confirmed-accounting-rules.test.cjs',
   'lib/core/bookkeeping-lifecycle-contract.test.ts',

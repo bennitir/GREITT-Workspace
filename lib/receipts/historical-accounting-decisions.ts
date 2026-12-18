@@ -3,7 +3,7 @@ import type { Prisma } from "@/app/generated/prisma/client";
 import { readCanonicalPurchaseLines } from "./product-knowledge";
 import { settlementIdentity, learnDecisions, ruleRecord, ruleScope, type AvailableDecision, type HistoricalRuleSource, type RuleAccount } from "./confirmed-rules";
 
-const sourceSelect = {
+export const sourceSelect = {
   id: true, receiptId: true, merchantName: true, summary: true, totalAmount: true,
   contentRevision: true, reviewedContentRevision: true, reviewedAt: true, approvedAt: true,
   voucherNumber: true, disposedAt: true, duplicateMarkedAt: true, extractionMetadata: true,
@@ -11,6 +11,16 @@ const sourceSelect = {
   bookingEntries: { select: { account: true, text: true, debit: true, credit: true }, orderBy: { id: "asc" as const } },
 } as const;
 type Source = Prisma.AiDetectedDocumentGetPayload<{ select: typeof sourceSelect }>;
+export function verifiedBooking(doc: Source, audits: Prisma.AuditEventGetPayload<true>[], companyId: number) {
+    return audits.find(a => {
+      const m = ruleRecord(a.metadata), after = ruleRecord(a.afterData);
+      return a.companyId === companyId && a.action === "BOOK_RECEIPT" && a.userId != null &&
+        a.parentEntityId === doc.id && a.entityType === "Receipt" && a.entityId === doc.receiptId &&
+        m.detectedDocumentId === doc.id && m.receiptId === doc.receiptId && m.totalAmount === doc.totalAmount &&
+        m.voucherNumber === doc.voucherNumber && after.approvedAt === doc.approvedAt!.toISOString() &&
+        entryShape(m.bookingEntries) === entryShape(doc.bookingEntries);
+    });
+}
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(",")}}`;
@@ -78,14 +88,7 @@ export async function deriveHistoricalDecisions(db: Pick<Prisma.TransactionClien
   const conflicts = new Set<string>(existing.filter(e => e.status === "CONFLICT").map(e => e.decisionRole));
   const groups = new Map<string, AvailableDecision[]>();
   for (const doc of eligible) {
-    const book = audits.find(a => {
-      const m = ruleRecord(a.metadata), after = ruleRecord(a.afterData);
-      return a.companyId === input.companyId && a.action === "BOOK_RECEIPT" && a.userId != null &&
-        a.parentEntityId === doc.id && a.entityType === "Receipt" && a.entityId === doc.receiptId &&
-        m.detectedDocumentId === doc.id && m.receiptId === doc.receiptId && m.totalAmount === doc.totalAmount &&
-        m.voucherNumber === doc.voucherNumber && after.approvedAt === doc.approvedAt!.toISOString() &&
-        entryShape(m.bookingEntries) === entryShape(doc.bookingEntries);
-    });
+    const book = verifiedBooking(doc, audits, input.companyId);
     if (!book?.userId) continue;
     const metadata = ruleRecord(doc.extractionMetadata), vat = ruleRecord(metadata.vatDeduction);
     const vatAudit = audits.find(a => {

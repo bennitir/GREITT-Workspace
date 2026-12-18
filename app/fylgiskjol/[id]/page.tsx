@@ -749,6 +749,23 @@ perf("next review lookup / ready to render");
           : unknownReceiptAmount ? "Óþekkt fjárhæð" : `${formatNumber(headerAmount)} kr.`}
       </span>
 
+      {visibleDocuments.map((document) => {
+        if (!document.duplicateMarkedAt || document.disposedAt || document.approvedAt) return null;
+        const warning = (
+          <>
+            {visibleDocuments.length > 1 && `#${document.id} · `}
+            {t.duplicateCandidate} · {t.duplicateNoBooking}
+          </>
+        );
+        return (
+          <span key={document.id} role="alert" className="rounded border border-amber-400 bg-amber-50 px-3 py-2 font-semibold text-amber-950">
+            {canBook && document.documentRole === "BOOKABLE" && !document.reviewedAt ? (
+              <a className="underline" href={`#duplicate-${document.id}`}>{warning}</a>
+            ) : warning}
+          </span>
+        );
+      })}
+
       {isManualBookedReceipt && (
         <span className="rounded-full bg-green-100 px-2.5 py-1 text-sm font-semibold text-green-800">
           Bókað
@@ -996,7 +1013,7 @@ perf("next review lookup / ready to render");
           {isManualBookedReceipt || visibleDocuments.some((document) => document.documentRole === "BOOKABLE") ? "Bókun" : "Afgreiðsla"}
         </h2>
 
-{visibleDocuments.some((document) => document.documentRole === "BOOKABLE" && !document.reviewedAt && !document.disposedAt) && (
+{visibleDocuments.some((document) => document.documentRole === "BOOKABLE" && !document.duplicateMarkedAt && !document.reviewedAt && !document.disposedAt) && (
   <div className="mb-4 rounded border border-red-300 bg-red-50 p-3 font-semibold text-red-700">
     🔒 Ekki hægt að bóka fyrr en fylgiskjalið hefur verið merkt yfirfarið.
   </div>
@@ -1949,6 +1966,7 @@ perf("next review lookup / ready to render");
                         })}
 
                       {document.documentRole === "BOOKABLE" &&
+                        !document.duplicateMarkedAt &&
                         document.bookingEntries.length === 0 &&
                         !document.entityLinks.some(
                           (link) =>
@@ -2457,7 +2475,7 @@ perf("next review lookup / ready to render");
                           document.documentRole === "BOOKABLE" &&
                           document.duplicateMarkedAt &&
                           !document.disposedAt && (
-                            <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-4 text-amber-950">
+                            <div id={`duplicate-${document.id}`} className="mt-3 scroll-mt-24 rounded border border-amber-300 bg-amber-50 p-4 text-amber-950">
                               <p className="font-semibold">
                                 {t.duplicateCandidate}
                                 {document.duplicateVoucherNumber !== null
