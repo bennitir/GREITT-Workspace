@@ -24,3 +24,7 @@ Current source and Git SHA; route and permissions; page components, data flow, e
 4. Óskráður skjaldagur er auður. Veldu „Nota gjalddaga … sem dagsetningu skjals“ ef við á eða sláðu inn réttan dag. Veldu lykla og yfirfarðu debet og kredit áður en þú vistar. Greiðsla er óstaðfest og bókun er sérstök aðgerð.
 5. Ósamhljóða heildir, óviss sundurliðun eða tvítekningarmerking hindra nýjar upphafslínur. Handvirkar línur hafa forgang. Við breytingu annars notanda þarf að endurhlaða skjalið áður en vistað er.
 6. Endurbygging þessa hluta og afturhvarf samkvæmt [lesara](../../01-LESTRARVEL/TAEKNILOGG.md) og [bókun](../../03-BOKUNARKERFI/TAEKNILOGG.md). Engin breyting á stíl, vistun eða gagnalíkani. Staðfest í minni að endurgerð gefur fimm debetlínur og eina mótlínu. Útlit, raunskjal og vistun óstaðfest í vafra.
+
+## LES-07.1 — 19.12.2026 — Val dags og auðkenning láns
+- Í ritli með tóman dag má velja „Nota gjalddaga …“ eða „Nota útgáfudag …“ þegar samsvarandi dagur er ótvíræður. Athugaðu hvort útgáfudagur eigi við skuldabréfið áður en þú velur hann. Einnig má skrá dag handvirkt.
+- Óvissa um lánveitanda eða lánsnúmer helst í túlkun lesara. Staðfest sundurliðun getur samt myndað óvistuð drög með auðum lyklum. Fyrirliggjandi færslur hafa forgang. Viðvaranir um greiðsluáætlun og fjárhæðir eru áfram virkar. Sjá LES-07.1 í tengdum tækniloggum hér að ofan. Staðbundin breyting á grunni 6c3cc68, raunprófun bíður.

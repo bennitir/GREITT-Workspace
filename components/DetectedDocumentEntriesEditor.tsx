@@ -38,6 +38,7 @@ type Props = {
   entries: Entry[];
   initialRows?: Entry[];
   dueDateSuggestion?: string | null;
+  issueDateSuggestion?: string | null;
   contentRevision?: number;
   manualDraft?: boolean;
 
@@ -71,6 +72,7 @@ export default function DetectedDocumentEntriesEditor({
   entries,
   initialRows = [],
   dueDateSuggestion,
+  issueDateSuggestion,
   contentRevision,
   manualDraft = false,
   accounts,
@@ -557,17 +559,19 @@ async function handleMarkDuplicate() {
       {localDraft && <p className="text-sm text-slate-700">
         Óvistuð drög úr sundurliðun. Veldu einnig mótreikning. Greiðsla er óstaðfest.
       </p>}
-      {canEdit && !date && !documentDate && !dateInputValue.trim() && dueDateSuggestion && (
-        <button type="button" className="rounded border border-blue-300 px-3 py-2 text-sm text-blue-800"
+      {canEdit && !date && !documentDate && !dateInputValue.trim() && (
+        [["gjalddaga",dueDateSuggestion],["útgáfudag",issueDateSuggestion]] as const
+      ).map(([label,value]) => value && (
+        <button key={label} type="button" className="mr-2 rounded border border-blue-300 px-3 py-2 text-sm text-blue-800"
           onClick={() => {
-            setDateInputValue(formatDocumentDate(dueDateSuggestion));
+            setDateInputValue(formatDocumentDate(value));
             markDirty();
             setError("");
             setMessage("");
           }}>
-          Nota gjalddaga {formatDocumentDate(dueDateSuggestion)} sem dagsetningu skjals
+          Nota {label} {formatDocumentDate(value)} sem dagsetningu skjals
         </button>
-      )}
+      ))}
       <div className="grid grid-cols-2 gap-3">
   <label className="text-sm">
     <span className="mb-1 block font-semibold">Dagsetning</span>

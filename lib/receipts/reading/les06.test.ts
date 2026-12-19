@@ -145,7 +145,7 @@ test("ordinary booking editor accepts incomplete financial readings without asse
   assert.deepEqual(initialBookingRows({...source,extractionMetadata:{canonicalExtraction:doc(indexedBreakdown.replace("209.514","209.515"))}}),[]);
 });
 
-import { bookingDateInput, proposedDueDate } from "./booking-date";
+import { bookingDateInput, proposedDueDate, proposedLoanIssueDate } from "./booking-date";
 
 test("editor accepts pasted dates with whitespace and keeps a due date optional",()=>{
   const d = doc(indexedBreakdown);
@@ -161,8 +161,7 @@ test("editor accepts pasted dates with whitespace and keeps a due date optional"
   assert.equal(proposedDueDate({canonicalExtraction:{financialEvidence:{dueDate:"2026-12-01",issues:["Ósamhljóða reitir: Gjalddagi"]}}}),null);
 });
 
-test("LES-07 separates capital movements, payment rows and the due date",()=>{
-  const text=`Greiðsluseðill
+const sectionedLoan=`Greiðsluseðill
 Lánveitandi: Dæmasjóður
 Innheimtuaðili: Dæmainnheimta
 Lánsnúmer: TEST-7
@@ -184,6 +183,8 @@ Vextir 25
 Verðbætur v/vaxta 3
 Tilkynningar- og greiðslugjald 5
 Til greiðslu 135`;
+test("LES-07 separates capital movements, payment rows and the due date",()=>{
+  const text=sectionedLoan;
   const d=doc(text);
   const metadata={canonicalExtraction:d};
   const rows=initialBookingRows({...d,extractionMetadata:metadata});
@@ -208,4 +209,68 @@ Til greiðslu 135`;
   assert.deepEqual(initialBookingRows({...unidentified,extractionMetadata:{canonicalExtraction:unidentified}}),rows);
   const conflict=doc(text.replace("135","136"));
   assert.deepEqual(initialBookingRows({...conflict,extractionMetadata:{canonicalExtraction:conflict}}),[]);
+});
+
+test("LES-07.1 lender uncertainty permits only balanced editable drafts",()=>{
+  const source=(text:string)=>{
+    const d=doc(text);
+    return {...d,extractionMetadata:JSON.parse(JSON.stringify({canonicalExtraction:{financialEvidence:d.financialEvidence}}))};
+  };
+  const disputed=sectionedLoan.replace("Lánsnúmer: TEST-7","Lánveitandi: Annar sjóður");
+  const layout=`Kröfuhafi: TEST-
+ID Krafa nr: DEMO
+SKULDABRÉF Gjalddagi: 05.05.2024
+Eindagi: 10.05.2024
+Lánveitandi: Dæmasjóður
+Gjalddagi 2 af 12 Jafnar greiðslur
+Innheimtubréf númer: BR-7
+Upphafleg upphæð: 1.000
+Uppreiknuð: 1.025
+Útgáfudagur: 03.03.2024
+HÖFUÐSTÓLL
+Eftirstöðvar nafnverðs fyrir greiðslu: 1.000
+Afborgun á nafnverði: -100
+Eftirstöðvar nafnverðs eftir greiðslu: 900
+Áfallnar verðbætur eftir greiðslu: 23
+Samtals eftirstöðvar með verðbótum: 923
+GREIÐSLA
+Afborgun á nafnverði: 100
+Afborgun verðbóta: 2
+Vextir: 25
+Verðbætur v/vaxta: 3
+Tilkynningar- og greiðslugjald: 5
+Til greiðslu: 135
+Dráttarvextir reiknast frá og með gjalddaga
+Til greiðslu: 135`;
+  const loan=source(layout);
+  assert.deepEqual(loan.financialEvidence.issues,["Tengsl kröfuhafa og lánveitanda óstaðfest",
+    "Lánsnúmer óstaðfest","Dagsetning skjals óstaðfest"]);
+  assert.equal(loan.financialEvidence.sequence,"2");
+  assert.equal(proposedLoanIssueDate(loan.extractionMetadata),"2024-03-03");
+  assert.equal(loan.merchantName,"Dæmasjóður");
+  assert.equal(loan.receiptNumber,null);
+  assert.equal(loan.financialEvidence.balance,923);
+  assert.equal(loan.financialEvidence.stocks.nominalBalance?.amount,900);
+  assert.equal(loan.financialEvidence.stocks.accruedIndexation?.amount,23);
+  assert.equal(loan.financialEvidence.stocks.originalAmount?.amount,1000);
+  assert.equal(loan.paymentSchedule,null);
+  assert.equal(loan.paymentInfo,null);
+  assert.equal(proposedDueDate(loan.extractionMetadata),"2024-05-05");
+  assert.equal(initialBookingRows(loan).length,6);
+  for(const text of [disputed,sectionedLoan.replace("Lánveitandi: Dæmasjóður",""),
+    sectionedLoan+"\nKröfuhafi: Annar sjóður\nLánsnúmer: TEST-8"]){
+    const d=source(text);
+    assert.equal(d.documentRole,"REVIEW");
+    assert.equal(d.financialEvidence.check?.matches,true);
+    assert.equal(d.financialEvidence.sequence,"2");
+    assert.equal(proposedDueDate(d.extractionMetadata),"2024-05-05");
+    assert.equal(proposedLoanIssueDate(d.extractionMetadata),"2024-03-03");
+    assert.equal(d.date,null);
+    assert.deepEqual(initialBookingRows(d).map(r=>[r.account,r.debit-r.credit]),
+      [["",100],["",2],["",25],["",3],["",5],["",-135]],d.financialEvidence.issues.join(", "));
+    assert.deepEqual(initialBookingRows({...d,duplicateMarkedAt:new Date()}),[]);
+  }
+  assert.deepEqual(initialBookingRows(source(disputed+"\nTil greiðslu 136")),[]);
+  assert.equal(proposedLoanIssueDate(source(disputed+"\nÚtgáfudagur: 04.03.2024").extractionMetadata),null);
+  assert.deepEqual(initialBookingRows(source(disputed.replace("Vextir 25","Vextir 27"))),[]);
 });

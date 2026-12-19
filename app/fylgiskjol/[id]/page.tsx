@@ -1,4 +1,4 @@
-import { proposedDueDate } from "@/lib/receipts/reading/booking-date";
+import { proposedDueDate, proposedLoanIssueDate } from "@/lib/receipts/reading/booking-date";
 import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "@/lib/receipts/reading/booking-draft";
 import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import ReadingSuggestions from "@/components/ReadingSuggestions";
@@ -2310,6 +2310,7 @@ perf("next review lookup / ready to render");
     <DetectedDocumentEntriesEditor
       key={document.id}
       dueDateSuggestion={proposedDueDate(document.extractionMetadata)}
+      issueDateSuggestion={proposedLoanIssueDate(document.extractionMetadata)}
       initialRows={!document.bookingEntries.length && canPrepare ? initialBookingRows(document) : []}
       contentRevision={document.contentRevision}
       manualDraft={document.documentRole !== "BOOKABLE"}

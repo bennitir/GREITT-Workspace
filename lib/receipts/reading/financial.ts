@@ -12,14 +12,14 @@ const labels = {
   insurance: /^tryggingagjald$/i,
   vat: /^(?:vsk|virðisaukaskattur)(?:[ -]uppgjör)?$/i,
   assessment: /^(?:álagning|álagður skattur|tekjuskattur|skattkrafa)$/i,
-  balance: /^eftirstöðvar(?: (?:láns|höfuðstóls))?(?: með verðbótum)?$/i,
+  balance: /^(?:samtals )?eftirstöðvar(?: (?:láns|höfuðstóls))?(?: með verðbótum)?$/i,
   total: /^(?:samtals(?: til greiðslu)?|heild(?:arfjárhæð|arupphæð| til greiðslu)?|til greiðslu|alls|greiðslufjárhæð|upphæð til greiðslu)$/i,
 };
 const stockLabels = {
-  originalAmount: /^upphafleg fjárhæð(?: láns)?$/i,
+  originalAmount: /^upphafleg (?:fjárhæð|upphæð)(?: láns)?$/i,
   indexedAmount: /^uppreiknuð(?: fjárhæð)?(?: láns)?$/i,
-  nominalBalance: /^eftirstöðvar nafnverðs$/i,
-  accruedIndexation: /^áfallnar verðbætur$/i,
+  nominalBalance: /^eftirstöðvar nafnverðs(?: eftir greiðslu)?$/i,
+  accruedIndexation: /^áfallnar verðbætur(?: eftir greiðslu)?$/i,
 };
 type Stock = keyof typeof stockLabels;
 type Amount = {line:number,label:string,raw:string,amount:number};
@@ -72,10 +72,14 @@ export function readFinancial(pages:string[]) {
     });
     return fields[key]?.value ?? null;
   }
-  const merchantName=loan?field("lender",/^(lánveitandi|kröfuhafi)[: ]+(.+)$/i)
+  // A payment claim can identify a collecting creditor separately from the lender.
+  const creditor=loan?field("creditor",/^(kröfuhafi)[: ]+(.+)$/i):null;
+  const merchantName=loan?field("lender",/^(lánveitandi)[: ]+(.+)$/i)
     :field("issuer",/^(kröfuhafi|útgefandi)[: ]+(.+)$/i)
       ?? rows.find(s=>/^(ríkissjóður(?: Íslands)?|skatturinn)$/i.test(s)) ?? null;
   const collector=field("collector",/^(innheimtuaðili|innheimtuaðili láns)[: ]+(.+)$/i);
+  if(creditor && merchantName && creditor!==merchantName)
+    issues.push("Tengsl kröfuhafa og lánveitanda óstaðfest");
   const receiptNumber=loan?field("loan",/^(láns? ?(?:númer|nr\.?))[: ]+([\w./-]+)$/i)
     :field("reference",/^((?:kröfu|reiknings|kreditreiknings|skjals?) ?(?:númer|nr\.?))[: ]+([\w./-]+)$/i);
   const letter=field("letter",/^(innheimtubréfs? ?(?:nr\.?|númer))[: ]+([\w./-]+)$/i);
@@ -86,7 +90,9 @@ export function readFinancial(pages:string[]) {
     : /^(dagsetning(?: seðils)?|útgáfudagur(?: seðils| greiðsluseðils)?|reikningsdagur)[: ]+(\S+)$/i));
   const bondDate=parseDocumentDate(field("bond",/^(útgáfudagur skuldabréfs)[: ]+(\S+)$/i));
   const issueDate=loan?parseDocumentDate(field("issue",/^(útgáfudagur)[: ]+(\S+)$/i)):null;
-  const dueDate=parseDocumentDate(field("due",/^(gjalddagi)[: ]+(\S+)$/i));
+  const dueDate=parseDocumentDate(field("due",loan
+    ? /^(?:skuldabréf +)?(gjalddagi)[: ]+(\S+)$/i
+    : /^(gjalddagi)[: ]+(\S+)$/i));
   const occurrence=loan?findDeterministicOccurrenceEvidence(text):null;
   const sequence=occurrence?.sequenceText??null;
   const printed:Partial<Record<Role,Amount>>={};
@@ -139,7 +145,8 @@ export function readFinancial(pages:string[]) {
   const total=printed.total?.amount??null;
   const totalAmount=credit&&total!==null?-Math.abs(total):total;
   const check=total===null?null:comparePrintedValue(Math.abs(total),Math.abs(sum),0.001);
-  if(!merchantName||!total||(!loan&&!receiptNumber))issues.push("Vantar aðila, númer eða heild");
+  if(!total||(!loan&&(!merchantName||!receiptNumber)))issues.push("Vantar aðila, númer eða heild");
+  if(loan&&!merchantName)issues.push("Lánveitandi óstaðfestur");
   if(loan&&!receiptNumber)issues.push("Lánsnúmer óstaðfest");
   if(!support && (!check?.matches||(!credit&&total!==null&&total<0)
     ||parts.some(p=>p.amount!==0&&Math.sign(p.amount)!==Math.sign(sum))||(!credit&&sum<0)))
@@ -151,7 +158,7 @@ export function readFinancial(pages:string[]) {
   const reconciled=check?.matches && !issues.length;
   if(!date)issues.push("Dagsetning skjals óstaðfest");
   const installments=rows.filter(r=>/^Gjalddagi \d+[: ]/i.test(r) &&
-    !(loan && /^Gjalddagi \d+ (?:af|of) \d+$/i.test(r))).map(row=>{
+    !(loan && /^Gjalddagi \d+ (?:af|of) \d+(?: |$)/i.test(r))).map(row=>{
     const m=row.match(/^Gjalddagi (\d+)[: ]+(\S+) +([\d.,]+)(?: kr\.?)?$/i);
     return {sequence:Number(m?.[1]),dueDate:parseDocumentDate(m?.[2]),amount:parseIcelandicNumber(m?.[3]??""),externalReference:null};
   });
@@ -162,7 +169,7 @@ export function readFinancial(pages:string[]) {
   const loanInfo=loan?{lenderName:merchantName,loanNumber:receiptNumber,loanNumberSourceLabel:fields.loan?.label??null,
     collectionLetterNumber:letter,collectionLetterNumberSourceLabel:fields.letter?.label??null,principalAmount:printed.principal?.amount??null}:null;
   const balance=printed.balance?.amount??null;
-  const financialEvidence={version:3,kind,fields,parts,balance,printed,stocks,capitalMovements,sum,check,collector,sequence,occurrence,bondDate,issueDate,dueDate,original,issues};
+  const financialEvidence={version:loan?4:3,kind,fields,parts,balance,printed,stocks,capitalMovements,sum,check,collector,sequence,occurrence,bondDate,issueDate,dueDate,original,issues};
   const summary=[titles[kind],collector&&"Innheimta: "+collector,letter&&"Innheimtubréf "+letter,
     issueDate&&"Útgáfudagur: "+formatDocumentDate(issueDate),
     bondDate&&"Skuldabréf "+formatDocumentDate(bondDate),occurrence?.verbatimText,dueDate&&"Gjalddagi: "+formatDocumentDate(dueDate),

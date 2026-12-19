@@ -3,11 +3,12 @@
 
 | Forgangur | Verkefni | Næst |
 |---|---|---|
-| 1 | LES-07 — staðbundin lagfæring 19.12.2026 | Endurgerð í minni stóðst á grunni 242da89. Við næsta heimilaða endurlestur með AI OFF skal staðfesta sex breytanlegar línur, valfrjálsan gjalddaga og stöðugögn í Innsýn. Frumskjal og vistun óstaðfest. Engin útgáfa. |
+| 1 | LES-07.1 — staðbundin lagfæring 19.12.2026 | LES-07 virk á 6c3cc68. Fimm greiðsluliðir réttir en þrjár viðvaranir stöðvuðu drög. Hreinsuð raunuppbygging stenst staðbundið. Eftir samþykkta útgáfu þarf einn endurlestur með AI OFF til að staðfesta sex breytanlegar línur og val dags. |
 | 2 | Tæknileg endurbyggingarhandbók fyrir ALLAR síður | Fá skrifvarða skráningu á raunverulegum app route-síðum, lausnir og Git. Fylla út hverja síðu samkvæmt sniðmáti þegar einingin er unnin. |
 | Bíður | KM-01/G01/ársyfirlit/annað | Ekki hefja nema samkvæmt eiganda; lesið aðalvinnulóg fyrir gildandi stöðu. |
 
 ## Síðasta skjalfesta útgáfa
+- LES-07, main 6c3cc68, virk 19.12.2026 kl. 14:27:43 UTC samkvæmt vinnulóg. LES-06.1 tiltæk til afturhvarfs. Eftirfarandi atriði eiga við fyrri útgáfu.
 - LES-06.1, main `242da89dbc0745aa8b75dd354eb660bd92cdd41c`, Production Promote 18.12.2026 23:39:23 UTC samkvæmt dagsskýrslu og síðustu færslum aðalvinnulógs.
 - Aðalvinnulóg skráir HTTPS 23:40:38 UTC, gloggt.is 308 → www → 307 á /innskraning 200. Engin innskráning eða staðfest raunbókun. Sama SHA Ready/Current samkvæmt skráningu; ekki endursannreynt hér. Lokadagsskýrsla var skrifuð með ófullkomnari upplýsingum um HTTPS, aðalvinnulóg bætir það upp.
 - Afturhvarf LES-06 `3915a79a03d9a9b985a37b70d2bcc6969d2f228e`. Engin ástæða til að endurútgefa núna.

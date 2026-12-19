@@ -52,13 +52,24 @@ export function canDraftBooking(d: Source) {
 
 type DraftRow = {id:number; account:string; text:string; debit:number; credit:number};
 
+// Read existing LES-06/07 evidence without clearing its REVIEW flags. Unknown
+// warnings still block drafts. The old missing-party warning also covered totals.
+function allowsLoanDraft(issue: unknown, verifiedTotal: boolean) {
+  if (issue === "Dagsetning skjals óstaðfest" || issue === "Lánsnúmer óstaðfest") return true;
+  if (!verifiedTotal || typeof issue !== "string") return false;
+  return issue === "Lánveitandi óstaðfestur" || issue === "Vantar aðila, númer eða heild" ||
+    issue === "Tengsl kröfuhafa og lánveitanda óstaðfest" ||
+    /^Ósamhljóða reitir: (?:lánveitandi|kröfuhafi|láns? ?(?:númer|nr\.?))$/i.test(issue);
+}
+
 // Editor-only rows. No account, payment or business classification is inferred.
 export function initialBookingRows(d: Source): DraftRow[] {
   if (!canDraftBooking(d) || d.duplicateMarkedAt || d.disposedAt || d.disposition ||
       d.reviewedAt || d.approvedAt || d.voucherNumber != null || !d.totalAmount || d.totalAmount <= 0) return [];
   const f = evidence(d);
+  const verifiedTotal = record(record(f.printed).total).amount === d.totalAmount;
   if (f.kind !== "LOAN" || !Array.isArray(f.parts) || !Array.isArray(f.issues) ||
-      f.issues.some(issue => issue !== "Dagsetning skjals óstaðfest" && issue !== "Lánsnúmer óstaðfest") ||
+      f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)) ||
       record(f.check).matches !== true) return [];
   const rows: DraftRow[] = [];
   let sum = 0;
