@@ -29,6 +29,15 @@ export function financialFacts(input:unknown):SourceFact[] {
       metadata:{line:part.line,role:part.role,kind:f.kind}});
   }
   if(f.kind!=="LOAN")return facts;
+  const stocks=object(f.stocks);
+  for(const [key,factType] of [
+    ["originalAmount","LOAN_ORIGINAL_AMOUNT"],["indexedAmount","LOAN_INDEXED_AMOUNT"],
+    ["nominalBalance","LOAN_NOMINAL_BALANCE"],["accruedIndexation","LOAN_ACCRUED_INDEXATION"],
+  ]){
+    const stock=object(stocks[key]);
+    if(typeof stock.amount==="number" && Number.isFinite(stock.amount) && typeof stock.label==="string")
+      facts.push({factType,label:stock.label,numberValue:stock.amount,metadata:{line:stock.line}});
+  }
   if(typeof f.balance==="number" && Number.isFinite(f.balance)){
     const printed=object(object(f.printed).balance);
     facts.push({factType:"LOAN_BALANCE",label:typeof printed.label==="string"?printed.label:"Eftirstöðvar",
@@ -36,6 +45,7 @@ export function financialFacts(input:unknown):SourceFact[] {
   }
   for(const [key,factType,label] of [
     ["dueDate","LOAN_DUE_DATE","Gjalddagi"],["bondDate","LOAN_BOND_DATE","Útgáfudagur skuldabréfs"],
+    ["issueDate","LOAN_ISSUE_DATE","Útgáfudagur"],
   ]){
     const value=f[key];
     const date=typeof value==="string"?parseDocumentDate(value):null;

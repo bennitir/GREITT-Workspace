@@ -160,3 +160,52 @@ test("editor accepts pasted dates with whitespace and keeps a due date optional"
   assert.equal(proposedDueDate({canonicalExtraction:{financialEvidence:{bondDate:"2026-11-02"}}}),null);
   assert.equal(proposedDueDate({canonicalExtraction:{financialEvidence:{dueDate:"2026-12-01",issues:["Ósamhljóða reitir: Gjalddagi"]}}}),null);
 });
+
+test("LES-07 separates capital movements, payment rows and the due date",()=>{
+  const text=`Greiðsluseðill
+Lánveitandi: Dæmasjóður
+Innheimtuaðili: Dæmainnheimta
+Lánsnúmer: TEST-7
+Útgáfudagur: 03.03.2024
+Gjalddagi 2 af 12
+Gjalddagi: 05.05.2024
+Til greiðslu 135
+HÖFUÐSTÓLL
+Upphafleg fjárhæð 1.000
+Uppreiknuð fjárhæð 1.025
+Afborgun á nafnverði −100
+Eftirstöðvar nafnverðs 900
+Áfallnar verðbætur 23
+Eftirstöðvar með verðbótum 923
+GREIÐSLA
+Afborgun á nafnverði +100
+Afborgun verðbóta 2
+Vextir 25
+Verðbætur v/vaxta 3
+Tilkynningar- og greiðslugjald 5
+Til greiðslu 135`;
+  const d=doc(text);
+  const metadata={canonicalExtraction:d};
+  const rows=initialBookingRows({...d,extractionMetadata:metadata});
+  assert.deepEqual(rows.map(r=>[r.account,r.debit,r.credit]),[
+    ["",100,0],["",2,0],["",25,0],["",3,0],["",5,0],["",0,135],
+  ]);
+  assert.equal(d.date,null);
+  assert.equal(proposedDueDate(metadata),"2024-05-05");
+  assert.equal(d.loanInfo?.principalAmount,100);
+  assert.equal(d.paymentInfo,null);
+  assert.equal(d.paymentSchedule,null);
+  assert.equal(d.merchantName,"Dæmasjóður");
+  assert.equal(d.financialEvidence.collector,"Dæmainnheimta");
+  assert.ok(d.financialEvidence.sequence);
+  const facts=financialFacts(d.financialEvidence);
+  assert.deepEqual(facts.filter(f=>f.numberValue!=null).map(f=>f.numberValue).sort((a,b)=>a!-b!),
+    [2,3,5,23,25,900,923,1000,1025]);
+  assert.equal(facts.find(f=>f.factType==="LOAN_ISSUE_DATE")?.dateValue?.toISOString().slice(0,10),"2024-03-03");
+  const unidentified=doc(text.replace("Lánsnúmer: TEST-7",""));
+  assert.equal(unidentified.documentRole,"REVIEW");
+  assert.equal(unidentified.receiptNumber,null);
+  assert.deepEqual(initialBookingRows({...unidentified,extractionMetadata:{canonicalExtraction:unidentified}}),rows);
+  const conflict=doc(text.replace("135","136"));
+  assert.deepEqual(initialBookingRows({...conflict,extractionMetadata:{canonicalExtraction:conflict}}),[]);
+});

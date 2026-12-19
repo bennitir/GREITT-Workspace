@@ -58,7 +58,8 @@ export function initialBookingRows(d: Source): DraftRow[] {
       d.reviewedAt || d.approvedAt || d.voucherNumber != null || !d.totalAmount || d.totalAmount <= 0) return [];
   const f = evidence(d);
   if (f.kind !== "LOAN" || !Array.isArray(f.parts) || !Array.isArray(f.issues) ||
-      f.issues.some(issue => issue !== "Dagsetning skjals óstaðfest") || record(f.check).matches !== true) return [];
+      f.issues.some(issue => issue !== "Dagsetning skjals óstaðfest" && issue !== "Lánsnúmer óstaðfest") ||
+      record(f.check).matches !== true) return [];
   const rows: DraftRow[] = [];
   let sum = 0;
   for (const part of f.parts) {

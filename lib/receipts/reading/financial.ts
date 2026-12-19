@@ -2,10 +2,10 @@ import { comparePrintedValue, formatDocumentDate, icelandicNumberPattern, parseD
 import { findDeterministicOccurrenceEvidence } from "../document-instance-reviewed-evidence";
 
 const labels = {
-  principal: /^(?:afborgun(?: af)?(?: nafnverðs?| höfuðstóls?)?|höfuðstóll)$/i,
+  principal: /^(?:afborgun á nafnverði|afborgun(?: af)?(?: nafnverðs?| höfuðstóls?)?|höfuðstóll)$/i,
   index: /^(?:afborgun verðbóta|verðbætur (?:af |á )?(?:höfuðstól[s]?|afborgun))$/i,
   interest: /^(?:vextir|lánsvextir)$/i,
-  interestIndex: /^verðbætur (?:af |á )?v(?:axta|exti)$/i,
+  interestIndex: /^verðbætur (?:v\/ *vaxta|(?:af |á )?v(?:axta|exti))$/i,
   collection: /^innheimtugj(?:ald|öld)$/i,
   fee: /^(?:tilkynningar\s*[-–]?\s*og\s+)?greiðslugj(?:ald|öld)$/i,
   withholding: /^staðgreiðsla(?: launa)?$/i,
@@ -15,6 +15,14 @@ const labels = {
   balance: /^eftirstöðvar(?: (?:láns|höfuðstóls))?(?: með verðbótum)?$/i,
   total: /^(?:samtals(?: til greiðslu)?|heild(?:arfjárhæð|arupphæð| til greiðslu)?|til greiðslu|alls|greiðslufjárhæð|upphæð til greiðslu)$/i,
 };
+const stockLabels = {
+  originalAmount: /^upphafleg fjárhæð(?: láns)?$/i,
+  indexedAmount: /^uppreiknuð(?: fjárhæð)?(?: láns)?$/i,
+  nominalBalance: /^eftirstöðvar nafnverðs$/i,
+  accruedIndexation: /^áfallnar verðbætur$/i,
+};
+type Stock = keyof typeof stockLabels;
+type Amount = {line:number,label:string,raw:string,amount:number};
 type Role = keyof typeof labels;
 export function financialRole(label:string) {
   return (Object.keys(labels) as Role[]).find(k=>labels[k].test(label.trim()));
@@ -26,15 +34,16 @@ const titles = {
 };
 type Kind = keyof typeof titles;
 export const financialTemplate = "LES-06-v1";
+const loanMarker=/lánsnúmer|láns?nr\.|afborgun (?:nafnverðs|á nafnverði)|lánveitandi/i;
 export function recognizesFinancial(text:string) {
-  return /lánsnúmer|láns?nr\.|afborgun nafnverðs|lánveitandi|skattkrafa|skatturinn|ríkissjóður|staðgreiðsla|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör/i.test(text);
+  return loanMarker.test(text) || /skattkrafa|skatturinn|ríkissjóður|staðgreiðsla|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör/i.test(text);
 }
 
 export function readFinancial(pages:string[]) {
   if(pages.length!==1 || !recognizesFinancial(pages[0])) return null;
   const text=pages[0].normalize("NFC").replace(/\u00ad/g,"");
   const rows=text.split(/\r?\n/).map(s=>s.trim().replace(/\s+/g," "));
-  const loan=/lánsnúmer|láns?nr\.|afborgun nafnverðs|lánveitandi/i.test(text);
+  const loan=loanMarker.test(text);
   if(!loan && !/skattkrafa|skatturinn|ríkissjóður|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör|staðgreiðsla launa/im.test(text)
     && !/^staðgreiðsla[: ]+[\d.-]+/im.test(text))return null;
   const headings: [Kind,RegExp][]=[
@@ -76,13 +85,23 @@ export function readFinancial(pages:string[]) {
     ? /^(dagsetning(?: seðils| greiðsluseðils)?|útgáfudagur (?:seðils|greiðsluseðils))[: ]+(\S+)$/i
     : /^(dagsetning(?: seðils)?|útgáfudagur(?: seðils| greiðsluseðils)?|reikningsdagur)[: ]+(\S+)$/i));
   const bondDate=parseDocumentDate(field("bond",/^(útgáfudagur skuldabréfs)[: ]+(\S+)$/i));
+  const issueDate=loan?parseDocumentDate(field("issue",/^(útgáfudagur)[: ]+(\S+)$/i)):null;
   const dueDate=parseDocumentDate(field("due",/^(gjalddagi)[: ]+(\S+)$/i));
   const occurrence=loan?findDeterministicOccurrenceEvidence(text):null;
   const sequence=occurrence?.sequenceText??null;
-  const printed:Partial<Record<Role,{line:number,label:string,raw:string,amount:number}>>={};
+  const printed:Partial<Record<Role,Amount>>={};
+  const stocks:Partial<Record<Stock,Amount>>={};
+  const capitalMovements:Amount[]=[];
+  const capital=/^höfuðstóll:?$/i, payment=/^greiðsla:?$/i;
+  const sectioned=loan && rows.some(s=>capital.test(s)) && rows.some(s=>payment.test(s));
+  let inCapital=false;
   const pattern=new RegExp("^(.+?)[: ]+("+icelandicNumberPattern+")(?: *kr\\.?)?$","i");
   rows.forEach((row,i)=>{
-    const clean=(s:string)=>s.replaceAll("−","-").replace(/\s+kr\.?\s+(?=-?\d)/i," ");
+    if(sectioned && (capital.test(row)||payment.test(row))){
+      inCapital=capital.test(row);
+      return;
+    }
+    const clean=(s:string)=>s.replaceAll("−","-").replace(/\s+kr\.?\s+(?=[+-]?\d)/i," ").replace(/([: ])\+(?=\d)/,"$1");
     let raw=row;
     let m=clean(row).match(pattern);
     // A PDF may wrap a label or place its amount on the next line.
@@ -91,13 +110,28 @@ export function readFinancial(pages:string[]) {
       m=clean(row+" "+rows[i+1]).match(pattern);
     }
     if(!m)return;
-    const key=financialRole(m[1]);
-    if(!key)return;
     const amount=parseIcelandicNumber(m[2]);
-    if(amount===null || printed[key] && (key!=="total" || printed[key]?.amount!==amount)){
+    const label=m[1];
+    const stock=loan && (Object.keys(stockLabels) as Stock[]).find(k=>stockLabels[k].test(label));
+    const key=financialRole(label);
+    if(!key&&!stock)return;
+    if(amount===null){issues.push("Athuga þarf "+label);return;}
+    const evidence={line:i+1,label,raw,amount};
+    if(stock){
+      if(stocks[stock] && stocks[stock].amount!==amount)issues.push("Athuga þarf "+label);
+      else stocks[stock]=evidence;
+      return;
+    }
+    if(!key)return;
+    // A reduction in outstanding capital is evidence, never another payment.
+    if(inCapital && key!=="balance" && key!=="total"){
+      capitalMovements.push(evidence);
+      return;
+    }
+    if(printed[key] && (key!=="total" || printed[key]?.amount!==amount)){
       issues.push("Athuga þarf "+m[1]);return;
     }
-    printed[key]={line:i+1,label:m[1],raw,amount};
+    printed[key]=evidence;
   });
   const parts=(Object.keys(printed) as Role[]).filter(k=>k!=="balance"&&k!=="total")
     .map(role=>({...printed[role]!,role}));
@@ -105,7 +139,8 @@ export function readFinancial(pages:string[]) {
   const total=printed.total?.amount??null;
   const totalAmount=credit&&total!==null?-Math.abs(total):total;
   const check=total===null?null:comparePrintedValue(Math.abs(total),Math.abs(sum),0.001);
-  if(!merchantName||!receiptNumber||!total)issues.push("Vantar aðila, númer eða heild");
+  if(!merchantName||!total||(!loan&&!receiptNumber))issues.push("Vantar aðila, númer eða heild");
+  if(loan&&!receiptNumber)issues.push("Lánsnúmer óstaðfest");
   if(!support && (!check?.matches||(!credit&&total!==null&&total<0)
     ||parts.some(p=>p.amount!==0&&Math.sign(p.amount)!==Math.sign(sum))||(!credit&&sum<0)))
     issues.push("Sundurliðun óstaðfest");
@@ -115,7 +150,8 @@ export function readFinancial(pages:string[]) {
   if(/\b(?:EUR|USD|GBP|DKK)\b/i.test(text))issues.push("Gjaldmiðill óstaðfestur");
   const reconciled=check?.matches && !issues.length;
   if(!date)issues.push("Dagsetning skjals óstaðfest");
-  const installments=rows.filter(r=>/^Gjalddagi \d+[: ]/i.test(r)).map(row=>{
+  const installments=rows.filter(r=>/^Gjalddagi \d+[: ]/i.test(r) &&
+    !(loan && /^Gjalddagi \d+ (?:af|of) \d+$/i.test(r))).map(row=>{
     const m=row.match(/^Gjalddagi (\d+)[: ]+(\S+) +([\d.,]+)(?: kr\.?)?$/i);
     return {sequence:Number(m?.[1]),dueDate:parseDocumentDate(m?.[2]),amount:parseIcelandicNumber(m?.[3]??""),externalReference:null};
   });
@@ -126,8 +162,9 @@ export function readFinancial(pages:string[]) {
   const loanInfo=loan?{lenderName:merchantName,loanNumber:receiptNumber,loanNumberSourceLabel:fields.loan?.label??null,
     collectionLetterNumber:letter,collectionLetterNumberSourceLabel:fields.letter?.label??null,principalAmount:printed.principal?.amount??null}:null;
   const balance=printed.balance?.amount??null;
-  const financialEvidence={version:2,kind,fields,parts,balance,printed,sum,check,collector,sequence,occurrence,bondDate,dueDate,original,issues};
+  const financialEvidence={version:3,kind,fields,parts,balance,printed,stocks,capitalMovements,sum,check,collector,sequence,occurrence,bondDate,issueDate,dueDate,original,issues};
   const summary=[titles[kind],collector&&"Innheimta: "+collector,letter&&"Innheimtubréf "+letter,
+    issueDate&&"Útgáfudagur: "+formatDocumentDate(issueDate),
     bondDate&&"Skuldabréf "+formatDocumentDate(bondDate),occurrence?.verbatimText,dueDate&&"Gjalddagi: "+formatDocumentDate(dueDate),
     original&&"Vegna kröfu "+original,...parts.map(p=>p.label+" "+(credit?-Math.abs(p.amount):p.amount).toLocaleString("is-IS")+" kr."),
     balance!==null&&printed.balance!.label+" "+balance.toLocaleString("is-IS")+" kr.",
