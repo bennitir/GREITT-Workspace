@@ -1,5 +1,5 @@
 import { proposedDueDate, proposedLoanIssueDate } from "@/lib/receipts/reading/booking-date";
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "@/lib/receipts/reading/booking-draft";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, isMileageCharge, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
 import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import ReadingSuggestions from "@/components/ReadingSuggestions";
 import ReadingReviewForm, { ReadingReviewSummary } from "@/components/ReadingReviewForm";
@@ -2316,11 +2316,12 @@ perf("next review lookup / ready to render");
       manualDraft={document.documentRole !== "BOOKABLE"}
       documentId={document.id}
       entries={document.bookingEntries}
-      accounts={accounts}
+      accounts={isMileageCharge(document.extractionMetadata) ? accounts.filter(a=>!isInputVatAccount(a)) : accounts}
       vatRegistered={receipt.company.vatRegistered}
-      vatDeduction={readVatDeductionForUi(document.extractionMetadata)}
+      vatDeduction={isMileageCharge(document.extractionMetadata) ? null : readVatDeductionForUi(document.extractionMetadata)}
       wholeKronur={isTableReceipt || ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY}
-      extractedVatAmount={readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
+      extractedVatAmount={isMileageCharge(document.extractionMetadata) ? 0 :
+        readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
       date={document.date}
       totalAmount={document.totalAmount}
       reviewedAt={document.reviewedAt}

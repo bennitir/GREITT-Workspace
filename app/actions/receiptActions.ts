@@ -1,5 +1,5 @@
 "use server";
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "@/lib/receipts/reading/booking-draft";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts, isMileageCharge } from "@/lib/receipts/reading/booking-draft";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
@@ -1181,9 +1181,10 @@ async function assertPersistedPostingLines(
 async function assertCompanyVatPostingAllowed(
   tx: any,
   company: { id: number; vatRegistered: boolean | null },
-  entries: { account: string }[]
+  entries: { account: string }[],
+  metadata?: unknown
 ) {
-  if (company.vatRegistered === true || entries.length === 0) {
+  if ((company.vatRegistered === true && !isMileageCharge(metadata)) || entries.length === 0) {
     return;
   }
 
@@ -1201,6 +1202,8 @@ async function assertCompanyVatPostingAllowed(
     },
   });
 
+  assertMileageAccounts(metadata, entries, accounts);
+  if (company.vatRegistered === true) return;
   const vatAccounts = accounts
     .filter(isVatPostingAccount)
     .map((account: { number: string }) => account.number);
@@ -6451,8 +6454,9 @@ async function buildConfirmedBookingSuggestion(
   }
 
   markStage("authorization_and_document");
-  if (tableRowEvidence(document.extractionMetadata)) {
-    const accounts = await prisma.account.findMany({ where: { companyId, isActive: true }, select: { number: true, entryRole: true } });
+  if (tableRowEvidence(document.extractionMetadata) || isMileageCharge(document.extractionMetadata)) {
+    const accounts = await prisma.account.findMany({ where: { companyId, isActive: true }, select: { number: true, entryRole: true, type: true } });
+    assertMileageAccounts(document.extractionMetadata, document.bookingEntries, accounts);
     assertTableBookingEntries(document.extractionMetadata, document.bookingEntries, accounts);
   }
   // Deferred: PDF recovery belongs to learning, not the review commit.
@@ -7977,7 +7981,8 @@ if (!document.date) {
     await assertCompanyVatPostingAllowed(
       tx,
       company,
-      document.bookingEntries
+      document.bookingEntries,
+      document.extractionMetadata
     );
     perf("tx company + VAT");
 // Öryggisvörn gegn tvíbókun sama fylgiskjals.
@@ -8751,6 +8756,7 @@ export async function setDetectedDocumentVatDeduction(
   if (document.approvedAt || document.voucherNumber != null) {
     throw new Error("Ekki er hægt að breyta innskattsfrádrætti eftir bókun.");
   }
+  if (isMileageCharge(document.extractionMetadata)) throw new Error("Ekki má bóka innskatt af kílómetragjaldi.");
   if (document.disposedAt || document.disposition) {
     throw new Error("Ekki er hægt að breyta VSK-meðferð afgreidds skjals.");
   }
@@ -9132,6 +9138,7 @@ export async function updateDetectedDocumentEntries(
   const manualDraft = document.documentRole !== "BOOKABLE";
   if (manualDraft && needsEnvironmentCheck(document)) throw new Error("Staðfesta þarf rétt bókhaldsumhverfi.");
   assertTableBookingEntries(document.extractionMetadata, entries, document.receipt.company.accounts);
+  assertMileageAccounts(document.extractionMetadata, entries, document.receipt.company.accounts);
 
   if (document.receipt.company.vatRegistered !== true) {
     const vatAccountNumbers = new Set(

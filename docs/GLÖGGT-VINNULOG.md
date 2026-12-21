@@ -7930,3 +7930,17 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 - Grunnur 6c3cc68. Staðbundið breytt lib/receipts/reading/financial.ts, booking-draft.ts, booking-date.ts, les06.test.ts, app/fylgiskjol/[id]/page.tsx og components/DetectedDocumentEntriesEditor.tsx. Aðskilin hlutverk, gjalddagi, talning og stöður. Óvissa um auðkenni getur fylgt stemmandi drögum. Bókari velur dag, lykla og meðferð. Uppfærð tæknilogg 01/03, síðulýsing 02 og verkefnastaða.
 - Hreinsuð línuskipan endurskapaði viðvaranirnar. Afmarkað LES-07.1 próf stóðst 1/1, sex línur, aðgreindir dagar og varnir. Git diff --check fyrir kóða stóðst. Eldri söfn ekki keyrð. Engin AI-köll, gagnaskrif í rekstri, migration, commit, push eða útgáfa. Einn endurlestur nauðsynlegur eftir útgáfu. Raunbirting og vistun bíða.
 - Mældur tími 14:40:20–14:45:25 UTC, 00:05:05.
+
+### 21.12.2026 — LES-07.1 virk samkvæmt staðfestingu eiganda
+- Eigandi framkvæmdi sjálfur Promote á e4097a3011637aef659cdfbeaace609c6f6b85e5 og staðfesti Production í Vercel. Áður staðfest Production-smíð 2D5qzgkT4XP9VnGoWgGY2TXy9A1S. Nákvæm klukkustund virkjunar óstaðfest. Fyrri útgáfa LES-07, 6c3cc68.
+- Raunpróf eiganda með AI OFF staðfesti fimm réttar debetlínur og eina kreditlínu í jafnvægi. Engin ályktun um endanlega bókun eða greiðslu. Engin endurtekning virkjunar, smíðar eða prófa.
+
+### 21.12.2026 — Kílómetragjald, staðbundin lagfæring með AI OFF
+- Grunnur e4097a3. Samanburður við varðveitt readVerifiedMileageSplit í a89e1d83 staðfesti að þar er unnið úr eldri samantekt fyrir fleiri en eitt ökutæki. Núverandi skattaleið þekkti útgefanda en vantaði tegundaval fyrir gjaldið og túlkun á heild án VSK. Hreinsuð endurgerð gaf null.
+- lib/receipts/reading/financial.ts nýtir sameiginlega fjárhagslestur, MILEAGE_FEE-flokkun, tímabil og reiknipróf. lib/receipts/reading/booking-draft.ts skilar óvistuðum línum þegar sundurliðun stenst. Eitt nýtt próf í lib/receipts/reading/les06.test.ts stóðst 1/1. Staðfest í minni með gefnum fjárhæðum, aðskildum dögum og hreinsuðum auðkennum að útreikningur stemmir við heild og drög eru í jafnvægi. Git diff --check á kóða stóðst.
+- Tæknilogg 01 og 03, síðulýsing fylgiskjals og verkefnastaða uppfærð. Sýnilegur frumtexti fannst ekki í opnum glugga. Nákvæmt PDF-snið, birting og vistun óstaðfest. Eitt ökutæki í þessari lotu. Engin full smíð, eldri próf, AI-köll, gagnagrunnsbreyting, sjálfvirk bókun, commit, push eða útgáfa.
+- Mældur tími 11:02:23–11:08:56 UTC, 00:06:33.
+
+### 21.12.2026 — LES-08 útgáfuundirbúningur frá 11:10:21 UTC
+- Prentuð heild, fjórir reitir fyrir Innsýn, lyklaval bókara og vörn gegn innskatti. Afmarkað próf á kílómetragjaldi 1/1 og TypeScript án villu. Engin breyting á raungögnum eða gagnagrunni.
+- Vercel staðfesti LES-07.1 e4097a3 Current á www.gloggt.is, tilbúna til afturhvarfs. Production fylgir sérgrein og lénatenging er handvirk. Raunprófun bíður virkjunar.

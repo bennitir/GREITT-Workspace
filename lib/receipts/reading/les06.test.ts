@@ -120,7 +120,7 @@ test("LES-06.1 observations survive a wrapped fee and an inconsistent total with
   assert.equal(facts.find(f=>f.factType==="LOAN_BOND_DATE")?.dateValue?.toISOString().slice(0,10),"2026-11-02");
 });
 
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows } from "./booking-draft";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts } from "./booking-draft";
 
 test("ordinary booking editor accepts incomplete financial readings without asserting business purpose",()=>{
   const d=doc(indexedBreakdown);
@@ -273,4 +273,62 @@ Til greiðslu: 135`;
   assert.deepEqual(initialBookingRows(source(disputed+"\nTil greiðslu 136")),[]);
   assert.equal(proposedLoanIssueDate(source(disputed+"\nÚtgáfudagur: 04.03.2024").extractionMetadata),null);
   assert.deepEqual(initialBookingRows(source(disputed.replace("Vextir 25","Vextir 27"))),[]);
+});
+
+test("mileage fee reconciles distance and rate independently of the printed charge",()=>{
+  const text=`Kílómetragjald
+Útgefandi: Skatturinn
+Reikningsnúmer: TEST-42
+Dagsetning: 12.02.2025
+Gjalddagi: 01.03.2025
+Eindagi: 15.03.2025
+Ökutæki: TES42, Dæmabíll 2
+Tímabil: febrúar 2025
+Akstur: 1.001,25 km
+Gjald: 4,50 kr./km
+Til greiðslu án VSK: 4.506 kr.`;
+  const d=doc(text);
+  assert.equal(d.merchantName,"Skatturinn");
+  assert.equal(d.receiptNumber,"TEST-42");
+  assert.equal(d.date,"2025-02-12");
+  assert.equal(d.financialEvidence.dueDate,"2025-03-01");
+  assert.equal(d.financialEvidence.finalDueDate,"2025-03-15");
+  assert.equal(d.financialEvidence.mileage?.plate,"TES42");
+  assert.equal(d.financialEvidence.mileage?.model,"Dæmabíll 2");
+  assert.equal(d.financialEvidence.mileage?.period,"febrúar 2025");
+  assert.equal(d.financialEvidence.mileage?.distanceKm,1001.25);
+  assert.equal(d.financialEvidence.mileage?.ratePerKm,4.5);
+  assert.equal(d.financialEvidence.mileage?.withoutVat,true);
+  const facts=financialFacts(d.financialEvidence);
+  assert.equal(facts.find(f=>f.factType==="MILEAGE_PLATE")?.textValue,"TES42");
+  assert.equal(facts.find(f=>f.factType==="MILEAGE_PERIOD")?.textValue,"febrúar 2025");
+  assert.equal(facts.find(f=>f.factType==="MILEAGE_DISTANCE_KM")?.numberValue,1001.25);
+  assert.equal(facts.find(f=>f.factType==="MILEAGE_RATE_ISK_PER_KM")?.numberValue,4.5);
+  const metadata={canonicalExtraction:d};
+  for(const a of [{type:"VAT_INPUT"},{entryRole:"VAT_INPUT"}]){
+    assert.throws(()=>assertMileageAccounts(metadata,[{account:"X"}],[{number:"X",...a}]),/innskatt/i);
+  }
+  assert.doesNotThrow(()=>assertMileageAccounts(metadata,[{account:"X"}],[{number:"X",type:"EXPENSE"}]));
+  assert.deepEqual(financialEntries(1,d,null,accounts,[{...previous,bookingEntries:[
+    {account:"1",text:"Kílómetragjald",debit:230,credit:0},{account:"2",text:"Krafa",debit:0,credit:230},
+  ]}]).entries,[]);
+  assert.equal(d.totalAmount,4506);
+  assert.equal(d.financialEvidence.check?.matches,true);
+  assert.deepEqual(d.financialEvidence.issues,[]);
+  assert.equal(d.paymentInfo,null);
+  assert.deepEqual(d.bookingEntries,[]);
+  const drafts=(document:typeof d)=>initialBookingRows({...document,extractionMetadata:{canonicalExtraction:document}});
+  assert.deepEqual(drafts(d).map(r=>[r.account,r.debit,r.credit]),[["",4506,0],["",0,4506]]);
+  assert.deepEqual(drafts({...d,duplicateMarkedAt:new Date()} as typeof d),[]);
+  const mismatch=doc(text.replace("4.506","4.507"));
+  assert.equal(mismatch.totalAmount,4507);
+  assert.equal(mismatch.financialEvidence.mileage?.amount,4507);
+  assert.equal(mismatch.financialEvidence.check?.derived,4506);
+  assert.equal(mismatch.financialEvidence.check?.matches,false);
+  assert.equal(mismatch.documentRole,"REVIEW");
+  assert.deepEqual(drafts(mismatch),[]);
+  assert.equal(doc(text+"\nÖkutæki: ABC77").documentRole,"REVIEW");
+  const notice=doc("Greiðsluseðill\n"+text);
+  assert.notEqual(notice.documentRole,"BOOKABLE");
+  assert.deepEqual(drafts(notice),[]);
 });

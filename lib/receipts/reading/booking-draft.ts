@@ -25,6 +25,22 @@ function evidence(d: Source) {
   return record(record(record(d.extractionMetadata).canonicalExtraction).financialEvidence);
 }
 
+export function isMileageCharge(metadata: unknown) {
+  const f=record(record(record(metadata).canonicalExtraction).financialEvidence);
+  return f.kind==="CHARGE" && !!f.mileage;
+}
+
+type PostingAccount = {number:string; type?:string|null; entryRole?:string|null};
+export function isInputVatAccount(a:PostingAccount) {
+  return a.type==="VAT_INPUT" || a.entryRole==="VAT_INPUT";
+}
+
+export function assertMileageAccounts(metadata:unknown, entries:{account:string}[], accounts:PostingAccount[]) {
+  if(!isMileageCharge(metadata))return;
+  const input=new Set(accounts.filter(isInputVatAccount).map(a=>a.number));
+  if(entries.some(e=>input.has(e.account.trim())))throw new Error("Ekki má bóka innskatt af kílómetragjaldi.");
+}
+
 // Only retire the two automatic LES loan prompts. Keep recipient/identity checks.
 export function needsEnvironmentCheck(d: Source) {
   if (d.environmentConfirmedAt) return false;
@@ -68,14 +84,16 @@ export function initialBookingRows(d: Source): DraftRow[] {
       d.reviewedAt || d.approvedAt || d.voucherNumber != null || !d.totalAmount || d.totalAmount <= 0) return [];
   const f = evidence(d);
   const verifiedTotal = record(record(f.printed).total).amount === d.totalAmount;
-  if (f.kind !== "LOAN" || !Array.isArray(f.parts) || !Array.isArray(f.issues) ||
-      f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)) ||
-      record(f.check).matches !== true) return [];
+  if (!Array.isArray(f.parts) || !Array.isArray(f.issues) || record(f.check).matches !== true) return [];
+  const mileage = f.kind === "CHARGE" && verifiedTotal && record(f.mileage).amount === d.totalAmount &&
+    f.parts.length === 1 && !f.issues.length;
+  if (!mileage && (f.kind !== "LOAN" || f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)))) return [];
+  const roles = mileage ? ["mileage"] : ["principal","index","interest","interestIndex","fee","collection"];
   const rows: DraftRow[] = [];
   let sum = 0;
   for (const part of f.parts) {
     const {amount,label,role} = record(part);
-    if (!["principal","index","interest","interestIndex","fee","collection"].includes(String(role)) ||
+    if (!roles.includes(String(role)) ||
         typeof label !== "string" || typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) return [];
     if (!amount) continue;
     sum += amount;

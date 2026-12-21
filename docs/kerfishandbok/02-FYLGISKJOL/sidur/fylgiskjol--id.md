@@ -28,3 +28,9 @@ Current source and Git SHA; route and permissions; page components, data flow, e
 ## LES-07.1 — 19.12.2026 — Val dags og auðkenning láns
 - Í ritli með tóman dag má velja „Nota gjalddaga …“ eða „Nota útgáfudag …“ þegar samsvarandi dagur er ótvíræður. Athugaðu hvort útgáfudagur eigi við skuldabréfið áður en þú velur hann. Einnig má skrá dag handvirkt.
 - Óvissa um lánveitanda eða lánsnúmer helst í túlkun lesara. Staðfest sundurliðun getur samt myndað óvistuð drög með auðum lyklum. Fyrirliggjandi færslur hafa forgang. Viðvaranir um greiðsluáætlun og fjárhæðir eru áfram virkar. Sjá LES-07.1 í tengdum tækniloggum hér að ofan. Staðbundin breyting á grunni 6c3cc68, raunprófun bíður.
+
+## 21.12.2026 — Kílómetragjald
+- LES-07.1 lánadrög staðfest af eiganda. Ný staðbundin breyting byggir á e4097a3. Í venjulegri túlkun lesara sjást ökutæki, gjaldtímabil, km, taxti, gjalddagi og eindagi þegar þessir reitir finnast. Berðu saman við heild án VSK. Bókari velur reikningslykla og meðferð í venjulegum ritli. Óvistuð drög eru ekki greiðslustaðfesting.
+- Staðfest í minni fyrir einn bíl. Birting á raunsniði bíður. Kallakeðja og varnir í [lestrarloggi](../../01-LESTRARVEL/TAEKNILOGG.md) og [bókunarloggi](../../03-BOKUNARKERFI/TAEKNILOGG.md).
+
+LES-08 felur innskattslykla við kílómetragjald. Bókari velur lykla og staðfestir í venjulegu ferli.

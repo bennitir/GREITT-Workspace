@@ -1,14 +1,17 @@
-# Verkefnastaða 19.12.2026
-**Gildandi forgangur frá eiganda í dag; tæknileg staða samkvæmt varðveittum heimildum, ekki beinni skoðun á lifandi kóða.**
+# Verkefnastaða 21.12.2026
+**Virk útgáfa samkvæmt staðfestingu eiganda.**
 
 | Forgangur | Verkefni | Næst |
 |---|---|---|
-| 1 | LES-07.1 — staðbundin lagfæring 19.12.2026 | LES-07 virk á 6c3cc68. Fimm greiðsluliðir réttir en þrjár viðvaranir stöðvuðu drög. Hreinsuð raunuppbygging stenst staðbundið. Eftir samþykkta útgáfu þarf einn endurlestur með AI OFF til að staðfesta sex breytanlegar línur og val dags. |
+| 1 | LES-08 — Kílómetragjald | Staðbundinn lestur fyrir eitt ökutæki með AI OFF. Reitir og jöfnuður staðfest í minni. Nákvæm PDF-línuskipan og birting í aðalviðmóti bíða staðfestingar. |
 | 2 | Tæknileg endurbyggingarhandbók fyrir ALLAR síður | Fá skrifvarða skráningu á raunverulegum app route-síðum, lausnir og Git. Fylla út hverja síðu samkvæmt sniðmáti þegar einingin er unnin. |
 | Bíður | KM-01/G01/ársyfirlit/annað | Ekki hefja nema samkvæmt eiganda; lesið aðalvinnulóg fyrir gildandi stöðu. |
 
 ## Síðasta skjalfesta útgáfa
-- LES-07, main 6c3cc68, virk 19.12.2026 kl. 14:27:43 UTC samkvæmt vinnulóg. LES-06.1 tiltæk til afturhvarfs. Eftirfarandi atriði eiga við fyrri útgáfu.
+- LES-07.1, main e4097a3011637aef659cdfbeaace609c6f6b85e5. Eigandi framkvæmdi Promote, staðfesti Production í Vercel og fékk fimm réttar debetlínur og eina kreditlínu með AI OFF. Fyrri útgáfa LES-07.
+
+## Eldri útgáfustaða 19.12.2026
+- LES-07, main 6c3cc68, virk 19.12.2026 kl. 14:27:43 UTC samkvæmt vinnulóg. LES-06.1 tiltæk til afturhvarfs á þeim tíma.
 - LES-06.1, main `242da89dbc0745aa8b75dd354eb660bd92cdd41c`, Production Promote 18.12.2026 23:39:23 UTC samkvæmt dagsskýrslu og síðustu færslum aðalvinnulógs.
 - Aðalvinnulóg skráir HTTPS 23:40:38 UTC, gloggt.is 308 → www → 307 á /innskraning 200. Engin innskráning eða staðfest raunbókun. Sama SHA Ready/Current samkvæmt skráningu; ekki endursannreynt hér. Lokadagsskýrsla var skrifuð með ófullkomnari upplýsingum um HTTPS, aðalvinnulóg bætir það upp.
 - Afturhvarf LES-06 `3915a79a03d9a9b985a37b70d2bcc6969d2f228e`. Engin ástæða til að endurútgefa núna.

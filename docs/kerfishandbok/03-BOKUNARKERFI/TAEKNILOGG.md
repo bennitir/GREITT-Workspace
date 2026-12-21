@@ -28,3 +28,12 @@ Future entry format: [SNIDMAT-TAEKNILOGGS](../SNIDMAT-TAEKNILOGGS.md). Full reco
 - Grunnur main 6c3cc68e3e66b5540bd72e66348f6f78f1f5bce3, staðbundið án commits. Engin breyting á Prisma, aðgangi, sjálfvirkri tengingu, tvítekningarmati eða lokabókun. Afturhvarf um sex kóða- og prófskrár í grunni.
 - Gátlisti fyrir, meðan og eftir OK fyrir afmarkað verkefni. Eigandi heimilaði aðeins lestur sýnilegrar greiningar á opnu skjali. Engin endurvinnsla eða vistun í rekstri. Samanburður við september á ekki við þessa desemberleið. Eitt nýtt próf í lib/receipts/reading/les06.test.ts með hreinsaðri línuskipan, án persónuupplýsinga. Endurskapaði sömu viðvaranir áður en lesara var breytt. Eftir lagfæringu 1/1 með `node --import tsx --test --test-name-pattern='LES-07[.]1' lib/receipts/reading/les06.test.ts`. Eldri söfn ekki keyrð. Óstaðfest í vafra með nýjum kóða og við vistun.
 - Sjá [síðu](../02-FYLGISKJOL/sidur/fylgiskjol--id.md), [verkefnastöðu](../../04-VERKEFNASTADA.md) og [vinnulóg](../../GLÖGGT-VINNULOG.md). Eftir samþykkta útgáfu þarf einn endurlestur því eldri niðurstaða geymir ranga áætlunarviðvörun.
+
+## 21.12.2026 — Staðfesting LES-07.1 og gjaldreikningur ökutækis
+- EIGANDI staðfesti Promote á e4097a3 og fimm réttar debetlínur og eina kreditlínu á lánaseðli með AI OFF. Engin próf LES-07.1 endurtekin.
+- Staðbundin breyting frá e4097a3. lib/receipts/reading/booking-draft.ts initialBookingRows tekur nú líka CHARGE með nákvæmlega einum mileage-lið, án viðvarana og með staðfesta reiknaða og prentaða heild. Venjuleg síða sýnir óvistuð drög með auðum lyklum ef engar línur eru fyrir og breytingaheimild leyfir. Eldri línur hafa forgang. Reikningslyklaval, greiðsla og bókun eru ekki staðfest með lestri.
+- Engin breyting á attachFinancial, heimildum, fyrirtækjamörkum, handvirkum leiðréttingum eða tvítekningarvörnum. Sama vörpun í ritli og við endurmat fyrstu vistunar í receiptActions.ts. Ekki telja greiðsluseðil nýjan kostnað eða blanda Excel við PDF.
+- Gátlisti fyrir/meðan/eftir og endurbygging í [lestrarloggi](../01-LESTRARVEL/TAEKNILOGG.md). Eitt hreinsað próf staðfesti jafnvægi og höfnun á fráviki, tvítekningu og greiðsluseðli. Engin raunvistun eða sjálfvirk bókun. Næst þarf staðfestingu á frumtexta við heimilaða raunprófun.
+
+### LES-08 — Kílómetragjald
+financial-entries.ts sleppir sögulegu lyklavali fyrir nýja gjaldið. Bókari velur báða lykla. booking-draft.ts skilgreinir innskattsvörn sem ritill, vistun, yfirferð og bókun í receiptActions.ts nýta. Engin sjálfvirk bókun.

@@ -9,6 +9,8 @@ export const liability=["SHORT_TERM_LIABILITY","LONG_TERM_LIABILITY","ACCOUNTS_P
 export function financialEntries(companyId:number,d:FinancialDocument,principal:string|null,accounts:Account[],history:History[]){
   const entries:(Entry & {entryRole:string})[]=[];
   const sources=new Set<number>();
+  // Both mileage accounts are selected by the bookkeeper.
+  if(d.financialEvidence.mileage)return {entries,sources:[]};
   const credit=d.documentType==="CREDIT_NOTE";
   if(d.documentRole!=="BOOKABLE"||d.financialEvidence.issues.length||d.loanInfo&&!principal)return {entries,sources:[]};
   const active=(number:string)=>accounts.find(a=>a.companyId===companyId&&a.isActive&&a.number===number);

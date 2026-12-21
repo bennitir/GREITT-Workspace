@@ -28,6 +28,25 @@ export function financialFacts(input:unknown):SourceFact[] {
     facts.push({factType,label:part.label,numberValue:f.kind==="CREDIT"?-Math.abs(part.amount):part.amount,
       metadata:{line:part.line,role:part.role,kind:f.kind}});
   }
+  if(f.kind==="CHARGE" && f.mileage){
+    const m=object(f.mileage);
+    const fields=object(f.fields);
+    for(const [key,field,factType,label] of [
+      ["plate","vehicle","MILEAGE_PLATE","Ökutækisnúmer"],
+      ["period","period","MILEAGE_PERIOD","Gjaldtímabil kílómetragjalds"],
+      ["distanceKm","distance","MILEAGE_DISTANCE_KM","Akstur (km)"],
+      ["ratePerKm","rate","MILEAGE_RATE_ISK_PER_KM","Taxti (kr./km)"],
+    ]){
+      const value=m[key];
+      const source=object(fields[field]);
+      if(typeof source.line!=="number" || !Array.isArray(f.issues) || f.issues.some(issue=>
+        String(issue).toLowerCase()===("Ósamhljóða reitir: "+source.label).toLowerCase()))continue;
+      const metadata={line:source.line,verified:f.issues.length===0 && object(f.check).matches===true,
+        printedAmountISK:object(object(f.printed).total).amount??null};
+      if(typeof value==="string" && value)facts.push({factType,label,textValue:value,metadata});
+      if(typeof value==="number" && Number.isFinite(value))facts.push({factType,label,numberValue:value,metadata});
+    }
+  }
   if(f.kind!=="LOAN")return facts;
   const stocks=object(f.stocks);
   for(const [key,factType] of [
