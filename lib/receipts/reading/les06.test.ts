@@ -332,3 +332,45 @@ Til greiðslu án VSK: 4.506 kr.`;
   assert.notEqual(notice.documentRole,"BOOKABLE");
   assert.deepEqual(drafts(notice),[]);
 });
+
+test("LES-08.1 table with repeated printed total and split payment dates",()=>{
+  const text=`Skatturinn
+Heiti gjalds Fastanúmer Tegund Skýring Fjárhæð
+Kílómetragjald TES42 DÆMI DÆMI 2 mar 2026 6,95 kr/km, 1.187,91 km 8.256
+Samtals til greiðslu án vsk. 8.256
+
+Gjalddagi
+01.04.2026
+Eindagi
+15.04.2026
+
+Til greiðslu á gjalddaga
+8.256
+Reikningsnúmer TEST-42
+Seðilnúmer 000001
+Dagsetning 26.03.2026`;
+  const d=doc(text);
+  const f=d.financialEvidence;
+  const drafts=(v:typeof d)=>initialBookingRows({...v,extractionMetadata:{canonicalExtraction:v}});
+  assert.equal(d.totalAmount,8256,JSON.stringify(f.issues));
+  assert.equal(d.receiptNumber,"TEST-42");
+  assert.equal(d.date,"2026-03-26");
+  assert.equal(f.printed.total?.line,4);
+  assert.deepEqual(f.parts.map(p=>[p.role,p.amount,p.line]),[["mileage",8256,3]]);
+  assert.equal(f.mileage?.withoutVat,true);
+  assert.deepEqual(f.issues,[]);
+  assert.equal(d.documentRole,"BOOKABLE");
+  const facts=financialFacts(f);
+  assert.deepEqual(Object.fromEntries(facts.map(a=>[a.factType,a.textValue??a.numberValue??a.dateValue?.toISOString().slice(0,10)])),{
+    MILEAGE_PLATE:"TES42",MILEAGE_MODEL:"DÆMI DÆMI 2",MILEAGE_PERIOD:"mar 2026",
+    MILEAGE_DISTANCE_KM:1187.91,MILEAGE_RATE_ISK_PER_KM:6.95,
+    MILEAGE_DUE_DATE:"2026-04-01",MILEAGE_FINAL_DUE_DATE:"2026-04-15",
+  });
+  assert.deepEqual(drafts(d).map(r=>[r.account,r.debit,r.credit]),[["",8256,0],["",0,8256]]);
+  for(const partial of [text.replace("km 8.256","km"),text.replace("gjalddaga\n8.256","gjalddaga 8.257")]){
+    const bad=doc(partial);
+    assert.equal(bad.totalAmount,8256);
+    assert.equal(bad.documentRole,"REVIEW");
+    assert.deepEqual(drafts(bad),[]);
+  }
+});

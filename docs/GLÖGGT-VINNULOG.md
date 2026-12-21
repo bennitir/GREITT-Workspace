@@ -7944,3 +7944,7 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 ### 21.12.2026 — LES-08 útgáfuundirbúningur frá 11:10:21 UTC
 - Prentuð heild, fjórir reitir fyrir Innsýn, lyklaval bókara og vörn gegn innskatti. Afmarkað próf á kílómetragjaldi 1/1 og TypeScript án villu. Engin breyting á raungögnum eða gagnagrunni.
 - Vercel staðfesti LES-07.1 e4097a3 Current á www.gloggt.is, tilbúna til afturhvarfs. Production fylgir sérgrein og lénatenging er handvirk. Raunprófun bíður virkjunar.
+
+### 21.12.2026 — LES-08.1
+LES-08 10b4a5b staðfest Current á www.gloggt.is í Vercel, AYpWKgXTxmaSzzenGArWyHJgxvQL. Eigandapróf 11:32:18 féll, 0 kr., ófullnægjandi sundurliðun og engin drög þrátt fyrir réttan útgefanda, númer og dagsetningu.
+Lagað í sameiginlegum lesara og Innsýn. Hreinsuð línuskipan stóðst 1/1 með prentaðri heild og tveimur ólykluðum línum án innskatts. Ófullnægjandi gögn fóru í yfirferð. Fyrri niðurstaða nýtt án endurkeyrslu. Útgáfuvinna frá 11:38:50 UTC. Eldri fjölskyldu- og ökutækjakóði varðveittur staðbundið undir refs/archive/gloggt/fjolskylda-okutaeki-20261129, án endurheimtar. Sjá [leiðbeiningar](kerfishandbok/01-LESTRARVEL/README.md).

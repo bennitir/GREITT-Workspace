@@ -33,16 +33,25 @@ export function financialFacts(input:unknown):SourceFact[] {
     const fields=object(f.fields);
     for(const [key,field,factType,label] of [
       ["plate","vehicle","MILEAGE_PLATE","Ökutækisnúmer"],
+      ["model","vehicle","MILEAGE_MODEL","Tegund ökutækis"],
+      ["dueDate","due","MILEAGE_DUE_DATE","Gjalddagi"],
+      ["finalDueDate","finalDue","MILEAGE_FINAL_DUE_DATE","Eindagi"],
       ["period","period","MILEAGE_PERIOD","Gjaldtímabil kílómetragjalds"],
       ["distanceKm","distance","MILEAGE_DISTANCE_KM","Akstur (km)"],
       ["ratePerKm","rate","MILEAGE_RATE_ISK_PER_KM","Taxti (kr./km)"],
     ]){
-      const value=m[key];
+      const isDate=key==="dueDate" || key==="finalDueDate";
+      const value=isDate?f[key]:m[key];
       const source=object(fields[field]);
       if(typeof source.line!=="number" || !Array.isArray(f.issues) || f.issues.some(issue=>
         String(issue).toLowerCase()===("Ósamhljóða reitir: "+source.label).toLowerCase()))continue;
       const metadata={line:source.line,verified:f.issues.length===0 && object(f.check).matches===true,
         printedAmountISK:object(object(f.printed).total).amount??null};
+      if(isDate){
+        const date=typeof value==="string"?parseDocumentDate(value):null;
+        if(date)facts.push({factType,label,dateValue:new Date(date),metadata});
+        continue;
+      }
       if(typeof value==="string" && value)facts.push({factType,label,textValue:value,metadata});
       if(typeof value==="number" && Number.isFinite(value))facts.push({factType,label,numberValue:value,metadata});
     }

@@ -44,3 +44,7 @@ No fabricated line offsets or schema definitions. Full exact recovery is pending
 
 ### LES-08 — Útgáfufrágangur
 Prentuð heild er frumheimild í mileage.amount. calculatedAmount er samanburðargildi. Frávik stöðvar drög. lib/insight/financial-facts.ts varðveitir ökutækisnúmer, tímabil, km og taxta ásamt línu, stöðu sannprófunar og printedAmountISK. DOCUMENT_TOTAL er áfram eina heildin. Eldri fjölbílavinnsla óbreytt.
+
+## 21.12.2026 — LES-08.1
+Eigandapróf á LES-08 10b4a5b kl. 11:32:18 féll. Útgefandi, dagsetning og númer fundust en heild var null í endurgerð, 0 kr. í viðmóti og engin drög. Ástæðan var óþekkt heiti beggja heilda, tafla með taxta á undan akstri og aðskildar dagsetningarlínur.
+readFinancial les nú þessa uppbyggingu. financialFacts skilar einnig tegund, gjalddaga og eindaga. Ein hreinsuð endurgerð stóðst 1/1, 8.256 kr. í debet og kredit, engir lyklar valdir. Ósamhljóða heildir eða vöntun á línufjárhæð gaf REVIEW án draga. Fyrir, meðan og eftir OK í staðbundnu umfangi. Raunpróf eftir virkjun óstaðfest. Sjá [endurbyggingu og Git-varðveislu](README.md).
