@@ -41,6 +41,7 @@ type Props = {
   issueDateSuggestion?: string | null;
   contentRevision?: number;
   manualDraft?: boolean;
+  financialDraft?: boolean;
 
   accounts: {
     number: string;
@@ -75,6 +76,7 @@ export default function DetectedDocumentEntriesEditor({
   issueDateSuggestion,
   contentRevision,
   manualDraft = false,
+  financialDraft = false,
   accounts,
   vatRegistered,
   vatDeduction,
@@ -225,6 +227,7 @@ export default function DetectedDocumentEntriesEditor({
   const sourceRows = localDraft ? initialRows : entries;
   const [rows, setRows] = useState(() => normalizeEntries(sourceRows));
   const dirtyRef = useRef(false);
+  const rowsFromLocalDraft = useRef(false);
   const activeDocumentIdRef = useRef(documentId);
 
   // Server Components geta endursent ný prop-object við bakgrunnsuppfærslu
@@ -251,6 +254,7 @@ export default function DetectedDocumentEntriesEditor({
     }
 
     if (dirtyRef.current) {
+      if (financialDraft && rowsFromLocalDraft.current) return;
       // Varðveita óvistaðar breytingar, en taka samt inn nýjar línur sem
       // voru stofnaðar viljandi á server (t.d. „Bæta við bókunarlínu“).
       // Áður var allri server-uppfærslu hafnað meðan formið var dirty,
@@ -271,14 +275,14 @@ export default function DetectedDocumentEntriesEditor({
     }
 
     setRows(latestServerRowsRef.current);
-  }, [documentId, serverRowsSignature]);
+  }, [documentId, serverRowsSignature, financialDraft]);
 
   // Ef deterministic greining skilaði engum bókunarlínum reynir GLÖGGT
   // sjálfkrafa að endurnýta áður staðfest bókaraval. Aðgerðin er fail-closed
   // og kallar ekki AI; ef ekkert öruggt mynstur finnst breytist ekkert.
   useEffect(() => {
     if (
-      manualDraft || localDraft || entries.length > 0 ||
+      manualDraft || (localDraft && !financialDraft) || dirtyRef.current || entries.length > 0 ||
       reviewedAt ||
       approvedAt ||
       voucherNumber != null ||
@@ -313,7 +317,7 @@ export default function DetectedDocumentEntriesEditor({
     };
   }, [
     documentId,
-    entries.length, manualDraft, localDraft,
+    entries.length, manualDraft, localDraft, financialDraft,
     reviewedAt,
     approvedAt,
     voucherNumber,
@@ -354,6 +358,7 @@ const [documentAmount, setDocumentAmount] = useState(
   }, [documentId, vatDeductionSignature, fallbackVatPercent]);
 
   function markDirty() {
+    rowsFromLocalDraft.current = localDraft;
     dirtyRef.current = true;
     setHasUnsavedChanges(true);
   }

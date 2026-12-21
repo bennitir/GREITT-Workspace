@@ -30,13 +30,32 @@ function ReuseDetails({ value }: { value: string }) {
   </div>;
 }
 
-export default function AccountingRuleDetails({ documentId, reviewed, provenance }: { documentId: number; reviewed: boolean; provenance: string | null }) {
+function FinancialHistory({value}:{value:unknown}) {
+  const history = ruleRecord(value);
+  const sources = Array.isArray(history.sources) ? history.sources.map(ruleRecord) : [];
+  const reasons: Record<string,string> = {
+    ISSUER_UNVERIFIED: "Ekki tókst að staðfesta auðkenni útgefanda. Nafn eitt nægir ekki.",
+    NO_MATCH: "Engin sambærileg staðfest lokabókun fannst.",
+    NO_CONSENSUS: "Bókunarsaga er ósamhljóða eða ófullnægjandi. Veldu reikningslykla.",
+    LEGACY: "Niðurstaða samanburðar við lokabókanir var ekki skráð við lestur.",
+  };
+  return <section className="my-3 text-sm">
+    <h4 className="font-semibold">Staðfestar lokabókanir</h4>
+    {sources.length ? <><p>Uppruni upphaflegrar tillögu</p>
+      {sources.map(s => <div key={Number(s.documentId)}>Bókunarskjal nr. {Number(s.voucherNumber)} · Fylgiskjal {Number(s.receiptId)}</div>)}</>
+      : <p>{reasons[String(history.status)] ?? reasons.NO_MATCH}</p>}
+  </section>;
+}
+
+export default function AccountingRuleDetails({ documentId, reviewed, provenance, financialHistory }: { documentId: number; reviewed: boolean; provenance: string | null; financialHistory?:unknown }) {
   const [rules, setRules] = useState<Rule[] | null>(null);
   async function reloadRules() { setRules(await getDocumentAccountingRules(documentId)); }
   return <details className="my-3 rounded border p-3">
     <summary>Þekking bókara og uppruni tillögu</summary>
     <p className="my-2 text-sm">Reglur gefa tillögur. Bókari staðfestir lokaákvörðun. Breyting á reglu breytir ekki eldri bókunum.</p>
     {provenance && <ReuseDetails value={provenance} />}
+    {financialHistory != null && <FinancialHistory value={financialHistory} />}
+    <h4 className="font-semibold">Varðveittar reglur</h4>
     <ActionButton action={reloadRules} pendingLabel="Sæki reglur…" successMessage="Reglur sóttar." className="my-2 rounded border px-3 py-1">Sækja viðeigandi reglur</ActionButton>
     {reviewed && <ActionButton className="ml-2 rounded border px-3 py-1" pendingLabel="Skráning þekkingar í gangi…" action={async () => {
       const result = await learnExistingReviewedDocumentRules(documentId);

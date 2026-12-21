@@ -3,7 +3,7 @@ import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMilea
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
-import { attachFinancial, allowFinancialEvent } from "@/lib/receipts/reading/financial-booking";
+import { attachFinancial, allowFinancialEvent, storedFinancialProposal } from "@/lib/receipts/reading/financial-booking";
 import { readingWorkSnapshot } from "@/lib/receipts/reading-work-snapshot";
 import { localDifferences, sourceType } from "@/lib/receipts/reading/assistance";
 import { reviewReadingFields } from "@/lib/receipts/reading/review-transaction";
@@ -3147,7 +3147,7 @@ if (hasInvalidDate) {
           createdDocumentIds.push(createdDocument.id);
           if (financial) {
             if (duplicateOnRead && document.documentRole !== "SUPPORTING") continue;
-            await attachFinancial(tx, receipt.companyId, createdDocument, document);
+            await attachFinancial(tx, receipt.companyId, createdDocument, document, sourceTextForAnalysis);
             if (!duplicateOnRead) await persistDerivedInTransaction(tx, createdDocument.id);
             continue;
           }
@@ -5351,7 +5351,6 @@ async function buildConfirmedBookingSuggestion(
 
   if (
     document.documentRole !== "BOOKABLE" ||
-    ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).financialEvidence ||
     (rebuild ? document.contentRevision !== rebuild.revision :
       document.bookingEntries.length > 0 || document.contentRevision !== 1) ||
     document.duplicateMarkedAt || document.disposition ||
@@ -5364,6 +5363,42 @@ async function buildConfirmedBookingSuggestion(
     document.disposedAt
   ) {
     return { changed: false, reason: "NOT_ELIGIBLE" };
+  }
+
+  const financialMetadata = ruleRecord(document.extractionMetadata);
+  const canonical = ruleRecord(financialMetadata.canonicalExtraction);
+  if (canonical.financialEvidence) {
+    const user = await getEffectiveUser();
+    const companyId = document.receipt.companyId;
+    // Roll back the entire replacement (including its revision claim) if evidence no longer agrees.
+    const unavailable = new Error("FINANCIAL_HISTORY_UNAVAILABLE");
+    const save = async (tx: Prisma.TransactionClient) => {
+      const proposal = await storedFinancialProposal(tx, document, document.receipt);
+      if (!proposal?.entries.length) throw unavailable;
+      if (!rebuild) await claimDetectedDocumentContentMutation(tx, {
+        companyId, receiptId: document.receiptId, documentId, expectedRevision: document.contentRevision,
+        userId: user?.id ?? null, reason: "BOOKING_SUGGESTION_APPLY",
+      });
+      const { entries, sources, historyInfo } = proposal;
+      await tx.aiDetectedDocumentEntry.createMany({ data: entries.map(({account,text,debit,credit}) =>
+        ({documentId,account,text,debit,credit})) });
+      await tx.aiDetectedDocument.update({ where: { id: documentId }, data: {
+        extractionMetadata: toPrismaInputJsonValue({
+          ...financialMetadata, financialHistory: {...historyInfo, draftRevision: document.contentRevision + 1},
+          canonicalExtraction: {...canonical, bookingEntries: entries,
+            financialEvidence: {...ruleRecord(canonical.financialEvidence), sources}},
+        }),
+      }});
+    };
+    try {
+      if (rebuild) await rebuild.replace(save);
+      else await prisma.$transaction(save, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error === unavailable) return { changed: false, reason: "NO_MATCH" };
+      throw error;
+    }
+    revalidatePath(`/fylgiskjol/${document.receiptId}`);
+    return { changed: true, reason: "APPLIED" };
   }
 
   type SuggestionAccount = {
@@ -9421,7 +9456,8 @@ export async function rebuildDetectedDocumentBookingSuggestion(documentId: numbe
   // subsequent manual change increments the revision, including text edits.
   const initialLegacySuggestion = document.contentRevision === 2 && reuse.version === 1 &&
     reuse.method === "ACCOUNT_HINTS" && reuse.draftRevision == null && Array.isArray(reuse.legacyProductDecisions);
-  if ((document.contentRevision !== 1 && reuse.draftRevision !== document.contentRevision && !initialLegacySuggestion) ||
+  if ((document.contentRevision !== 1 && reuse.draftRevision !== document.contentRevision &&
+      ruleRecord(metadata.financialHistory).draftRevision !== document.contentRevision && !initialLegacySuggestion) ||
       ruleRecord(metadata.vatDeduction).source === "USER_CONFIRMED") {
     throw new Error("Handvirkar breytingar eða eldri drög eru varin. Bókunarlínur haldast óbreyttar.");
   }

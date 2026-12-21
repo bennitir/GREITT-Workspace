@@ -40,3 +40,15 @@ financial-entries.ts sleppir sögulegu lyklavali fyrir nýja gjaldið. Bókari v
 
 ## 21.12.2026 — LES-08.2
 financialEntries skilaði alltaf tómri tillögu fyrir mileage áður en bókunarsaga var metin. Nú nýtist fyrra verifiedBooking ferli og samhljóða virkir lyklar fyrir sama útgefanda, fyrirtæki og bílnúmer. Bókari ræður. Enginn innskattur, engin sjálfvirk bókun. Sjá [forsendur, varðveislu og endurbyggingu](../01-LESTRARVEL/README.md).
+
+### 21.12.2026 — LES-08.3 · Lokabókanir fjárhagsskjala
+
+LES-08.2 las breytingargjald rétt samkvæmt eiganda. Eldri sambærileg lokabókun hafði staðfesta yfirferð og bókunarsögu. Leit stöðvaðist án útgefandatengingar. Almenna tillöguaðgerðin útilokaði fjárhagsskjöl og ritill sleppti leit við óvistuð fjárhæðardrög. Reglusafnið sýndi eingöngu vörulínureglur. Mismunandi heiti gjaldanna voru ekki orsökin.
+
+Í `app/actions/receiptActions.ts` fara lestur og tillöguaðgerð í `lib/receipts/reading/financial-booking.ts` (attachFinancial og storedFinancialProposal → financialProposal). `lib/receipts/historical-accounting-decisions.ts` sér um financialIssuerId, sourceSelect og verifiedBooking úr BÓKÞ. Nota kennitölu með réttri vartölu úr útgefandareit, skýrt merktri línu útgefanda, seljanda eða kröfuhafa í stakri lestrareiningu eða staðfestri mótaðilatengingu. Nafn, bílnúmer og kennitala kaupanda nægja ekki. Ósamræmi útilokar auðkenningu. Engin krafa um nýja tengingu eða sérreglu.
+
+`lib/receipts/reading/financial-entries.ts` ber saman hlutverk innan sama fyrirtækis. Nýjar kröfur, álagning, launatengd gjöld og VSK-uppgjör þurfa staðfesta sundurliðun, samhljóða virka lykla og jafnvægi. Við kílómetragjald þarf sama bílnúmer fyrir hvern lið, án innskatts. Eldra mileage.plate og nýrra mileage.lines gilda fyrir reglulegt gjald og breytingu. Engin sjálfvirk greiðsla eða bókun. Lán, kredit og fylgigögn halda sérvörnum.
+
+`app/fylgiskjol/[id]/page.tsx` og `components/DetectedDocumentEntriesEditor.tsx` heimila tillöguleit með óbreyttum fjárhæðardrögum kílómetragjalds. Handvirk vinna, endurskoðunarnúmer, yfirferð og tvítekningar halda vörnum. `components/AccountingRuleDetails.tsx` aðgreinir vörulínureglur og lokabókanir. extractionMetadata.financialHistory geymir niðurstöðu, fylgiskjal, skjal, bókunarnúmer og auðkenni staðfestingar. Engin afturvirk uppfærsla eldri gagna.
+
+Afmörkuð staðfesting með gervigögnum og hermdum færslum í `lib/receipts/reading/les06.test.ts` stóðst. Keyrsla með `node --import tsx --test --test-name-pattern='LES-08.3' lib/receipts/reading/les06.test.ts`. Staðfestir báða lykla úr eldri reglulegri bókun á breytingargjald, án útgefandatengingar. Önnur kennitala, annað fyrirtæki, annað bílnúmer, ósamhljóða lyklar og röng staðfesting gefa enga heildartillögu. TypeScript á átta breyttum skrám og git diff --check á kóða staðist. Engin vafra- eða gagnagrunnsprófun. Óstaðfest hvort bæði raunskjöl hafi fullnægjandi auðkenni útgefanda.

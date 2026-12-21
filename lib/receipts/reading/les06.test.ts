@@ -375,7 +375,7 @@ Dagsetning 26.03.2026`;
   }
 });
 
-test("LES-08.2 mileage changes, vehicle split and company-scoped suggestions",async()=>{
+test("LES-08.2 mileage changes, vehicle split and company-scoped suggestions / LES-08.3 verified issuer",async()=>{
   const invoice=(rows:string,total:string)=>doc(`Skatturinn
 Reikningsnúmer TEST-KM
 Dagsetning 12.04.2026
@@ -411,7 +411,7 @@ Samtals til greiðslu án vsk. ${total}`);
   // Simulate a finalized LES-08.1 document, before per-vehicle arrays existed.
   // Product knowledge initializes a client on import. All operations use the fake tx below.
   const savedEnv=process.env;
-  const {attachFinancial}=await (async()=>{
+  const {attachFinancial,storedFinancialProposal}=await (async()=>{
     try{
       process.env={...savedEnv,DATABASE_URL:"postgresql://127.0.0.1:1/unused"};
       delete process.env.GLOGGT_PG_CA_PEM_B64;
@@ -419,20 +419,44 @@ Samtals til greiðslu án vsk. ${total}`);
     }finally{process.env=savedEnv;}
   })();
   const approvedAt=new Date("2026-04-10T12:00:00Z");
-  const source={...h,receipt:{companyId:1},receiptId:44,approvedAt,contentRevision:1,reviewedContentRevision:1,
+  const issuerId="410100"+"00"+"2"+"0"; // synthetic issuer, checksum only
+  const source={...h,merchantName:d.merchantName,merchantKennitala:null,entityLinks:[] as {entity:{identifierValue:string}}[],
+    receipt:{companyId:1,documentCount:1,sourceText:"Kennitala útgefanda: "+issuerId},receiptId:44,approvedAt,contentRevision:1,reviewedContentRevision:1,
     extractionMetadata:{canonicalExtraction:{financialEvidence:{...old.financialEvidence,
       mileage:{plate:"TES42",amount:695,withoutVat:true}}}}};
-  const audit={companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:h.id,entityType:"Receipt",entityId:44,
+  const audit={id:9,companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:h.id,entityType:"Receipt",entityId:44,
     metadata:{detectedDocumentId:h.id,receiptId:44,totalAmount:695,voucherNumber:4,bookingEntries:h.bookingEntries},
     afterData:{approvedAt:approvedAt.toISOString()}};
   const proposals:{account:string,debit:number,credit:number}[]=[];
+  let history:{status:string,sources:{voucherNumber:number}[]}|undefined;
   const tx={
-    insightEntity:{findMany:async()=>[{id:11,name:"Skatturinn",accountLinks:[]}]},
-    documentEntityLink:{create:async()=>{}},financialEvent:{findFirst:async()=>null},
-    aiDetectedDocument:{findMany:async()=>[source],update:async()=>{}},
+    insightEntity:{findMany:async()=>[]},
+    documentEntityLink:{findMany:async()=>[],create:async()=>assert.fail("unexpected link")},financialEvent:{findFirst:async()=>null},
+    aiDetectedDocument:{findMany:async()=>[source],update:async({data}: {data:{extractionMetadata?:{financialHistory:typeof history}}})=>{
+      history=data.extractionMetadata?.financialHistory;
+    }},
     account:{findMany:async()=>accounts}, auditEvent:{findMany:async()=>[audit]},
     aiDetectedDocumentEntry:{createMany:async({data}:{data:typeof proposals})=>proposals.push(...data)},
   } as unknown as Parameters<typeof attachFinancial>[0];
-  await attachFinancial(tx,1,{id:50,receiptId:55,extractionMetadata:{}},d);
+  const target={id:50,receiptId:55,extractionMetadata:{}};
+  await attachFinancial(tx,1,target,d,"Kennitala kaupanda: "+issuerId);
+  assert.equal(proposals.length,0);
+  await attachFinancial(tx,1,target,d,"Kt. kröfuhafa: "+issuerId);
+  assert.equal(history?.sources[0]?.voucherNumber,4);
   assert.deepEqual(proposals.map(e=>[e.account,e.debit,e.credit]),[["1",8340,0],["2",0,8340]]);
+  const stored={...d,...target,extractionMetadata:{canonicalExtraction:d}} as unknown as Parameters<typeof storedFinancialProposal>[1];
+  const retry=()=>storedFinancialProposal(tx,stored,source.receipt);
+  assert.equal((await retry())?.historyInfo.sources[0]?.bookAuditId,9);
+  source.entityLinks.push({entity:{identifierValue:"410100"+"01"+"0"+"0"}});
+  assert.equal((await retry())?.entries.length,0);
+  source.entityLinks.length=0;
+  source.extractionMetadata.canonicalExtraction.financialEvidence.mileage.plate="ABC77";
+  assert.equal((await retry())?.entries.length,0);
+  source.extractionMetadata.canonicalExtraction.financialEvidence.mileage.plate="TES42";
+  assert.equal((await storedFinancialProposal(tx,stored,{...source.receipt,companyId:2}))?.entries.length,0);
+  assert.equal((await storedFinancialProposal(tx,stored,{...source.receipt,sourceText:"Kt. útgefanda: 0000000000"}))?.entries.length,0);
+  proposals.length=0;
+  audit.metadata.voucherNumber++;
+  await attachFinancial(tx,1,target,d,"Kt. kröfuhafa: "+issuerId);
+  assert.equal(proposals.length,0);
 });

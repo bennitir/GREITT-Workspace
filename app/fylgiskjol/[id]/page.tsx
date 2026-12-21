@@ -2297,6 +2297,8 @@ perf("next review lookup / ready to render");
         Mótbókun er tillaga úr samhljóða lokabókunum. Greiðsla og bankaafstemming eru óstaðfest.
       </p>}
     {canBook && <AccountingRuleDetails documentId={document.id}
+      financialHistory={ruleRecord(document.extractionMetadata).financialHistory ??
+        (ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).financialEvidence ? {status:"LEGACY"} : null)}
       reviewed={Boolean(document.reviewedAt && document.reviewedContentRevision === document.contentRevision)}
       provenance={ruleRecord(document.extractionMetadata).confirmedRuleReuse
         ? JSON.stringify(ruleRecord(document.extractionMetadata).confirmedRuleReuse, null, 2) : null} />}
@@ -2314,6 +2316,7 @@ perf("next review lookup / ready to render");
       initialRows={!document.bookingEntries.length && canPrepare ? initialBookingRows(document) : []}
       contentRevision={document.contentRevision}
       manualDraft={document.documentRole !== "BOOKABLE"}
+      financialDraft={isMileageCharge(document.extractionMetadata)}
       documentId={document.id}
       entries={document.bookingEntries}
       accounts={isMileageCharge(document.extractionMetadata) ? accounts.filter(a=>!isInputVatAccount(a)) : accounts}

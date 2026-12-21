@@ -8,7 +8,8 @@ export const liability=["SHORT_TERM_LIABILITY","LONG_TERM_LIABILITY","ACCOUNTS_P
 
 // Only explicit financial roles survive the transition from old amounts to new.
 // A payment account, even if unanimous, never proves settlement of a new notice.
-export function financialEntries(companyId:number,d:FinancialDocument,principal:string|null,accounts:Account[],history:History[]){
+export type FinancialTarget=Pick<FinancialDocument,"merchantName"|"documentRole"|"documentType"|"financialEvidence"|"totalAmount"|"loanInfo">;
+export function financialEntries(companyId:number,d:FinancialTarget,principal:string|null,accounts:Account[],history:History[]){
   const entries:(Entry & {entryRole:string})[]=[];
   const sources=new Set<number>();
   const credit=d.documentType==="CREDIT_NOTE";

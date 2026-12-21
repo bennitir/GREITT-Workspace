@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { hasValidKennitalaChecksum, normalizeKennitala } from "../core/kennitala";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { readCanonicalPurchaseLines } from "./product-knowledge";
 import { settlementIdentity, learnDecisions, ruleRecord, ruleScope, type AvailableDecision, type HistoricalRuleSource, type RuleAccount } from "./confirmed-rules";
@@ -11,6 +12,26 @@ export const sourceSelect = {
   bookingEntries: { select: { account: true, text: true, debit: true, credit: true }, orderBy: { id: "asc" as const } },
 } as const;
 type Source = Prisma.AiDetectedDocumentGetPayload<{ select: typeof sourceSelect }>;
+
+// Older financial reads left merchantKennitala empty. Only accept a value
+// explicitly scoped to the issuer, never the buyer, collector or a bare number.
+export function financialIssuerId(stored:string|null, text:string|null, confirmedIds:string[]=[]){
+  const ids=new Set<string>();
+  const values=stored?.trim()?[stored.trim()]:[];
+  values.push(...confirmedIds);
+  const rows=(text??"").normalize("NFC").split(/\r?\n/).map(r=>r.trim());
+  for(const [i,row] of rows.entries()){
+    const match=row.match(/^(?:(?:kennitala|kt\.?)\s+(?:útgefanda|kröfuhafa|seljanda)|(?:útgefandi|kröfuhafi|seljandi)\s+(?:kennitala|kt\.?))(?=$|[\s:])[\s:]*(.*)$/i);
+    if(match)values.push(match[1]||rows[i+1]||"");
+  }
+  for(const value of values){
+    if(!/^\d{6}[- ]?\d{4}$/.test(value)||!hasValidKennitalaChecksum(value))return null;
+    const id=normalizeKennitala(value);
+    if(/^0+$/.test(id))return null;
+    ids.add(id);
+  }
+  return ids.size===1?[...ids][0]:null;
+}
 export function verifiedBooking(doc: Source, audits: Prisma.AuditEventGetPayload<true>[], companyId: number) {
     return audits.find(a => {
       const m = ruleRecord(a.metadata), after = ruleRecord(a.afterData);
