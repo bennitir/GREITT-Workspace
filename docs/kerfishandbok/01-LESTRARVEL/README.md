@@ -29,3 +29,13 @@ git show "$r^3:lib/personal-finance/vehicle-mileage-summary-lines.ts"
 ```
 
 Við síðar samþykkta endurheimt bera SHA saman við ofangreind gildi. Vinna í sérstöku tómu vinnueintaki á grunninum með git worktree add --detach og velja einungis yfirfarnar slóðir með git restore --source="$r^3" --worktree -- fyrir áður óraktar skrár eða --source="$r" fyrir raktar. Athuga persónuvernd, heimildir og háð áður en valdir hlutar eru tengdir. Ekki beita öllu safninu á main eða senda varðveislutilvísun á GitHub.
+
+## LES-08.2 — Regluleg gjöld, breytingar og fleiri ökutæki (21.12.2026)
+
+Þessi kafli uppfærir afmörkun LES-08.1 hér að ofan. Sama skattaleið gildir áfram. Fjölskylduafstemmingin sjálf er enn varðveitt utan main.
+
+1. Í lib/receipts/reading/financial.ts les readFinancial prentaða línufjárhæð með sameiginlegum íslenskum talnalesara. mileageLine tekur skýringarliði frá hægri eftir einingum. Mánuður er valfrjáls. Röð taxta, aksturs, breytingar og tímabils er frjáls. Halda tölum í heiti tegundar. Ekki búa til tímabil úr dagsetningu skjals.
+2. financialEvidence.mileage.lines geymir plate, model, period, chargeType (REGULAR eða CHANGE), distanceKm, ratePerKm, amountKr og frumheimild. Fyrir eina línu haldast eldri reitir. Nota prentaða fjárhæð, bera saman við reiknipróf og stemma prentaðar línur nákvæmlega við heild. Endurnýta snið og sannprófun úr a89e1d83, sjá varðveislukaflann. Fyrir 1–12 ólík bílnúmer er ein debetlína á ökutæki og ein mótlína. Óljósar, endurteknar og óstemmdar línur fara í yfirferð. Neikvæðar leiðréttingar krefjast yfirferðar.
+3. lib/insight/financial-facts.ts merkir mælingar með bílnúmeri, fjárhæð og tegund. MILEAGE_DELTA_KM er breyting, aldrei heildarakstur. MILEAGE_DISTANCE_KM á við reglulegt gjald. Gjalddagi og eindagi eru sameiginlegir. Ekki leggja fjárhæðir í lýsigögnum við DOCUMENT_TOTAL.
+4. Í lib/receipts/reading/financial-booking.ts notar attachFinancial tengingu við útgefanda og verifiedBooking úr lib/receipts/historical-accounting-decisions.ts. financial-entries.ts nýtir samhljóða staðfestar lokabókanir sama fyrirtækis og ökutækis með stemmandi kílómetragjaldi án VSK. Gömul gögn með mileage.plate virka án lines. Einungis virkir kostnaðar- og skuldalyklar, enginn innskattur eða ályktun um greiðslu. Ef ekki fæst ein studd heildartillaga heldur booking-draft.ts lyklum opnum fyrir bókara. Fyrri fylgiskjalsnúmer birtast í samantekt þegar heimildir nýtast. Ekki nota eingöngu heiti útgefanda eða almennan bókunartexta.
+5. Afmarkað viðmið í lib/receipts/reading/les06.test.ts er LES-08.2 mileage changes. Prófið notar tilbúna færslusögu, skráða staðfestingu og eftirlíkingu af gagnagrunnsfærslu í minni. Raunprófun þarf að staðfesta fyrri heimild og birtingu í ritli.

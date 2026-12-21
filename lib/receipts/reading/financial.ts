@@ -26,6 +26,37 @@ const stockLabels = {
 };
 type Stock = keyof typeof stockLabels;
 type Amount = {line:number,label:string,raw:string,amount:number};
+// Same plate/amountKr contract and exact split checks as vehicle-mileage-summary-lines
+// (a89e1d83). The source here is a printed row, not a stored prose summary.
+const mileageLabel=/^(kílómetragjald|breyting á kílómetragjaldi|km[- ]?gjald|vegnotkunargjald) ([a-z]{2,3}[- ]?\d{2,4}) (.+)$/i;
+const rateToken=new RegExp("(?:^| )("+icelandicNumberPattern+") *kr\\.? */ *km$","i");
+const distanceToken=new RegExp("(?:^| )("+icelandicNumberPattern+") *km$","i");
+function mileageLine(match:RegExpMatchArray,printed:Amount){
+  let rest=match[3],period:string|null=null,change=false;
+  let rate:string|null=null,distance:string|null=null;
+  // Consume complete units from the right, leaving digits in the model untouched.
+  while(rest){
+    const r=rest.match(rateToken),km=rest.match(distanceToken);
+    const month=rest.match(/(?:^| )(\p{L}+\.? 20\d{2})$/iu);
+    const delta=rest.match(/(?:^| )breyting$/i);
+    const token=r??km??delta??month;
+    if(!token)break;
+    if(r && !rate)rate=r[1];
+    else if(km && !distance)distance=km[1];
+    else if(delta && !change)change=true;
+    else if(month && !period && extractSourceDocumentTemporalContext({summary:month[1]}).periodStart)period=month[1];
+    else return null;
+    rest=rest.slice(0,token.index).replace(/[,; ]+$/,"");
+  }
+  if(!rest||!rate||!distance||/breyting|\/ *km|\bkm\b/i.test(rest))return null;
+  if(/^breyting/i.test(match[1]))change=true;
+  const distanceKm=parseIcelandicNumber(distance),ratePerKm=parseIcelandicNumber(rate);
+  if(!distanceKm||!ratePerKm||distanceKm<0||ratePerKm<0)return null;
+  const product=distanceKm*ratePerKm;
+  return {...printed,label:change?"Breyting á kílómetragjaldi":match[1],plate:match[2].replace(/[- ]/g,"").toUpperCase(),model:rest,
+    chargeType:change?"CHANGE":"REGULAR",period,rate,distance,ratePerKm,distanceKm,
+    amountKr:printed.amount,calculatedAmount:Math.round(Number(product.toFixed(8)))};
+}
 type Role = keyof typeof labels;
 export function financialRole(label:string) {
   return (Object.keys(labels) as Role[]).find(k=>labels[k].test(label.trim()));
@@ -116,9 +147,7 @@ export function readFinancial(pages:string[]) {
   const sectioned=loan && rows.some(s=>capital.test(s)) && rows.some(s=>payment.test(s));
   let inCapital=false;
   const pattern=new RegExp("^(.+?)[: ]+("+icelandicNumberPattern+")(?: *kr\\.?)?$","i");
-  const mileageRow=new RegExp("^(kílómetragjald|km[- ]?gjald|vegnotkunargjald) "+
-    "([a-z]{2,3}[- ]?\\d{2,4} .+?) (\\p{L}+\\.? 20\\d{2}) "+
-    "("+icelandicNumberPattern+") *kr\\.? */ *km,? +("+icelandicNumberPattern+") *km$","iu");
+  const lines:NonNullable<ReturnType<typeof mileageLine>>[]=[];
   const mileageTotal=/^(?:samtals )?til greiðslu án vsk\.?$/i;
   const mileageTable=mileageInvoice && rows.some(row=>/^heiti gjalds fastanúmer tegund skýring fjárhæð$/i.test(row));
   rows.forEach((row,i)=>{
@@ -134,16 +163,23 @@ export function readFinancial(pages:string[]) {
       raw=row+"\n"+rows[i+1];
       m=clean(row+" "+rows[i+1]).match(pattern);
     }
-    if(!m)return;
-    const amount=parseIcelandicNumber(m[2]);
-    const table=mileageInvoice ? m[1].match(mileageRow) : null;
-    if(table){
-      remember("vehicle",i+1,"Fastanúmer og tegund",table[2]);
-      remember("period",i+1,"Tímabil",table[3]);
-      remember("rate",i+1,"Taxti",table[4]);
-      remember("distance",i+1,"Akstur",table[5]);
+    if(!m){
+      if(mileageInvoice && mileageLabel.test(row))issues.push("Ófullgerð gjaldlína");
+      return;
     }
-    const label=table?.[1]??m[1];
+    const amount=parseIcelandicNumber(m[2]);
+    const table=mileageInvoice ? m[1].match(mileageLabel) : null;
+    if(mileageTable && !table && /^(?:kílómetragjald|breyting á kílómetragjaldi) /i.test(row)){
+      issues.push("Ófullgerð gjaldlína");
+      return;
+    }
+    if(table){
+      const item=amount===null?null:mileageLine(table,{line:i+1,label:table[1],raw,amount});
+      if(!item)issues.push("Ófullgerð gjaldlína");
+      else lines.push(item);
+      return;
+    }
+    const label=m[1];
     const stock=loan && (Object.keys(stockLabels) as Stock[]).find(k=>stockLabels[k].test(label));
     const key=mileageInvoice && (mileageTotal.test(label)||/^til greiðslu á gjalddaga$/i.test(label))
       ?"total":financialRole(label);
@@ -172,6 +208,13 @@ export function readFinancial(pages:string[]) {
     printed[key]=evidence;
   });
   function mileageDetails(){
+    const single=lines.length===1?lines[0]:null;
+    if(single){
+      remember("vehicle",single.line,"Fastanúmer og tegund",single.plate+" "+single.model);
+      if(single.period)remember("period",single.line,"Tímabil",single.period);
+      remember("rate",single.line,"Taxti",single.rate);
+      remember("distance",single.line,"Akstur",single.distance);
+    }
     const vehicle=field("vehicle",/^(ökutæki|bílnúmer|skráningarnúmer)[: ]+(.+)$/i);
     const match=vehicle?.match(/^([a-z]{2,3}[- ]?\d{2,4})(?:,? +(.+))?$/i);
     const plate=match?.[1].replace(/[- ]/g,"").toUpperCase()??null;
@@ -181,24 +224,35 @@ export function readFinancial(pages:string[]) {
     const distanceKm=parseIcelandicNumber(field("distance",/^(akstur|vegalengd)[: ]+([\d.,]+) *km$/i)??"");
     const ratePerKm=parseIcelandicNumber(field("rate",/^(gjald|taxti)[: ]+([\d.,]+) *kr\.? *\/ *km$/i)??"");
     const withoutVat=mileageTotal.test(printed.total?.label??"");
-    if(mileageTable && !printed.mileage)issues.push("Gjaldlína töflu óstaðfest");
+    if(mileageTable && !lines.length)issues.push("Gjaldlína töflu óstaðfest");
+    if(lines.length){
+      if(printed.mileage || lines.length>12 || new Set(lines.map(l=>l.plate)).size!==lines.length ||
+        lines.some(l=>!Number.isSafeInteger(l.amountKr)||l.amountKr<=0||l.amountKr!==l.calculatedAmount) ||
+        lines.reduce((sum,l)=>sum+l.amountKr,0)!==printed.total?.amount)
+        issues.push("Athuga þarf sundurliðun kílómetragjalds");
+      if(single)printed.mileage={line:single.line,amount:single.amountKr,label:single.label,raw:single.raw};
+    }
     const product=distanceKm!==null&&ratePerKm!==null?distanceKm*ratePerKm:null;
     // The source numbers carry at most four decimal places each. Round once to whole ISK.
-    const calculatedAmount=product===null?null:Math.round(Number(product.toFixed(8)));
-    if(!plate||!extractSourceDocumentTemporalContext({summary:period}).periodStart||
+    const calculatedAmount=lines.length?lines.reduce((sum,l)=>sum+l.calculatedAmount,0):
+      product===null?null:Math.round(Number(product.toFixed(8)));
+    if((lines.length<=1&&!plate)||(period&&!extractSourceDocumentTemporalContext({summary:period}).periodStart)||
       !dueDate||!finalDueDate||finalDueDate<dueDate||!withoutVat||!fields.reference?.label.match(/^reiknings/i))
       issues.push("Athuga þarf grunnupplýsingar kílómetragjalds");
-    if(!distanceKm||distanceKm<0||!ratePerKm||ratePerKm<0||!calculatedAmount||!Number.isSafeInteger(calculatedAmount))
+    if((!lines.length&&(!distanceKm||distanceKm<0||!ratePerKm||ratePerKm<0))||!calculatedAmount||!Number.isSafeInteger(calculatedAmount))
       issues.push("Akstur eða taxti óstaðfestur");
-    return {plate,model,period,distanceKm,ratePerKm,withoutVat,product,calculatedAmount,amount:printed.total?.amount??null};
+    return {plate,model,period,distanceKm,ratePerKm,withoutVat,product,calculatedAmount,amount:printed.total?.amount??null,
+      lines,chargeType:single?.chargeType??(lines.length?"MULTIPLE":"REGULAR")};
   }
   const mileage=mileageInvoice?mileageDetails():null;
   const parts=(Object.keys(printed) as Role[]).filter(k=>k!=="balance"&&k!=="total")
     .map(role=>({...printed[role]!,role}));
   if(mileage && printed.total){
+    if(lines.length>1)for(const l of lines)parts.push({role:"mileage",label:l.label+" "+l.plate,
+      line:l.line,amount:l.amountKr,raw:l.raw});
     if(!mileageTable && !parts.length && kind==="CHARGE" && mileage.calculatedAmount===printed.total.amount)
       parts.push({...printed.total,role:"mileage",label:"Kílómetragjald"});
-    if(!parts.length || parts.some(p=>p.role!=="mileage"||p.amount!==mileage.amount))
+    if(!parts.length || parts.some(p=>p.role!=="mileage") || parts.reduce((s,p)=>s+p.amount,0)!==mileage.amount)
       issues.push("Athuga þarf sundurliðun kílómetragjalds");
   }
   const sum=parts.reduce((n,p)=>n+p.amount,0);
@@ -235,10 +289,12 @@ export function readFinancial(pages:string[]) {
     issueDate&&"Útgáfudagur: "+formatDocumentDate(issueDate),
     bondDate&&"Skuldabréf "+formatDocumentDate(bondDate),occurrence?.verbatimText,dueDate&&"Gjalddagi: "+formatDocumentDate(dueDate),
     finalDueDate&&"Eindagi: "+formatDocumentDate(finalDueDate),
-    mileage&&["Kílómetragjald",mileage.plate,mileage.model,mileage.period].filter(Boolean).join(" · "),
-    mileage&&fields.distance&&fields.rate&&fields.distance.value+" km × "+fields.rate.value+" kr./km",
+    ...lines.map(l=>[l.chargeType==="CHANGE"?"Kílómetragjald – breyting":"Kílómetragjald",l.plate,l.model,l.period,
+      l.distance+" km × "+l.rate+" kr./km = "+l.amountKr.toLocaleString("is-IS")+" kr."].filter(Boolean).join(" ")),
+    mileage&&!lines.length&&["Kílómetragjald",mileage.plate,mileage.model,mileage.period].filter(Boolean).join(" · "),
+    mileage&&!lines.length&&fields.distance&&fields.rate&&fields.distance.value+" km × "+fields.rate.value+" kr./km",
     mileage?.withoutVat&&"Án VSK",
-    original&&"Vegna kröfu "+original,...parts.map(p=>(p.role==="mileage"?"Gjald":p.label)+" "+(credit?-Math.abs(p.amount):p.amount).toLocaleString("is-IS")+" kr."),
+    original&&"Vegna kröfu "+original,...parts.filter(p=>!lines.length||p.role!=="mileage").map(p=>(p.role==="mileage"?"Gjald":p.label)+" "+(credit?-Math.abs(p.amount):p.amount).toLocaleString("is-IS")+" kr."),
     balance!==null&&printed.balance!.label+" "+balance.toLocaleString("is-IS")+" kr.",
     reconciled&&"Sundurliðun stemmir",...issues,
     support?"Fylgigagn án nýs kostnaðar. Uppgjör óstaðfest.":loan?"Greiðsla óstaðfest.":null].filter(Boolean).join(" · ");

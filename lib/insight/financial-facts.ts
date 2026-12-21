@@ -31,6 +31,7 @@ export function financialFacts(input:unknown):SourceFact[] {
   if(f.kind==="CHARGE" && f.mileage){
     const m=object(f.mileage);
     const fields=object(f.fields);
+    const lines=Array.isArray(m.lines)&&m.lines.length?m.lines.map(object):[m];
     for(const [key,field,factType,label] of [
       ["plate","vehicle","MILEAGE_PLATE","Ökutækisnúmer"],
       ["model","vehicle","MILEAGE_MODEL","Tegund ökutækis"],
@@ -41,19 +42,25 @@ export function financialFacts(input:unknown):SourceFact[] {
       ["ratePerKm","rate","MILEAGE_RATE_ISK_PER_KM","Taxti (kr./km)"],
     ]){
       const isDate=key==="dueDate" || key==="finalDueDate";
-      const value=isDate?f[key]:m[key];
-      const source=object(fields[field]);
-      if(typeof source.line!=="number" || !Array.isArray(f.issues) || f.issues.some(issue=>
-        String(issue).toLowerCase()===("Ósamhljóða reitir: "+source.label).toLowerCase()))continue;
-      const metadata={line:source.line,verified:f.issues.length===0 && object(f.check).matches===true,
-        printedAmountISK:object(object(f.printed).total).amount??null};
-      if(isDate){
-        const date=typeof value==="string"?parseDocumentDate(value):null;
-        if(date)facts.push({factType,label,dateValue:new Date(date),metadata});
-        continue;
+      for(const item of isDate?[f]:lines){
+        const value=item[key];
+        const source=!isDate&&lines.length>1?item:object(fields[field]);
+        if(typeof source.line!=="number" || !Array.isArray(f.issues) || f.issues.some(issue=>
+          String(issue).toLowerCase()===("Ósamhljóða reitir: "+source.label).toLowerCase()))continue;
+        const metadata={line:source.line,verified:f.issues.length===0 && object(f.check).matches===true,
+          printedAmountISK:object(object(f.printed).total).amount??null,
+          ...(isDate?{}:{plate:item.plate,chargeType:item.chargeType??"REGULAR",amountKr:item.amountKr??m.amount})};
+        if(isDate){
+          const date=typeof value==="string"?parseDocumentDate(value):null;
+          if(date)facts.push({factType,label,dateValue:new Date(date),metadata});
+          continue;
+        }
+        if(typeof value==="string" && value)facts.push({factType,label,textValue:value,metadata});
+        if(typeof value==="number" && Number.isFinite(value)){
+          const delta=key==="distanceKm" && item.chargeType==="CHANGE";
+          facts.push({factType:delta?"MILEAGE_DELTA_KM":factType,label:delta?"Breyting á akstri (km)":label,numberValue:value,metadata});
+        }
       }
-      if(typeof value==="string" && value)facts.push({factType,label,textValue:value,metadata});
-      if(typeof value==="number" && Number.isFinite(value))facts.push({factType,label,numberValue:value,metadata});
     }
   }
   if(f.kind!=="LOAN")return facts;

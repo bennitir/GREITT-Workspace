@@ -86,7 +86,7 @@ export function initialBookingRows(d: Source): DraftRow[] {
   const verifiedTotal = record(record(f.printed).total).amount === d.totalAmount;
   if (!Array.isArray(f.parts) || !Array.isArray(f.issues) || record(f.check).matches !== true) return [];
   const mileage = f.kind === "CHARGE" && verifiedTotal && record(f.mileage).amount === d.totalAmount &&
-    f.parts.length === 1 && !f.issues.length;
+    f.parts.length > 0 && !f.issues.length;
   if (!mileage && (f.kind !== "LOAN" || f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)))) return [];
   const roles = mileage ? ["mileage"] : ["principal","index","interest","interestIndex","fee","collection"];
   const rows: DraftRow[] = [];

@@ -3,11 +3,14 @@
 
 | Forgangur | Verkefni | Næst |
 |---|---|---|
-| 1 | LES-08 — Kílómetragjald | Staðbundinn lestur fyrir eitt ökutæki með AI OFF. Reitir og jöfnuður staðfest í minni. Nákvæm PDF-línuskipan og birting í aðalviðmóti bíða staðfestingar. |
+| 1 | LES-08.2 — Kílómetragjald | Útgáfuundirbúningur. Eigandi sér um Promote og raunpróf breytingargjalds, fleiri ökutækja og lyklatillagna. |
 | 2 | Tæknileg endurbyggingarhandbók fyrir ALLAR síður | Fá skrifvarða skráningu á raunverulegum app route-síðum, lausnir og Git. Fylla út hverja síðu samkvæmt sniðmáti þegar einingin er unnin. |
 | Bíður | KM-01/G01/ársyfirlit/annað | Ekki hefja nema samkvæmt eiganda; lesið aðalvinnulóg fyrir gildandi stöðu. |
 
 ## Síðasta skjalfesta útgáfa
+- LES-08.1, main da1b3be. Reglulegt kílómetragjald stóðst eigandapróf en breyting fékk hlutalestur. Afturhvarfsútgáfa fyrir LES-08.2.
+
+## Fyrri útgáfur
 - LES-07.1, main e4097a3011637aef659cdfbeaace609c6f6b85e5. Eigandi framkvæmdi Promote, staðfesti Production í Vercel og fékk fimm réttar debetlínur og eina kreditlínu með AI OFF. Fyrri útgáfa LES-07.
 
 ## Eldri útgáfustaða 19.12.2026

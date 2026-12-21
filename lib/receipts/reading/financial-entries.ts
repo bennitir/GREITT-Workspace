@@ -1,7 +1,9 @@
 import { financialRole, type FinancialDocument } from "./financial";
+import { ruleRecord } from "../confirmed-rules";
+import { isInputVatAccount } from "./booking-draft";
 type Entry = {account:string,text:string,debit:number,credit:number};
-type History = {companyId:number,id:number,voucherNumber:number|null,bookingEntries:Entry[],totalAmount:number|null};
-type Account = {number:string,type:string,isActive:boolean,companyId:number};
+type History = {companyId:number,id:number,voucherNumber:number|null,bookingEntries:Entry[],totalAmount:number|null,extractionMetadata?:unknown};
+type Account = {number:string,type:string,isActive:boolean,companyId:number,entryRole?:string|null};
 export const liability=["SHORT_TERM_LIABILITY","LONG_TERM_LIABILITY","ACCOUNTS_PAYABLE"];
 
 // Only explicit financial roles survive the transition from old amounts to new.
@@ -9,20 +11,51 @@ export const liability=["SHORT_TERM_LIABILITY","LONG_TERM_LIABILITY","ACCOUNTS_P
 export function financialEntries(companyId:number,d:FinancialDocument,principal:string|null,accounts:Account[],history:History[]){
   const entries:(Entry & {entryRole:string})[]=[];
   const sources=new Set<number>();
-  // Both mileage accounts are selected by the bookkeeper.
-  if(d.financialEvidence.mileage)return {entries,sources:[]};
   const credit=d.documentType==="CREDIT_NOTE";
   if(d.documentRole!=="BOOKABLE"||d.financialEvidence.issues.length||d.loanInfo&&!principal)return {entries,sources:[]};
   const active=(number:string)=>accounts.find(a=>a.companyId===companyId&&a.isActive&&a.number===number);
   const eligible=history.filter(h=>h.companyId===companyId&&h.voucherNumber!=null&&h.totalAmount&&h.totalAmount>0&&
     h.bookingEntries.every(e=>e.debit>=0&&e.credit>=0&&!(e.debit&&e.credit))&&
     (["debit","credit"] as const).every(k=>Math.abs(h.bookingEntries.reduce((n,e)=>n+e[k],0)-h.totalAmount!)<0.001));
-  function consensus(matches:(e:Entry)=>boolean,types:string[]){
-    const rows=eligible.flatMap(h=>h.bookingEntries.filter(matches).map(e=>({id:h.id,number:e.account})));
+  function consensus(matches:(e:Entry)=>boolean,types:string[],scope=eligible){
+    const rows=scope.flatMap(h=>h.bookingEntries.filter(matches).map(e=>({id:h.id,number:e.account})));
     const number=rows[0]?.number;
     if(!number||rows.some(r=>r.number!==number)||!types.includes(active(number)?.type??""))return null;
     rows.forEach(r=>sources.add(r.id));
     return number;
+  }
+  const fee=d.financialEvidence.mileage;
+  if(fee){
+    const none={entries:[],sources:[]};
+    if(credit||d.financialEvidence.kind!=="CHARGE"||!fee.withoutVat||!d.totalAmount||
+      fee.amount!==d.totalAmount||!d.financialEvidence.check?.matches)return none;
+    // attachFinancial has already verified the issuer, audit and final revision.
+    // A generic expense label or a matching tax authority alone is insufficient.
+    const prior=eligible.map(h=>{
+      const f=ruleRecord(ruleRecord(ruleRecord(h.extractionMetadata).canonicalExtraction).financialEvidence);
+      const m=ruleRecord(f.mileage);
+      const plates=Array.isArray(m.lines)&&m.lines.length?m.lines.map(l=>ruleRecord(l).plate):[m.plate];
+      return {h,f,m,plates};
+    }).filter(({h,f,m})=>f.kind==="CHARGE"&&m.withoutVat===true&&m.amount===h.totalAmount&&
+      Array.isArray(f.issues)&&!f.issues.length&&ruleRecord(f.check).matches===true);
+    const vehicles=fee.lines?.length?fee.lines:[fee];
+    const parts=d.financialEvidence.parts;
+    if(vehicles.length!==parts.length||parts.some(p=>p.role!=="mileage"||p.amount<=0)||
+      parts.reduce((sum,p)=>sum+p.amount,0)!==d.totalAmount)return none;
+    let offset:string|null=null;
+    for(const [i,vehicle] of vehicles.entries()){
+      const scope=prior.filter(p=>vehicle.plate&&p.plates.includes(vehicle.plate)).map(p=>p.h);
+      const debit=consensus(e=>e.debit>0,["EXPENSE","OPERATING_EXPENSE"],scope);
+      const contra=consensus(e=>e.credit>0,["ACCOUNTS_PAYABLE","SHORT_TERM_LIABILITY"],scope);
+      if(!debit||!contra||debit===contra||(offset&&offset!==contra)||
+        isInputVatAccount(active(debit)!)||isInputVatAccount(active(contra)!)||
+        scope.some(h=>h.bookingEntries.filter(e=>e.credit>0).length!==1))return none;
+      offset=contra;
+      entries.push({account:debit,text:parts[i].label,entryRole:"MILEAGE",debit:parts[i].amount,credit:0});
+    }
+    if(!offset)return none;
+    entries.push({account:offset,text:"Kílómetragjald",entryRole:"LIABILITY",debit:0,credit:d.totalAmount});
+    return {entries,sources:[...sources]};
   }
   for(const part of d.financialEvidence.parts){
     if(!part.amount)continue;

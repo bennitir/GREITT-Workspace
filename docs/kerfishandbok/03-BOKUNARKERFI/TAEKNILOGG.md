@@ -37,3 +37,6 @@ Future entry format: [SNIDMAT-TAEKNILOGGS](../SNIDMAT-TAEKNILOGGS.md). Full reco
 
 ### LES-08 — Kílómetragjald
 financial-entries.ts sleppir sögulegu lyklavali fyrir nýja gjaldið. Bókari velur báða lykla. booking-draft.ts skilgreinir innskattsvörn sem ritill, vistun, yfirferð og bókun í receiptActions.ts nýta. Engin sjálfvirk bókun.
+
+## 21.12.2026 — LES-08.2
+financialEntries skilaði alltaf tómri tillögu fyrir mileage áður en bókunarsaga var metin. Nú nýtist fyrra verifiedBooking ferli og samhljóða virkir lyklar fyrir sama útgefanda, fyrirtæki og bílnúmer. Bókari ræður. Enginn innskattur, engin sjálfvirk bókun. Sjá [forsendur, varðveislu og endurbyggingu](../01-LESTRARVEL/README.md).

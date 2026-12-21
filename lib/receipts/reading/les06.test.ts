@@ -374,3 +374,65 @@ Dagsetning 26.03.2026`;
     assert.deepEqual(drafts(bad),[]);
   }
 });
+
+test("LES-08.2 mileage changes, vehicle split and company-scoped suggestions",async()=>{
+  const invoice=(rows:string,total:string)=>doc(`Skatturinn
+Reikningsnúmer TEST-KM
+Dagsetning 12.04.2026
+Gjalddagi 01.05.2026
+Eindagi 15.05.2026
+Heiti gjalds Fastanúmer Tegund Skýring Fjárhæð
+${rows}
+Samtals til greiðslu án vsk. ${total}`);
+  const change="Kílómetragjald TES42 DÆMI 2 6,95 kr/km, breyting 1.200,00 km 8.340";
+  const regular="Kílómetragjald ABC77 DÆMI 3 100,00 km, mar 2026 6,95 kr/km 695";
+  const d=invoice(change,"8.340");
+  assert.deepEqual(d.financialEvidence.issues,[]);
+  const facts=financialFacts(d.financialEvidence);
+  assert.equal(facts.find(f=>f.factType==="MILEAGE_DELTA_KM")?.numberValue,1200);
+  assert.ok(!facts.some(f=>["MILEAGE_DISTANCE_KM","MILEAGE_PERIOD"].includes(f.factType)));
+  const multi=invoice(change+"\n"+regular,"9.035");
+  assert.deepEqual(multi.financialEvidence.issues,[]);
+  assert.deepEqual(financialFacts(multi.financialEvidence).filter(f=>f.factType==="MILEAGE_PLATE")
+    .map(f=>[f.textValue,f.metadata?.amountKr,f.metadata?.chargeType]),[["TES42",8340,"CHANGE"],["ABC77",695,"REGULAR"]]);
+  const drafts=initialBookingRows({...multi,extractionMetadata:{canonicalExtraction:multi}});
+  assert.deepEqual(drafts.map(r=>[r.debit,r.credit]),[[8340,0],[695,0],[0,9035]]);
+  assert.equal(invoice(change+"\n"+regular,"9.036").documentRole,"REVIEW");
+  assert.equal(invoice(change+"\n"+change,"16.680").documentRole,"REVIEW");
+  const old=invoice(regular.replace("ABC77","TES42"),"695");
+  const h={...previous,totalAmount:695,extractionMetadata:{canonicalExtraction:old},bookingEntries:[
+    {account:"1",text:"Bifreiðar",debit:695,credit:0},{account:"2",text:"Krafa",debit:0,credit:695}]};
+  const suggest=(history:typeof h[])=>financialEntries(1,d,null,accounts,history);
+  assert.deepEqual(suggest([h]).entries.map(e=>[e.account,e.debit,e.credit]),[["1",8340,0],["2",0,8340]]);
+  assert.deepEqual(suggest([h]).sources,[18]);
+  assert.deepEqual(suggest([{...h,companyId:2}]).entries,[]);
+  assert.deepEqual(suggest([h,{...h,id:19,bookingEntries:[h.bookingEntries[0],{...h.bookingEntries[1],account:"0"}]}]).entries,[]);
+  assert.deepEqual(financialEntries(1,d,null,accounts.map(a=>({...a,entryRole:"VAT_INPUT"})),[h]).entries,[]);
+  // Simulate a finalized LES-08.1 document, before per-vehicle arrays existed.
+  // Product knowledge initializes a client on import. All operations use the fake tx below.
+  const savedEnv=process.env;
+  const {attachFinancial}=await (async()=>{
+    try{
+      process.env={...savedEnv,DATABASE_URL:"postgresql://127.0.0.1:1/unused"};
+      delete process.env.GLOGGT_PG_CA_PEM_B64;
+      return await import("./financial-booking");
+    }finally{process.env=savedEnv;}
+  })();
+  const approvedAt=new Date("2026-04-10T12:00:00Z");
+  const source={...h,receipt:{companyId:1},receiptId:44,approvedAt,contentRevision:1,reviewedContentRevision:1,
+    extractionMetadata:{canonicalExtraction:{financialEvidence:{...old.financialEvidence,
+      mileage:{plate:"TES42",amount:695,withoutVat:true}}}}};
+  const audit={companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:h.id,entityType:"Receipt",entityId:44,
+    metadata:{detectedDocumentId:h.id,receiptId:44,totalAmount:695,voucherNumber:4,bookingEntries:h.bookingEntries},
+    afterData:{approvedAt:approvedAt.toISOString()}};
+  const proposals:{account:string,debit:number,credit:number}[]=[];
+  const tx={
+    insightEntity:{findMany:async()=>[{id:11,name:"Skatturinn",accountLinks:[]}]},
+    documentEntityLink:{create:async()=>{}},financialEvent:{findFirst:async()=>null},
+    aiDetectedDocument:{findMany:async()=>[source],update:async()=>{}},
+    account:{findMany:async()=>accounts}, auditEvent:{findMany:async()=>[audit]},
+    aiDetectedDocumentEntry:{createMany:async({data}:{data:typeof proposals})=>proposals.push(...data)},
+  } as unknown as Parameters<typeof attachFinancial>[0];
+  await attachFinancial(tx,1,{id:50,receiptId:55,extractionMetadata:{}},d);
+  assert.deepEqual(proposals.map(e=>[e.account,e.debit,e.credit]),[["1",8340,0],["2",0,8340]]);
+});

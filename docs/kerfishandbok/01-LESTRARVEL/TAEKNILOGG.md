@@ -48,3 +48,7 @@ Prentuð heild er frumheimild í mileage.amount. calculatedAmount er samanburða
 ## 21.12.2026 — LES-08.1
 Eigandapróf á LES-08 10b4a5b kl. 11:32:18 féll. Útgefandi, dagsetning og númer fundust en heild var null í endurgerð, 0 kr. í viðmóti og engin drög. Ástæðan var óþekkt heiti beggja heilda, tafla með taxta á undan akstri og aðskildar dagsetningarlínur.
 readFinancial les nú þessa uppbyggingu. financialFacts skilar einnig tegund, gjalddaga og eindaga. Ein hreinsuð endurgerð stóðst 1/1, 8.256 kr. í debet og kredit, engir lyklar valdir. Ósamhljóða heildir eða vöntun á línufjárhæð gaf REVIEW án draga. Fyrir, meðan og eftir OK í staðbundnu umfangi. Raunpróf eftir virkjun óstaðfest. Sjá [endurbyggingu og Git-varðveislu](README.md).
+
+## 21.12.2026 — LES-08.2 staðbundið
+Eigandi staðfesti að regluleg lína LES-08.1 virkaði en breyting án mánaðar féll. Föstu röðinni og mánaðarskilyrðinu var skipt út fyrir greiningu eininga innan sömu gjaldlínu. Prentuð heild ræður. Fyrir mörg ökutæki gilda snið og varnir varðveittrar sundurliðunar. Innsýn greinir breytingu sérstaklega. Sjá [endurbyggingarhandbók](README.md).
+Gátlisti fyrir, meðan og eftir OK fyrir staðbundið umfang. Þrjú afmörkuð kílómetragjaldspróf stóðust. Við útvíkkun LES-08.2 prófs kallaði innflutningur vörusögu eftir DATABASE_URL. Prófið einangrar innflutninginn og notar tilbúinn færsluhlut. Útvíkkað próf stóðst án fyrirspurna í raungrunn. Raunpróf, vistun og óvenjulegar neikvæðar leiðréttingar óstaðfest.

@@ -7948,3 +7948,12 @@ Ekki endurtaka þegar staðfest A02-grunnpróf.
 ### 21.12.2026 — LES-08.1
 LES-08 10b4a5b staðfest Current á www.gloggt.is í Vercel, AYpWKgXTxmaSzzenGArWyHJgxvQL. Eigandapróf 11:32:18 féll, 0 kr., ófullnægjandi sundurliðun og engin drög þrátt fyrir réttan útgefanda, númer og dagsetningu.
 Lagað í sameiginlegum lesara og Innsýn. Hreinsuð línuskipan stóðst 1/1 með prentaðri heild og tveimur ólykluðum línum án innskatts. Ófullnægjandi gögn fóru í yfirferð. Fyrri niðurstaða nýtt án endurkeyrslu. Útgáfuvinna frá 11:38:50 UTC. Eldri fjölskyldu- og ökutækjakóði varðveittur staðbundið undir refs/archive/gloggt/fjolskylda-okutaeki-20261129, án endurheimtar. Sjá [leiðbeiningar](kerfishandbok/01-LESTRARVEL/README.md).
+
+### 21.12.2026 — LES-08.2 staðbundin lagfæring á da1b3be
+- Eigandapróf LES-08.1 staðfesti reglulegt gjald en hlutalestur breytingar. Lesari krafðist tímabils og fastrar raðar. Nú les sama leið báðar gerðir, varðveitir prentaðar línur og aðgreinir breytingu frá reglulegum akstri í Innsýn. Fyrri snið og summuvarnir ökutækjasundurliðunar nýtt fyrir allt að 12 ólík bílnúmer.
+- financialEntries útilokaði öll kílómetragjöld áður en fyrri bókanir voru metnar. Nýtir nú sannprófaðar lokabókanir viðkomandi fyrirtækis með sama útgefanda og bílnúmeri. Við óvissu velur bókari lykla í drögum. Staða einstakrar eldri bókunar óstaðfest. Engin sjálfvirk bókun eða innskattur.
+- Þrjú afmörkuð próf stóðust. Nýtt próf útvíkkað með attachFinancial og hermdri staðfestingu. Hleðsla krafðist fyrst gagnagrunnsstillingar, einangruð í prófi og stóðst án gagnagrunnsaðgangs. TypeScript á sex breyttum skrám án villu. Raunprófun í viðmóti bíður. Sjá docs/kerfishandbok/01-LESTRARVEL/README.md og tæknilogg 01 og 03.
+- Vinnutími 12:09:16–12:14:58 UTC (05:42 mín:sek). Engin AI-köll, migration, breyting á raunskjölum, commit, push eða útgáfa.
+
+### 21.12.2026 — LES-08.2 útgáfufrágangur frá 12:50:14 UTC
+Grunnur da1b3be. Sex óbreyttar TypeScript-skrár með prófi og fimm skjöl. Fyrri próf og gerðaprófun nýtt án endurkeyrslu. Vercel fylgir sérgrein í Production og krefst handvirkrar virkjunar. Eigandi sér um Promote og raunprófun.

@@ -53,7 +53,7 @@ export async function attachFinancial(tx:Tx,companyId:number,created:{id:number,
     parentEntityType:"AiDetectedDocument",parentEntityId:{in:docs.map(doc=>doc.id)}}}):[];
   const history=docs.filter(doc=>doc.reviewedContentRevision===doc.contentRevision&&verifiedBooking(doc,audits,companyId))
     .map(doc=>({...doc,companyId:doc.receipt.companyId}));
-  const accounts=await tx.account.findMany({where:{companyId,isActive:true},select:{companyId:true,number:true,type:true,isActive:true}});
+  const accounts=await tx.account.findMany({where:{companyId,isActive:true},select:{companyId:true,number:true,type:true,isActive:true,entryRole:true}});
   const {entries,sources}=financialEntries(companyId,d,principal,accounts,history);
   const metadata=ruleRecord(created.extractionMetadata);
   const evidence={...f,sources,entityId:entity.id,claimId:claim?.id??null,reference:d.receiptNumber,amount:d.totalAmount,issuer:d.merchantName};
