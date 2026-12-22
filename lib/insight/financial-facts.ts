@@ -36,6 +36,16 @@ export function financialFacts(input:unknown):SourceFact[] {
         facts.push({factType:type,label:title,textValue:value,metadata:{line:part.line,original:f.original}});
     }
   }
+  if(f.kind==="CREDIT" && f.vehicleCredit){
+    const table=object(object(f.vehicleCredit).vehicleTable);
+    for(const [key,factType,label] of [["year","VEHICLE_YEAR","Árgerð"],
+      ["weightKg","VEHICLE_WEIGHT_KG","Eiginþyngd (kg)"],
+      ["co2GramsPerKm","VEHICLE_CO2_G_KM","CO₂ losun (g/km)"]]){
+      const value=table[key];
+      if(typeof value==="number" && Number.isFinite(value))
+        facts.push({factType,label,numberValue:value,metadata:{original:f.original,plate:table.plate}});
+    }
+  }
   if(f.kind==="CHARGE" && f.mileage){
     const m=object(f.mileage);
     const fields=object(f.fields);

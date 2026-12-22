@@ -457,16 +457,18 @@ Samtals til greiðslu án vsk. ${total}`);
 test("LES-09 vehicle fee cancellation reverses only a verified claim without payment or VAT",async()=>{
   const {attachFinancial}=await loadFinancialBooking();
   const issuer="410100"+"00"+"2"+"0", payer="410100"+"01"+"0"+"0";
-  const text=["Greiðandi: Dæmisgreiðandi","Kt. "+payer,"Kreditreikningur","Útgefandi: Dæmisstofnun",
-    "Kennitala: "+issuer,"Dagsetning 03.06.2026","Reikningsnúmer DEMO-2","Upprunalegt kröfunúmer DEMO-1",
-    "Heiti gjalds Fastanúmer Tegund Skýring Fjárhæð",
-    "Bifreiðagjald ZZ999 DÆMI 01.01.2026 - 30.06.2026 21.260","Skilagjald ZZ999 DÆMI 900",
-    "Samtals niðurfellt","22.160"].join("\n");
+  const text=["Greiðsluháttur Kreditreikningur","Tegund Fastanúmer Árgerð/Ár Eiginþyngd CO2 losun",
+    "DÆMI DÆMI 2 2022 2217 kg 0 g/km","Heiti gjalds Skýring Fjárhæð",
+    "Bifreiðagjald 1. janúar - 30. júní 2026 21.260","Skilagjald 1. janúar - 30. júní 2026 900",
+    "Samtals niðurfellt 22.160","Sýslumaðurinn í Dæmishéraði","Dæmisgata 1","101 Dæmisbær",
+    "Sími 555 0100","postur@example.invalid","Kennitala "+issuer,
+    "Greiðandi: Dæmisgreiðandi","Kt. "+payer,"Kreditreikningur","Reikningsnúmer DEMO-2",
+    "Dagsetning 03.06.2026","Bls. 1 af 1","Kröfunúmer kerfis DEMO-1"].join("\n");
   const d=doc(text);
   assert.equal(d.documentRole,"BOOKABLE",d.summary);
   assert.equal(d.documentType,"CREDIT_NOTE");
   assert.equal(d.merchantKennitala,issuer);
-  assert.equal(d.merchantName,"Dæmisstofnun");
+  assert.equal(d.merchantName,"Sýslumaðurinn í Dæmishéraði");
   assert.equal(d.date,"2026-06-03");
   assert.equal(d.receiptNumber,"DEMO-2");
   assert.equal(d.financialEvidence.original,"DEMO-1");
@@ -474,8 +476,11 @@ test("LES-09 vehicle fee cancellation reverses only a verified claim without pay
   assert.equal(d.totalAmount,-22160);
   assert.equal(d.paymentInfo,null);
   const facts=financialFacts(d.financialEvidence);
-  assert.ok(facts.some(f=>f.textValue==="ZZ999"));
-  assert.ok(facts.some(f=>f.textValue==="01.01.2026 - 30.06.2026"));
+  assert.ok(facts.some(f=>f.textValue==="DÆMI DÆMI 2"));
+  assert.ok(facts.some(f=>f.factType==="VEHICLE_CO2_G_KM"&&f.numberValue===0));
+  assert.ok(facts.some(f=>f.factType==="VEHICLE_WEIGHT_KG"&&f.numberValue===2217));
+  assert.ok(!facts.some(f=>f.factType==="VEHICLE_PLATE"));
+  assert.ok(facts.some(f=>f.textValue==="1. janúar - 30. júní 2026"));
   assert.ok(facts.some(f=>f.numberValue===-21260));
   const metadata={canonicalExtraction:d};
   const blank=initialBookingRows({...d,extractionMetadata:metadata});
