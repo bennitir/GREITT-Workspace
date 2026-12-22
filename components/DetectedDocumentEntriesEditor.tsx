@@ -1,10 +1,23 @@
 "use client";
 import { bookingDateInput } from "@/lib/receipts/reading/booking-date";
 import { formatDocumentDate } from "@/lib/receipts/reading/core";
-import { ActionButton } from "@/components/ui/ActionForm";
+import { ActionButton, ActionSubmitButton } from "@/components/ui/ActionForm";
 import { ISK_ROUNDING_POLICY, splitWholeVat } from "@/lib/receipts/isk-rounding";
 import ApproveDocumentButton from "@/components/ApproveDocumentButton";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+
+const BookingEdits = createContext<{ dirty: boolean; setDirty: (value: boolean) => void } | null>(null);
+
+export function BookingEditGuard({ children }: { children: ReactNode }) {
+  const [dirty, setDirty] = useState(false);
+  return <BookingEdits.Provider value={{ dirty, setDirty }}>{children}</BookingEdits.Provider>;
+}
+
+export function SavedBookingSubmit(props: ComponentProps<typeof ActionSubmitButton>) {
+  const dirty = useContext(BookingEdits)?.dirty;
+  return <ActionSubmitButton {...props} disabled={dirty || props.disabled}
+    title={dirty ? "Vistaðu breytingar fyrst." : props.title} />;
+}
 import { useRouter } from "next/navigation";
 
 import {
@@ -226,6 +239,10 @@ export default function DetectedDocumentEntriesEditor({
   const localDraft = !entries.length && initialRows.length > 0;
   const sourceRows = localDraft ? initialRows : entries;
   const [rows, setRows] = useState(() => normalizeEntries(sourceRows));
+  const edits = useContext(BookingEdits);
+  const [localDirty, setLocalDirty] = useState(false);
+  const hasUnsavedChanges = edits?.dirty ?? localDirty;
+  const setHasUnsavedChanges = edits?.setDirty ?? setLocalDirty;
   const dirtyRef = useRef(false);
   const rowsFromLocalDraft = useRef(false);
   const activeDocumentIdRef = useRef(documentId);
@@ -344,7 +361,7 @@ const [documentAmount, setDocumentAmount] = useState(
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
   const [vatPercentInput, setVatPercentInput] = useState(
     String(vatDeduction?.percent ?? fallbackVatPercent)
   );

@@ -1,6 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyDecisions, canTeachAllCostLines, learnDecisions, readConfirmedVatBasis, type AvailableDecision } from "./confirmed-rules";
+import { applyDecisions, canTeachAllCostLines, learnDecisions, readConfirmedVatBasis, productDraftRows, bookingReviewProblem, type AvailableDecision } from "./confirmed-rules";
+
+test("BÓKÞ-03 keeps unmatched purchases, amounts and a single offset until reviewed", () => {
+  const lines = [200, 300, 2691, 400, 500, 37, 0].map((lineTotal, lineIndex) =>
+    ({ lineIndex, lineTotal, description: "Vara " + lineIndex, evidence: { vatAmount: lineIndex } }));
+  const hints = lines.filter(l => l.lineIndex !== 2 && l.lineTotal).map(l => ({lineIndex:l.lineIndex,account:"4100"}));
+  const before = JSON.stringify(lines);
+  const entries = productDraftRows(lines, hints, 4128, []);
+  assert.equal(entries.length, 7);
+  assert.deepEqual(entries.slice(0,6).map(e=>e.debit),[200,300,2691,400,500,37]);
+  assert.deepEqual(entries[2], {account:"",text:"Vara 2",debit:2691,credit:0});
+  assert.equal(entries[6].account,"");
+  assert.equal(entries[6].credit,4128);
+  assert.equal(JSON.stringify(lines),before);
+  assert.ok(bookingReviewProblem(entries,4128));
+  const credit={account:"2000",text:"Skuld",debit:0,credit:4128};
+  const complete=productDraftRows(lines,[...hints,{lineIndex:2,account:"4900"}],4128,[credit]);
+  assert.equal(complete.length,7);
+  assert.deepEqual(complete.at(-1),credit);
+  assert.equal(bookingReviewProblem(complete,4128),null);
+  assert.ok(bookingReviewProblem(complete.slice(1),4128));
+  assert.ok(bookingReviewProblem(complete,5000));
+  assert.equal(productDraftRows(lines,[],4128,[]).filter(e=>!e.account).length,7);
+  const partial = applyDecisions({ ...changed, allowPartialDraft: true,
+    decisions: decisions().filter(d => d.value.account !== "4900") });
+  assert.deepEqual(partial?.entries.map(e => e.account), ["4100", "", "2000"]);
+  assert.equal(partial?.vatStatus, "REQUIRES_REVIEW");
+  assert.equal(partial?.vatDeduction, null);
+});
 
 const accounts = [
   { number: "4100", type: "OPERATING_EXPENSE", entryRole: "EXPENSE" },

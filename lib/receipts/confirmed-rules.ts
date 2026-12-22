@@ -3,6 +3,46 @@ import { allocateWholeKronur, ISK_ROUNDING_POLICY, splitWholeVat } from "./isk-r
 export type RuleAccount = { number: string; type: string; entryRole: string; isActive?: boolean };
 export type RuleEntry = { account: string; text: string; debit: number; credit: number };
 export type RuleLine = { description: string; lineTotal: number | null };
+
+// Match by source position, never by the position in the shorter list of hints.
+// Free items remain visible with their source VAT, outside the posting rows.
+export function productDraftRows(lines: (RuleLine & {lineIndex:number})[],
+  hints: {lineIndex:number;account:string}[], total:number, offsets:RuleEntry[]):RuleEntry[] {
+  const byLine = new Map(hints.map(h => [h.lineIndex,h.account]));
+  const rows = lines.flatMap(({lineIndex, description, lineTotal}) => {
+    if (lineTotal === 0 || lineTotal == null) return [];
+    return [{account:byLine.get(lineIndex) ?? "", text:description,
+      debit:Math.max(lineTotal,0),credit:Math.max(-lineTotal,0)}];
+  });
+  return [...rows, ...(offsets.length ? offsets : [{account:"",text:"Mótbókun",debit:0,credit:total}])];
+}
+
+export function bookingReviewProblem(entries: Pick<RuleEntry,"account"|"debit"|"credit">[],
+  purchaseTotal?:number|null, active?:ReadonlySet<string>) {
+  if (!entries.length) return "Vistaðu bókunarlínur til að virkja yfirferð.";
+  let debit=0, credit=0;
+  for (const e of entries) {
+    if (!e.account.trim() || (active && !active.has(e.account))) return "Veldu virka reikningslykla fyrir allar bókunarlínur.";
+    if (!Number.isFinite(e.debit)||!Number.isFinite(e.credit)||e.debit<0||e.credit<0||(e.debit && e.credit))
+      return "Athugaðu fjárhæðir bókunarlína.";
+    debit+=e.debit;
+    credit+=e.credit;
+  }
+  if (!debit || !credit || Math.abs(debit-credit)>0.01) return "Debet og kredit þurfa að stemma fyrir yfirferð.";
+  if (purchaseTotal != null && Math.abs(debit-Math.abs(purchaseTotal))>0.01)
+    return "Bókun þarf að stemma við fjárhæð fylgiskjals.";
+  return null;
+}
+
+export function purchaseReviewTotal(metadata:unknown, total:number|null) {
+  const lines = ruleRecord(ruleRecord(metadata).canonicalExtraction).purchaseLines;
+  if (!Array.isArray(lines)||!lines.length||!total||total<0) return null;
+  // A printed negative adjustment is a credit in addition to the offset.
+  return total + Math.round(lines.reduce((sum,line) => {
+    const amount=ruleRecord(line).lineTotal;
+    return typeof amount==="number" && amount<0 ? sum-amount : sum;
+  },0));
+}
 export const ruleRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 export const ruleKey = (value: string) => value.toLowerCase().normalize("NFD")
@@ -135,7 +175,7 @@ export type AvailableDecision = Decision & { id: number | null; updatedAt: strin
   sourceDocumentId: number | null; sourceReceiptId: number | null; userId: number | null;
   historicalSources?: HistoricalRuleSource[] };
 export function applyDecisions(input: { merchant: string; lines: RuleLine[]; total: number; metadata: unknown;
-  summary: string; accounts: RuleAccount[]; vatRegistered: boolean | null; decisions: AvailableDecision[] }) {
+  summary: string; accounts: RuleAccount[]; vatRegistered: boolean | null; allowPartialDraft?: boolean; decisions: AvailableDecision[] }) {
   input = { ...input, lines: paidLines(input.lines) };
   const scope = ruleScope(input.merchant, input.lines);
   const used: AvailableDecision[] = [];
@@ -147,23 +187,29 @@ export function applyDecisions(input: { merchant: string; lines: RuleLine[]; tot
   const active = (number: string | undefined) => input.accounts.find(a => a.number === number && a.isActive !== false);
   if (!scope || !Number.isSafeInteger(input.total) || input.total <= 0 || input.lines.some(l => !l.lineTotal || l.lineTotal <= 0) ||
     Math.abs(input.lines.reduce((s, l) => s + (l.lineTotal ?? 0), 0) - input.total) > 0.02) return null;
-  const costRules = input.lines.map(l => find("COST_ACCOUNT", `${scope}|${ruleKey(l.description)}`));
-  if (costRules.some(d => !d || !active(d.value.account) || !isCostAccount(active(d.value.account)!))) return null;
+  const costRules = input.lines.map(l => {
+    const decision = find("COST_ACCOUNT", `${scope}|${ruleKey(l.description)}`);
+    const account = active(decision?.value.account);
+    return account && isCostAccount(account) ? decision : null;
+  });
+  const complete = costRules.every(Boolean);
+  if (!complete && !input.allowPartialDraft) return null;
   const basis = readConfirmedVatBasis(input.metadata, input.summary, input.total);
   const treatment = find("VAT_TREATMENT", scope);
   const deduction = find("VAT_DEDUCTION", scope);
   const vatAccount = active(treatment?.value.account);
   const nonDeductibleAccount = active(deduction?.value.nonDeductibleAccount);
   const percent = deduction?.value.percent;
-  const applyVat = input.vatRegistered === true && basis && treatment && deduction &&
+  const applyVat = complete && input.vatRegistered === true && basis && treatment && deduction &&
     Number.isSafeInteger(basis.vatAmount) && Number.isSafeInteger(basis.netAmount) &&
     treatment.value.rate === basis.vatRate && vatAccount && (vatAccount.type === "VAT_INPUT" || vatAccount.entryRole === "VAT_INPUT") &&
     typeof percent === "number" && percent >= 0 && percent <= 100 &&
     (percent === 100 || (nonDeductibleAccount && isCostAccount(nonDeductibleAccount)));
   const grossAmounts = allocateWholeKronur(input.total, input.lines.map(l => l.lineTotal!));
   const entries: RuleEntry[] = input.lines.map((l, i) => {
-    used.push(costRules[i]!);
-    return { account: costRules[i]!.value.account!, text: l.description, debit: grossAmounts[i], credit: 0 };
+    const rule = costRules[i];
+    if (rule) used.push(rule);
+    return { account: rule?.value.account ?? "", text: l.description, debit: grossAmounts[i], credit: 0 };
   });
   let vatDeduction = null;
   if (applyVat) {
@@ -183,5 +229,6 @@ export function applyDecisions(input: { merchant: string; lines: RuleLine[]; tot
     entries.push({ account: settlement.value.account!, text: "Greiðslumótreikningur úr staðfestri reglu", debit: 0, credit: input.total });
     used.push(settlement);
   }
+  if (!used.length) return null;
   return { entries, used, vatDeduction, vatStatus: applyVat ? "RULE_APPLIED" : "REQUIRES_REVIEW" };
 }

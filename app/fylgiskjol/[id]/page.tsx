@@ -48,9 +48,9 @@ import {
   rebuildDetectedDocumentBookingSuggestion,
   repairDeleteLegacyReceipt,
 } from "@/app/actions/receiptActions";
-import DetectedDocumentEntriesEditor from "@/components/DetectedDocumentEntriesEditor";
+import DetectedDocumentEntriesEditor, { BookingEditGuard, SavedBookingSubmit } from "@/components/DetectedDocumentEntriesEditor";
 import AccountingRuleDetails from "@/components/AccountingRuleDetails";
-import { ruleRecord, readConfirmedVatBasis } from "@/lib/receipts/confirmed-rules";
+import { ruleRecord, readConfirmedVatBasis, bookingReviewProblem, purchaseReviewTotal } from "@/lib/receipts/confirmed-rules";
 import { ISK_ROUNDING_POLICY } from "@/lib/receipts/isk-rounding";
 import DocumentInventoryReview from "@/components/DocumentInventoryReview";
 import ReceiptReviewSourceViewer from "@/components/ReceiptReviewSourceViewer";
@@ -1203,11 +1203,15 @@ perf("next review lookup / ready to render");
 
               <div className="space-y-4">
                 {visibleDocuments.map(
-                  (document, index) => (
-                    <div
-                      key={document.id}
-                      className="rounded border p-3"
-                    >
+                  (document, index) => {
+                    const reviewProblem = document.documentRole !== "BOOKABLE" || !document.date
+                      ? "Vistaðu bókunarlínur og dagsetningu til að virkja yfirferð."
+                      : bookingReviewProblem(document.bookingEntries, purchaseReviewTotal(document.extractionMetadata, document.totalAmount),
+                          new Set(accounts.map(a => a.number)));
+                    const source = ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).purchaseLines;
+                    return (
+                    <BookingEditGuard key={document.id}>
+                    <div className="rounded border p-3">
                       <h3 className="font-semibold">
                         Fylgiskjal {selectedDocument ? selectedDocumentIndex + 1 : index + 1}
                         {document.merchantName
@@ -2225,12 +2229,12 @@ perf("next review lookup / ready to render");
             }}
             className="mt-2"
           >
-            <ActionSubmitButton
+            <SavedBookingSubmit
               type="submit"
-              className="rounded border border-sky-300 bg-white px-3 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100"
+              className="rounded border border-sky-300 bg-white px-3 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
             >
               Endurbyggja tillögu úr staðfestum gögnum
-            </ActionSubmitButton>
+            </SavedBookingSubmit>
           </ActionForm>
           {(() => {
             const diagnostic = readBookingSuggestionDiagnosticForUi(
@@ -2308,6 +2312,22 @@ perf("next review lookup / ready to render");
         {!document.date && " Skráðu dagsetningu skjals. Gjalddagi er ekki sjálfkrafa dagsetning skjals."}
         {" "}Innsýn nýtir lesin gögn samhliða bókun. Endanleg rekstrartengsl og skattaleg meðferð eru metin við ársuppgjör.
       </p>
+    )}
+    {Array.isArray(source) && source.length > 0 && (
+      <details className="my-2 text-sm" open={source.some(l => !ruleRecord(l).lineTotal)}>
+        <summary className="cursor-pointer">Lesnar vörulínur ({source.length}) og VSK fyrir yfirferð</summary>
+        {source.map((item, i) => {
+          const line = ruleRecord(item);
+          const evidence = ruleRecord(line.evidence);
+          const vat = line.vatAmount ?? evidence.vatAmount;
+          const rate = line.vatRate ?? evidence.vatRate;
+          return <p key={i}>{String(line.description ?? "")} · {typeof line.lineTotal === "number"
+            ? line.lineTotal.toLocaleString("is-IS") + " kr." : "Fjárhæð vantar"}
+            {line.lineTotal === 0 && " · án bókunar"}
+            {typeof rate === "number" && " · VSK " + rate + "%"}
+            {typeof vat === "number" && " · VSK " + vat.toLocaleString("is-IS") + " kr."}</p>;
+        })}
+      </details>
     )}
     <DetectedDocumentEntriesEditor
       key={document.id}
@@ -2632,15 +2652,15 @@ perf("next review lookup / ready to render");
                           }}
                           className="mt-3"
                         >
-                          <ActionSubmitButton
+                          <SavedBookingSubmit
   type="submit"
-  disabled={document.documentRole !== "BOOKABLE" || document.bookingEntries.length === 0}
+  disabled={!!reviewProblem}
   className="rounded bg-green-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
 >
   Merkja yfirfarið
-</ActionSubmitButton>
-{(document.documentRole !== "BOOKABLE" || !document.bookingEntries.length) && (
-  <p className="mt-1 text-sm text-slate-600">Vistaðu bókunarlínur til að virkja yfirferð.</p>
+</SavedBookingSubmit>
+{reviewProblem && (
+  <p className="mt-1 text-sm text-slate-600">{reviewProblem}</p>
 )}
                         </ActionForm>
                         )}
@@ -3053,7 +3073,9 @@ perf("next review lookup / ready to render");
 </>
                       )}
                     </div>
-                  )
+                    </BookingEditGuard>
+                    );
+                  }
                 )}
               </div>
             </div>
