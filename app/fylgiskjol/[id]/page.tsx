@@ -1,6 +1,6 @@
 import { proposedDueDate, proposedLoanIssueDate } from "@/lib/receipts/reading/booking-date";
 import { lineVatOptions } from "@/lib/receipts/line-input-vat";
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, isMileageCharge, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, isMileageCharge, excludesInputVat, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
 import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import ReadingSuggestions from "@/components/ReadingSuggestions";
 import ReadingReviewForm, { ReadingReviewSummary } from "@/components/ReadingReviewForm";
@@ -2341,15 +2341,15 @@ perf("next review lookup / ready to render");
       contentRevision={document.contentRevision}
       manualDraft={document.documentRole !== "BOOKABLE"}
       financialDraft={isMileageCharge(document.extractionMetadata)}
-      lineVat={receipt.company.vatRegistered === true && !isTableReceipt && !isMileageCharge(document.extractionMetadata)
+      lineVat={receipt.company.vatRegistered === true && !isTableReceipt && !excludesInputVat(document.extractionMetadata)
         ? lineVatOptions(document.extractionMetadata, document.bookingEntries, accounts.filter(isInputVatAccount)) : []}
       documentId={document.id}
       entries={document.bookingEntries}
-      accounts={isMileageCharge(document.extractionMetadata) ? accounts.filter(a=>!isInputVatAccount(a)) : accounts}
+      accounts={excludesInputVat(document.extractionMetadata) ? accounts.filter(a=>!isInputVatAccount(a)) : accounts}
       vatRegistered={receipt.company.vatRegistered}
-      vatDeduction={isMileageCharge(document.extractionMetadata) ? null : readVatDeductionForUi(document.extractionMetadata)}
+      vatDeduction={excludesInputVat(document.extractionMetadata) ? null : readVatDeductionForUi(document.extractionMetadata)}
       wholeKronur={isTableReceipt || ruleRecord(ruleRecord(document.extractionMetadata).confirmedRuleReuse).roundingPolicy === ISK_ROUNDING_POLICY}
-      extractedVatAmount={isMileageCharge(document.extractionMetadata) ? 0 :
+      extractedVatAmount={excludesInputVat(document.extractionMetadata) ? 0 :
         readConfirmedVatBasis(document.extractionMetadata, document.summary, document.totalAmount ?? 0)?.vatAmount ?? null}
       date={document.date}
       totalAmount={document.totalAmount}

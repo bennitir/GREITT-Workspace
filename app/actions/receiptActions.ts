@@ -1,6 +1,6 @@
 "use server";
 import { lineVatOptions, splitInputVat, storedLineVat, type LineChoice } from "@/lib/receipts/line-input-vat";
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts, isMileageCharge, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts, excludesInputVat, isVehicleCredit, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
@@ -1186,7 +1186,7 @@ async function assertCompanyVatPostingAllowed(
   entries: { account: string }[],
   metadata?: unknown
 ) {
-  if ((company.vatRegistered === true && !isMileageCharge(metadata)) || entries.length === 0) {
+  if ((company.vatRegistered === true && !excludesInputVat(metadata)) || entries.length === 0) {
     return;
   }
 
@@ -6505,7 +6505,7 @@ async function buildConfirmedBookingSuggestion(
   }
 
   markStage("authorization_and_document");
-  if (document.documentRole === "BOOKABLE" || tableRowEvidence(document.extractionMetadata) || isMileageCharge(document.extractionMetadata)) {
+  if (document.documentRole === "BOOKABLE" || tableRowEvidence(document.extractionMetadata) || excludesInputVat(document.extractionMetadata)) {
     const accounts = await prisma.account.findMany({ where: { companyId, isActive: true }, select: { number: true, entryRole: true, type: true } });
     assertMileageAccounts(document.extractionMetadata, document.bookingEntries, accounts);
     assertTableBookingEntries(document.extractionMetadata, document.bookingEntries, accounts);
@@ -8814,7 +8814,7 @@ export async function setDetectedDocumentVatDeduction(
     throw new Error("Ekki er hægt að breyta innskattsfrádrætti eftir bókun.");
   }
   if (storedLineVat(document.extractionMetadata).length) throw new Error("Afturkallaðu fyrst innskattsval vörulína.");
-  if (isMileageCharge(document.extractionMetadata)) throw new Error("Ekki má bóka innskatt af kílómetragjaldi.");
+  if (excludesInputVat(document.extractionMetadata)) throw new Error("Ekki má bóka innskatt af þessu gjaldi.");
   if (document.disposedAt || document.disposition) {
     throw new Error("Ekki er hægt að breyta VSK-meðferð afgreidds skjals.");
   }
@@ -9261,7 +9261,8 @@ export async function updateDetectedDocumentEntries(
 
 if (
   parsedAmount !== null &&
-  (!Number.isFinite(parsedAmount) || parsedAmount < 0)
+  (!Number.isFinite(parsedAmount) || (parsedAmount < 0 &&
+    (document.documentType !== "CREDIT_NOTE" || !isVehicleCredit(document.extractionMetadata))))
 ) {
   throw new Error("Upphæð fylgiskjals er ekki gild.");
 }
@@ -9276,6 +9277,11 @@ if (
   Number.isNaN(parsedDate.getTime())
 ) {
   throw new Error("Dagsetning fylgiskjals er ekki gild.");
+}
+
+if (isVehicleCredit(document.extractionMetadata) &&
+    (parsedAmount == null || parsedAmount >= 0 || Math.abs(totalCredit + parsedAmount) > 0.001)) {
+  throw new Error("Kreditfjárhæð skal vera neikvæð og stemma við bókunarlínur.");
 }
 
 const submittedIds = new Set(entries.map((entry) => entry.id));
@@ -9310,7 +9316,7 @@ if (useLineVat) {
   const company = document.receipt.company;
   if (creating || !inputVat || inputVat.revision !== document.contentRevision ||
       !Array.isArray(choices) || company.vatRegistered !== true ||
-      isMileageCharge(document.extractionMetadata) || tableRowEvidence(document.extractionMetadata)) {
+      excludesInputVat(document.extractionMetadata) || tableRowEvidence(document.extractionMetadata)) {
     throw new Error("Athugaðu VSK-stöðu og endurhlaðið skjalið áður en þú velur innskatt.");
   }
   const inputs = company.accounts.filter(isInputVatAccount);

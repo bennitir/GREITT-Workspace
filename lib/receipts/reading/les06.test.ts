@@ -454,6 +454,56 @@ Samtals til greiðslu án vsk. ${total}`);
   assert.equal(proposals.length,0);
 });
 
+test("LES-09 vehicle fee cancellation reverses only a verified claim without payment or VAT",async()=>{
+  const {attachFinancial}=await loadFinancialBooking();
+  const issuer="410100"+"00"+"2"+"0", payer="410100"+"01"+"0"+"0";
+  const text=["Greiðandi: Dæmisgreiðandi","Kt. "+payer,"Kreditreikningur","Útgefandi: Dæmisstofnun",
+    "Kennitala: "+issuer,"Dagsetning 03.06.2026","Reikningsnúmer DEMO-2","Upprunalegt kröfunúmer DEMO-1",
+    "Heiti gjalds Fastanúmer Tegund Skýring Fjárhæð",
+    "Bifreiðagjald ZZ999 DÆMI 01.01.2026 - 30.06.2026 21.260","Skilagjald ZZ999 DÆMI 900",
+    "Samtals niðurfellt","22.160"].join("\n");
+  const d=doc(text);
+  assert.equal(d.documentRole,"BOOKABLE",d.summary);
+  assert.equal(d.documentType,"CREDIT_NOTE");
+  assert.equal(d.merchantKennitala,issuer);
+  assert.equal(d.merchantName,"Dæmisstofnun");
+  assert.equal(d.date,"2026-06-03");
+  assert.equal(d.receiptNumber,"DEMO-2");
+  assert.equal(d.financialEvidence.original,"DEMO-1");
+  assert.equal(d.financialEvidence.printed.total?.amount,22160);
+  assert.equal(d.totalAmount,-22160);
+  assert.equal(d.paymentInfo,null);
+  const facts=financialFacts(d.financialEvidence);
+  assert.ok(facts.some(f=>f.textValue==="ZZ999"));
+  assert.ok(facts.some(f=>f.textValue==="01.01.2026 - 30.06.2026"));
+  assert.ok(facts.some(f=>f.numberValue===-21260));
+  const metadata={canonicalExtraction:d};
+  const blank=initialBookingRows({...d,extractionMetadata:metadata});
+  assert.deepEqual(blank.map(e=>[e.account,e.debit,e.credit]),[["",0,21260],["",0,900],["",22160,0]]);
+  assert.throws(()=>assertMileageAccounts(metadata,[{account:"X"}],[{number:"X",type:"VAT_INPUT"}]),/innskatt/i);
+  const approvedAt=new Date("2026-05-02T12:00:00Z");
+  const prior={...previous,receiptId:44,receiptNumber:"DEMO-1",receipt:{companyId:1,documentCount:1,sourceText:null},
+    merchantName:d.merchantName,merchantKennitala:issuer,entityLinks:[],contentRevision:2,reviewedContentRevision:2,
+    approvedAt,totalAmount:22160,bookingEntries:[
+      {account:"1",text:"Bifreiðagjald",debit:21260,credit:0},{account:"1",text:"Skilagjald",debit:900,credit:0},
+      {account:"2",text:"Krafa",debit:0,credit:22160}]};
+  const audit={id:9,companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:prior.id,entityType:"Receipt",entityId:prior.receiptId,
+    metadata:{detectedDocumentId:prior.id,receiptId:prior.receiptId,totalAmount:prior.totalAmount,
+      voucherNumber:prior.voucherNumber,bookingEntries:prior.bookingEntries},afterData:{approvedAt:approvedAt.toISOString()}};
+  const before=JSON.stringify(prior);
+  const rows:typeof prior.bookingEntries=[];
+  const tx={insightEntity:{findMany:async()=>[]},financialEvent:{findFirst:async()=>null},
+    aiDetectedDocument:{findMany:async()=>[prior],update:async({data}:{data:{extractionMetadata:{
+      financialHistory:{sources:{documentId:number}[]}}}})=>{
+      assert.equal(data.extractionMetadata.financialHistory.sources[0].documentId,prior.id);
+    }},auditEvent:{findMany:async()=>[audit]},account:{findMany:async()=>accounts},
+    aiDetectedDocumentEntry:{createMany:async({data}:{data:typeof rows})=>rows.push(...data)}
+  } as unknown as Parameters<typeof attachFinancial>[0];
+  await attachFinancial(tx,1,{id:50,receiptId:55,extractionMetadata:metadata},d,text);
+  assert.deepEqual(rows.map(e=>[e.account,e.debit,e.credit]),[["1",0,21260],["1",0,900],["2",22160,0]]);
+  assert.equal(JSON.stringify(prior),before);
+});
+
 async function loadFinancialBooking(){
   const savedEnv=process.env;
     try{

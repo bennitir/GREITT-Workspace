@@ -7994,3 +7994,6 @@ Vinnutími 10:29:28–10:40:15 UTC (00:10:47).
 
 ### BÓKÞ-04 · 22.12.2026 · Innskattur vörulínu
 BÓKÞ-03 raunpróf eiganda stóðst. BÓKÞ-04 bætir afturkræfu innskattsvali við samsvarandi vörulínur. Vörubrúttó skiptist í lesið nettó og innskatt. Aðrir liðir og mótbókun óbreytt. Lyklar úr bókhaldi fyrirtækis. Engin sjálfvirk lokabókun. Afmarkað próf stóðst, 1.437 + 2.170,16 + 520,84 = 4.128 kr. Prófuð endurtenging í minni, afturköllun og varnir. TypeScript á fimm skrám og git diff --check stóðust. Vistun og raunpróf í viðmóti bíða eiganda. Sjá docs/kerfishandbok/03-BOKUNARKERFI/README.md og TAEKNILOGG.md. Vinnutími fyrir útgáfufrágang 00:06:32 frá 12:45:01 UTC.
+
+### LES-09 · 22.12.2026 · Kreditreikningar opinberra gjalda
+Bætt við þekkingu á niðurfellingu bifreiðagjalds og skilagjalds í sameiginlegum lesara og tillöguferli. Eitt hreinsað próf stóðst, prentað 21.260 + 900 = 22.160 kr., kreditreikningur −22.160 kr. TypeScript staðfest á átta skrám. Engin endurtekning lestrar raunskjals eða breyting á bókunum. Raunprófun eiganda eftir útgáfu. Sjá docs/kerfishandbok/01-LESTRARVEL/README.md og TAEKNILOGG.md. Vinnutími fram að útgáfufrágangi 00:05:53 frá 13:26:10 UTC.

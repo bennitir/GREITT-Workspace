@@ -1,6 +1,7 @@
 import { parseDocumentDate } from "../receipts/reading/core";
 
 const partTypes = new Map([
+  ["vehicleTax","VEHICLE_TAX"], ["recyclingFee","VEHICLE_RECYCLING_FEE"],
   ["index", "LOAN_PRINCIPAL_INDEXATION"], ["interest", "LOAN_INTEREST"],
   ["interestIndex", "LOAN_INTEREST_INDEXATION"], ["fee", "LOAN_PAYMENT_FEE"],
   ["collection", "LOAN_COLLECTION_FEE"], ["withholding", "TAX_WITHHOLDING"],
@@ -26,7 +27,14 @@ export function financialFacts(input:unknown):SourceFact[] {
     const factType=partTypes.get(String(part.role));
     if(!factType || typeof part.amount!=="number" || !Number.isFinite(part.amount) || typeof part.label!=="string")continue;
     facts.push({factType,label:part.label,numberValue:f.kind==="CREDIT"?-Math.abs(part.amount):part.amount,
-      metadata:{line:part.line,role:part.role,kind:f.kind}});
+      metadata:{line:part.line,role:part.role,kind:f.kind,...(f.vehicleCredit?{
+        printedAmount:part.amount,original:f.original,plate:part.plate,model:part.model,period:part.period}: {})}});
+    if(f.vehicleCredit)for(const [key,type,title] of [["plate","VEHICLE_PLATE","Ökutækisnúmer"],
+      ["model","VEHICLE_MODEL","Tegund ökutækis"],["period","VEHICLE_TAX_PERIOD","Gjaldtímabil"]]){
+      const value=part[key];
+      if(typeof value==="string" && value && !facts.some(x=>x.factType===type&&x.textValue===value))
+        facts.push({factType:type,label:title,textValue:value,metadata:{line:part.line,original:f.original}});
+    }
   }
   if(f.kind==="CHARGE" && f.mileage){
     const m=object(f.mileage);

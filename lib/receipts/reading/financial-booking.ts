@@ -26,7 +26,8 @@ function confirmedIssuerLink(companyId:number){
 async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:FinancialTarget,
   issuerId:string|null,principal:string|null=null,entityId?:number,claimDocumentId?:number|null){
   const f=d.financialEvidence;
-  const ordinary=ordinaryKinds.includes(f.kind);
+  const correction=!!f.vehicleCredit && f.kind==="CREDIT";
+  const ordinary=ordinaryKinds.includes(f.kind)||correction;
   const empty=(status:string)=>({entries:[],sources:[],historyInfo:{status,sources:[]}});
   if(ordinary&&!issuerId)return empty("ISSUER_UNVERIFIED");
   if(ordinary&&(f.check?.matches!==true||f.issues.length))return empty("NO_MATCH");
@@ -36,18 +37,25 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
   const docs=await tx.aiDetectedDocument.findMany({where:{receipt:{companyId},receiptId:{not:receiptId},
     documentRole:"BOOKABLE",approvedAt:{not:null},reviewedAt:{not:null},voucherNumber:{not:null},disposedAt:null,duplicateMarkedAt:null,
     ...(ordinary?{
-      extractionMetadata:{path:["canonicalExtraction","financialEvidence","kind"],equals:f.kind},
+      ...(correction ? (claimDocumentId ? {id:claimDocumentId} : {receiptNumber:f.original ?? ""})
+        : {extractionMetadata:{path:["canonicalExtraction","financialEvidence","kind"],equals:f.kind}}),
       OR:[{merchantKennitala:{in:ids}},
         {entityLinks:{some:{...confirmedIssuer,entity:{...confirmedIssuer.entity,identifierValue:{in:ids}}}}},
         ...ids.map(id=>({receipt:{companyId,documentCount:1,sourceText:{contains:id}}}))]
     }:f.kind==="CREDIT"?{id:claimDocumentId??-1}:{entityLinks:{some:{entityId}}})},
-    select:{...sourceSelect,merchantKennitala:true,
+    select:{...sourceSelect,merchantKennitala:true,receiptNumber:true,documentType:true,
       entityLinks:{where:confirmedIssuer,select:{entity:{select:{identifierValue:true}}}},
       receipt:{select:{companyId:true,...(ordinary?{documentCount:true,sourceText:true}:{})}}}});
   const eligible=docs.filter(doc=>{
     if(doc.receipt.companyId!==companyId||doc.receiptId===receiptId||doc.reviewedContentRevision!==doc.contentRevision)return false;
     if(!ordinary)return true;
     const old=ruleRecord(ruleRecord(ruleRecord(doc.extractionMetadata).canonicalExtraction).financialEvidence);
+    if(correction){
+      if(!f.original || (claimDocumentId ? doc.id!==claimDocumentId : doc.receiptNumber!==f.original) ||
+          doc.documentType==="CREDIT_NOTE" || !doc.totalAmount || doc.totalAmount<=0)return false;
+      return financialIssuerId(doc.merchantKennitala,doc.receipt.documentCount===1?doc.receipt.sourceText:null,
+        doc.entityLinks.map(link=>link.entity.identifierValue??""),doc.merchantName)===issuerId;
+    }
     if(old.kind!==f.kind||!!old.mileage!==!!f.mileage||!Array.isArray(old.issues)||old.issues.length||
       ruleRecord(old.check).matches!==true)return false;
     if(!f.mileage&&(!Array.isArray(old.parts)||old.parts.map(p=>ruleRecord(p).role).sort().join(",")!==
@@ -55,6 +63,7 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
     return financialIssuerId(doc.merchantKennitala,doc.receipt.documentCount===1?doc.receipt.sourceText:null,
       doc.entityLinks.map(link=>link.entity.identifierValue??""),doc.merchantName)===issuerId;
   });
+  if(correction && eligible.length>1)return empty("NO_CONSENSUS");
   const audits=eligible.length?await tx.auditEvent.findMany({where:{companyId,source:"USER",userId:{not:null},action:"BOOK_RECEIPT",
     parentEntityType:"AiDetectedDocument",parentEntityId:{in:eligible.map(doc=>doc.id)}}}):[];
   const history=eligible.flatMap(doc=>{
@@ -64,7 +73,7 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
   const accounts=await tx.account.findMany({where:{companyId,isActive:true},select:{companyId:true,number:true,type:true,isActive:true,entryRole:true}});
   const {entries,sources}=financialEntries(companyId,d,principal,accounts,history);
   if(ordinary&&(!entries.length||(["debit","credit"] as const).some(side=>
-    entries.reduce((sum,e)=>sum+e[side],0)!==d.totalAmount)))return empty(history.length?"NO_CONSENSUS":"NO_MATCH");
+    entries.reduce((sum,e)=>sum+e[side],0)!==Math.abs(d.totalAmount??0))))return empty(history.length?"NO_CONSENSUS":"NO_MATCH");
   const used=history.filter(h=>sources.includes(h.id)).map(h=>({
     receiptId:h.receiptId,documentId:h.id,voucherNumber:h.voucherNumber,bookAuditId:h.bookAuditId
   }));
@@ -75,13 +84,16 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
 export async function storedFinancialProposal(tx:Tx,doc:Prisma.AiDetectedDocumentGetPayload<true>,
   receipt:{companyId:number,sourceText:string|null,documentCount:number|null}){
   const f=ruleRecord(ruleRecord(ruleRecord(doc.extractionMetadata).canonicalExtraction).financialEvidence);
-  if(doc.documentRole!=="BOOKABLE"||doc.documentType!=="ACCOUNTING_DOCUMENT"||doc.classificationSource==="MANUAL"||
-    !ordinaryKinds.includes(String(f.kind))||!doc.receiptNumber||!doc.merchantName||!doc.totalAmount||doc.totalAmount<=0||
+  const credit=doc.documentType==="CREDIT_NOTE"&&f.kind==="CREDIT"&&ruleRecord(f.vehicleCredit).withoutVat===true;
+  if(doc.documentRole!=="BOOKABLE"||!doc.documentType||doc.classificationSource==="MANUAL"||
+    (!credit&&(doc.documentType!=="ACCOUNTING_DOCUMENT"||!ordinaryKinds.includes(String(f.kind))))||
+    !doc.receiptNumber||!doc.merchantName||!doc.totalAmount||(credit?doc.totalAmount>=0:doc.totalAmount<=0)||
     (f.reference!=null&&f.reference!==doc.receiptNumber)||(f.issuer!=null&&f.issuer!==doc.merchantName)||
-    ruleRecord(ruleRecord(f.printed).total).amount!==doc.totalAmount||!Array.isArray(f.issues)||f.issues.length||
+    (credit ? -Math.abs(Number(ruleRecord(ruleRecord(f.printed).total).amount)) :
+      ruleRecord(ruleRecord(f.printed).total).amount)!==doc.totalAmount||!Array.isArray(f.issues)||f.issues.length||
     ruleRecord(f.check).matches!==true||!Array.isArray(f.parts)||!f.parts.length||
-    f.parts.some(p=>!p||typeof p.label!=="string"||typeof p.role!=="string"||!Number.isFinite(p.amount)||p.amount<0)||
-    f.parts.reduce((sum,p)=>sum+p.amount,0)!==doc.totalAmount)return null;
+    f.parts.some(p=>!p||typeof p.label!=="string"||typeof p.role!=="string"||!Number.isFinite(p.amount)||(!credit&&p.amount<0))||
+    f.parts.reduce((sum,p)=>sum+Math.abs(p.amount),0)!==Math.abs(doc.totalAmount))return null;
   if(await tx.financialEvent.findFirst({where:{companyId:receipt.companyId,externalReference:doc.receiptNumber},select:{id:true}}))return null;
   const links=await tx.documentEntityLink.findMany({where:{...confirmedIssuerLink(receipt.companyId),
     documentId:doc.id,receiptId:doc.receiptId},select:{entity:{select:{identifierValue:true}}}});
@@ -98,7 +110,7 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
   const {id:documentId,receiptId}=created;
   const f=d.financialEvidence;
   const loan=!!d.loanInfo;
-  const ordinary=ordinaryKinds.includes(f.kind);
+  const ordinary=ordinaryKinds.includes(f.kind)||!!f.vehicleCredit;
   const issuerId=ordinary?financialIssuerId(d.merchantKennitala,sourceText,[],d.merchantName):null;
   const candidates=await tx.insightEntity.findMany({where:{companyId,status:"ACTIVE",
     ...(loan?{entityType:"LOAN",identifierType:"LOAN_NUMBER",identifierValue:d.receiptNumber,relationshipStatus:"CONFIRMED"}
@@ -106,7 +118,8 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
     include:{accountLinks:{where:{role:"LIABILITY_PRINCIPAL",status:"CONFIRMED",account:{companyId,isActive:true,type:{in:liability}}},
       select:{account:{select:{number:true}}}}},take:2});
   const candidate=candidates.length===1?candidates[0]:null;
-  const entity=issuerId&&candidate?.identifierType==="KENNITALA"&&
+  const entity=f.vehicleCredit&&(!issuerId||candidate?.identifierType!=="KENNITALA")?null:
+    issuerId&&candidate?.identifierType==="KENNITALA"&&
     financialIssuerId(candidate.identifierValue,null)!==issuerId?null:candidate;
   const lender=String(ruleRecord(entity?.metadata).lenderName??entity?.name.split(" – ")[0]??"");
   const principal=entity?.accountLinks.length===1?entity.accountLinks[0].account.number:null;

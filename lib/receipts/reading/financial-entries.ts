@@ -25,6 +25,33 @@ export function financialEntries(companyId:number,d:FinancialTarget,principal:st
     rows.forEach(r=>sources.add(r.id));
     return number;
   }
+  if(d.financialEvidence.vehicleCredit){
+    const none={entries:[],sources:[]};
+    if(!credit||!d.totalAmount||d.totalAmount>=0||eligible.length!==1||!d.financialEvidence.original||
+       d.financialEvidence.check?.matches!==true)return none;
+    const source=eligible[0];
+    const prior=source.bookingEntries;
+    const offsets=prior.filter(e=>e.credit>0);
+    const offset=offsets[0];
+    const contra=offset && active(offset.account);
+    if(offsets.length!==1||!contra||isInputVatAccount(contra)||
+       !["ACCOUNTS_PAYABLE","SHORT_TERM_LIABILITY"].includes(contra.type)||
+       -d.totalAmount>source.totalAmount! || prior.some(e=>!active(e.account)||isInputVatAccount(active(e.account)!)))return none;
+    const totals=new Map<string,number>();
+    for(const part of d.financialEvidence.parts){
+      if(!["vehicleTax","recyclingFee"].includes(part.role))return none;
+      if(!part.amount)continue;
+      const matches=prior.filter(e=>e.debit>0 && financialRole(e.text)===part.role);
+      const account=consensus(e=>e.debit>0&&financialRole(e.text)===part.role,["EXPENSE","OPERATING_EXPENSE"]);
+      const amount=Math.abs(part.amount);
+      totals.set(part.role,(totals.get(part.role)??0)+amount);
+      if(!account||totals.get(part.role)!>matches.reduce((sum,e)=>sum+e.debit,0))return none;
+      entries.push({account,text:part.label,entryRole:part.role.toUpperCase(),debit:0,credit:amount});
+    }
+    if(entries.reduce((s,e)=>s+e.credit,0)!==-d.totalAmount)return none;
+    entries.push({account:contra.number,text:"Niðurfelling kröfu",entryRole:"LIABILITY",debit:-d.totalAmount,credit:0});
+    return {entries,sources:[source.id]};
+  }
   const fee=d.financialEvidence.mileage;
   if(fee){
     const none={entries:[],sources:[]};

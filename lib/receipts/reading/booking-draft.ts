@@ -30,15 +30,24 @@ export function isMileageCharge(metadata: unknown) {
   return f.kind==="CHARGE" && !!f.mileage;
 }
 
+export function isVehicleCredit(metadata: unknown) {
+  const f=record(record(record(metadata).canonicalExtraction).financialEvidence);
+  return f.kind==="CREDIT" && record(f.vehicleCredit).withoutVat===true;
+}
+
+export function excludesInputVat(metadata: unknown) {
+  return isMileageCharge(metadata) || isVehicleCredit(metadata);
+}
+
 type PostingAccount = {number:string; type?:string|null; entryRole?:string|null};
 export function isInputVatAccount(a:PostingAccount) {
   return a.type==="VAT_INPUT" || a.entryRole==="VAT_INPUT";
 }
 
 export function assertMileageAccounts(metadata:unknown, entries:{account:string}[], accounts:PostingAccount[]) {
-  if(!isMileageCharge(metadata))return;
+  if(!excludesInputVat(metadata))return;
   const input=new Set(accounts.filter(isInputVatAccount).map(a=>a.number));
-  if(entries.some(e=>input.has(e.account.trim())))throw new Error("Ekki má bóka innskatt af kílómetragjaldi.");
+  if(entries.some(e=>input.has(e.account.trim())))throw new Error("Ekki má bóka innskatt af þessu gjaldi.");
 }
 
 // Only retire the two automatic LES loan prompts. Keep recipient/identity checks.
@@ -81,10 +90,24 @@ function allowsLoanDraft(issue: unknown, verifiedTotal: boolean) {
 // Editor-only rows. No account, payment or business classification is inferred.
 export function initialBookingRows(d: Source): DraftRow[] {
   if (!canDraftBooking(d) || d.duplicateMarkedAt || d.disposedAt || d.disposition ||
-      d.reviewedAt || d.approvedAt || d.voucherNumber != null || !d.totalAmount || d.totalAmount <= 0) return [];
+      d.reviewedAt || d.approvedAt || d.voucherNumber != null || !d.totalAmount) return [];
   const f = evidence(d);
   const verifiedTotal = record(record(f.printed).total).amount === d.totalAmount;
   if (!Array.isArray(f.parts) || !Array.isArray(f.issues) || record(f.check).matches !== true) return [];
+  if (isVehicleCredit(d.extractionMetadata)) {
+    if (d.documentType !== "CREDIT_NOTE" || d.totalAmount >= 0 || f.issues.length ||
+        Math.abs(Number(record(record(f.printed).total).amount)) !== -d.totalAmount) return [];
+    const rows: DraftRow[] = [];
+    for (const part of f.parts) {
+      const {role,label,amount}=record(part);
+      if (!["vehicleTax","recyclingFee"].includes(String(role)) || typeof label!=="string" ||
+          typeof amount!=="number" || !Number.isFinite(amount)) return [];
+      if (amount) rows.push({id:-rows.length-1,account:"",text:label,debit:0,credit:Math.abs(amount)});
+    }
+    if (rows.reduce((s,e)=>s+e.credit,0)!==-d.totalAmount) return [];
+    return [...rows,{id:-rows.length-1,account:"",text:"Niðurfelling kröfu",debit:-d.totalAmount,credit:0}];
+  }
+  if (d.totalAmount < 0) return [];
   const mileage = f.kind === "CHARGE" && verifiedTotal && record(f.mileage).amount === d.totalAmount &&
     f.parts.length > 0 && !f.issues.length;
   if (!mileage && (f.kind !== "LOAN" || f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)))) return [];
