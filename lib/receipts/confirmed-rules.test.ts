@@ -1,5 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { lineVatOptions, splitInputVat } from "./line-input-vat";
+import { assertFinalBookkeepingPosting } from "../core/bookkeeping-final-posting";
+
+test("BÓKÞ-04 splits only the chosen printed VAT, reloads and reverses it", () => {
+  const gross = [200, 300, 400, 500, 37, 2691];
+  const rows = gross.map((debit,i) => ({id:i+1, text:"Vara "+i, debit, credit:0, account:i===5?"B":"A"}));
+  rows.push({id:7, text:"Mótliður", account:"C", debit:0, credit:4128});
+  const purchaseLines = gross.map((lineTotal,i) => {
+    const vatAmount = i === 5 ? 520.84 : Math.round(lineTotal*11/111*100)/100;
+    return { description:rows[i].text, lineTotal, evidence:{
+      netAmount:Math.round((lineTotal-vatAmount)*100)/100, vatAmount, vatRate:null } };
+  });
+  const meta = {canonicalExtraction:{purchaseLines}};
+  const before = JSON.stringify(meta);
+  const inputs = [{number:"V",vatRate:24,vatCode:"INPUT_24"},{number:"L",vatRate:11,vatCode:"INPUT_11"}];
+  const options = lineVatOptions(meta,rows,inputs);
+  assert.equal(options.length,6);
+  const selected = {id:6,index:5,account:"V"};
+  const {costs,tax} = splitInputVat(rows,options,[selected]);
+  assert.deepEqual(costs.slice(0,5),rows.slice(0,5));
+  assert.equal(costs[5].debit,2170.16);
+  assert.deepEqual(costs[6],rows[6]);
+  assert.deepEqual(tax.map(e=>[e.account,e.debit]),[["V",520.84]]);
+  assertFinalBookkeepingPosting([...costs,...tax], ["A","B","C","V"].map(number=>({number,isActive:true})),new Date());
+  const saved = {...meta,lineInputVat:[{...selected,vatId:8}]};
+  const loaded = lineVatOptions(saved,[...costs,{...tax[0],id:8}],inputs);
+  assert.equal(loaded.find(o=>o.id===6)?.selected,"V");
+  assert.deepEqual(splitInputVat(rows,loaded,[]),{costs:rows,tax:[]});
+  assert.throws(()=>splitInputVat(rows,options,[selected,selected]));
+  assert.throws(()=>splitInputVat(rows,options,[{...selected,account:"L"}]));
+  assert.throws(()=>splitInputVat(rows,options,[{...selected,index:0}]));
+  assert.equal(lineVatOptions({...meta,vatDeduction:{percent:50}},rows,inputs).length,0);
+  assert.equal(JSON.stringify(meta),before);
+});
 import { applyDecisions, canTeachAllCostLines, learnDecisions, readConfirmedVatBasis, productDraftRows, bookingReviewProblem, type AvailableDecision } from "./confirmed-rules";
 
 test("BÓKÞ-03 keeps unmatched purchases, amounts and a single offset until reviewed", () => {

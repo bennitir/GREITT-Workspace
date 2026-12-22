@@ -1,4 +1,5 @@
 import { proposedDueDate, proposedLoanIssueDate } from "@/lib/receipts/reading/booking-date";
+import { lineVatOptions } from "@/lib/receipts/line-input-vat";
 import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, isMileageCharge, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
 import ReceiptReadingDiagnostic, { partialReading, readingStateLabel } from "@/components/ReceiptReadingDiagnostic";
 import ReadingSuggestions from "@/components/ReadingSuggestions";
@@ -215,6 +216,9 @@ const accounts = await prisma.account.findMany({
     type: true,
     entryRole: true,
     vatTreatment: true,
+    vatRate: true,
+    vatCode: true,
+    vatAccount: true,
   },
   orderBy: {
     number: "asc",
@@ -2337,6 +2341,8 @@ perf("next review lookup / ready to render");
       contentRevision={document.contentRevision}
       manualDraft={document.documentRole !== "BOOKABLE"}
       financialDraft={isMileageCharge(document.extractionMetadata)}
+      lineVat={receipt.company.vatRegistered === true && !isTableReceipt && !isMileageCharge(document.extractionMetadata)
+        ? lineVatOptions(document.extractionMetadata, document.bookingEntries, accounts.filter(isInputVatAccount)) : []}
       documentId={document.id}
       entries={document.bookingEntries}
       accounts={isMileageCharge(document.extractionMetadata) ? accounts.filter(a=>!isInputVatAccount(a)) : accounts}

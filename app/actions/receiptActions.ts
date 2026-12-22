@@ -1,5 +1,6 @@
 "use server";
-import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts, isMileageCharge } from "@/lib/receipts/reading/booking-draft";
+import { lineVatOptions, splitInputVat, storedLineVat, type LineChoice } from "@/lib/receipts/line-input-vat";
+import { canDraftBooking, needsEnvironmentCheck, initialBookingRows, assertMileageAccounts, isMileageCharge, isInputVatAccount } from "@/lib/receipts/reading/booking-draft";
 import { recognizesStructuredReceipt, tryParseStructuredReceipt } from "@/lib/receipts/reading/detailed-reader";
 import { ReceiptAiBlocked, createReceiptAiConsent, prepareReceiptAiContext, runReceiptAiOperation, type ReceiptAiContext } from "@/lib/receipts/ai-policy";
 import { readFinancial, recognizesFinancial, financialTemplate, sameFinancialOccurrence } from "@/lib/receipts/reading/financial";
@@ -8812,6 +8813,7 @@ export async function setDetectedDocumentVatDeduction(
   if (document.approvedAt || document.voucherNumber != null) {
     throw new Error("Ekki er hægt að breyta innskattsfrádrætti eftir bókun.");
   }
+  if (storedLineVat(document.extractionMetadata).length) throw new Error("Afturkallaðu fyrst innskattsval vörulína.");
   if (isMileageCharge(document.extractionMetadata)) throw new Error("Ekki má bóka innskatt af kílómetragjaldi.");
   if (document.disposedAt || document.disposition) {
     throw new Error("Ekki er hægt að breyta VSK-meðferð afgreidds skjals.");
@@ -9141,7 +9143,8 @@ export async function updateDetectedDocumentEntries(
   }[],
   documentDate: string,
   documentAmount: string,
-  initialRevision?: number
+  initialRevision?: number,
+  inputVat?: { revision?: number; choices: LineChoice[] }
 ) {
   const companyId = await requireActiveCompanyPrepareBookkeepingAccess();
   const document =
@@ -9278,12 +9281,8 @@ if (
 const submittedIds = new Set(entries.map((entry) => entry.id));
 
 const existingEntries = await prisma.aiDetectedDocumentEntry.findMany({
-  where: {
-    documentId,
-  },
-  select: {
-    id: true,
-  },
+  where: { documentId },
+  select: { id: true, account: true, debit: true, credit: true, text: true },
 });
 
 const creating = initialRevision !== undefined;
@@ -9301,6 +9300,34 @@ if (submittedIds.size !== entries.length ||
 const actualIds = new Set(existingEntries.map((entry) => entry.id));
 if (!creating && entries.some((entry) => !actualIds.has(entry.id))) {
   throw new Error("Bókunarlína tilheyrir ekki þessu fylgiskjali.");
+}
+
+const savedVat = storedLineVat(document.extractionMetadata);
+const choices = inputVat?.choices ?? [];
+const useLineVat = !!(savedVat.length || choices.length);
+let taxRows: typeof entries = [];
+if (useLineVat) {
+  const company = document.receipt.company;
+  if (creating || !inputVat || inputVat.revision !== document.contentRevision ||
+      !Array.isArray(choices) || company.vatRegistered !== true ||
+      isMileageCharge(document.extractionMetadata) || tableRowEvidence(document.extractionMetadata)) {
+    throw new Error("Athugaðu VSK-stöðu og endurhlaðið skjalið áður en þú velur innskatt.");
+  }
+  const inputs = company.accounts.filter(isInputVatAccount);
+  const options = lineVatOptions(document.extractionMetadata, existingEntries, inputs);
+  if (savedVat.some(s => !options.some(o => o.id === s.id && o.vatId === s.vatId) ||
+      submittedIds.has(Number(s.vatId)) || !submittedIds.has(Number(s.id))) ||
+      entries.some(e => inputs.some(a => a.number === e.account)) ||
+      choices.some(c => company.accounts.some(a => a.number === entries.find(e => e.id === c.id)?.account && isVatPostingAccount(a)))) {
+    throw new Error("Ekki er hægt að sameina línuval og aðra innskattsfærslu.");
+  }
+  // Resolve amounts exclusively from the company's persisted source and current draft.
+  const split = splitInputVat(entries, options, choices);
+  entries = split.costs;
+  taxRows = split.tax;
+  const problem = bookingReviewProblem([...entries, ...taxRows],
+    purchaseReviewTotal(document.extractionMetadata, parsedAmount), allowedAccounts);
+  if (problem) throw new Error(problem);
 }
 
 const entryIdsToDelete = existingEntries
@@ -9330,11 +9357,22 @@ await prisma.$transaction(async (tx) => {
     });
   }
 
+  const lineInputVat = [];
+  for (const { id, account, debit, text } of taxRows) {
+    const choice = choices.find(c => c.id === -id)!;
+    const created = await tx.aiDetectedDocumentEntry.create({
+      data: { documentId, account, debit, text, credit: 0 }, select: { id: true },
+    });
+    lineInputVat.push({ id: choice.id, index: choice.index, account, vatId: created.id, vat: debit });
+  }
   await tx.aiDetectedDocument.update({
     where: {
       id: documentId,
     },
     data: {
+      ...(useLineVat ? { extractionMetadata: toPrismaInputJsonValue({
+        ...ruleRecord(document.extractionMetadata), lineInputVat,
+      }) } : {}),
       date: parsedDate,
       totalAmount: parsedAmount,
       ...(manualDraft ? { documentRole: "BOOKABLE", classificationSource: "MANUAL" } : {}),
@@ -9543,6 +9581,7 @@ export async function deleteDetectedDocumentEntry(entryId: number) {
         select: {
           receiptId: true,
           contentRevision: true,
+          extractionMetadata: true,
           approvedAt: true,
           disposedAt: true,
           disposition: true,
@@ -9555,6 +9594,8 @@ export async function deleteDetectedDocumentEntry(entryId: number) {
     throw new Error("Bókunarlína fannst ekki.");
   }
 
+  if (storedLineVat(entry.document.extractionMetadata).some(s => s.id === entryId || s.vatId === entryId))
+    throw new Error("Afturkallaðu fyrst innskattsval vörulínunnar.");
   if (entry.document.approvedAt) {
     throw new Error("Ekki er hægt að breyta fylgiskjali eftir bókun.");
   }

@@ -1,4 +1,5 @@
 "use client";
+import { splitInputVat, type LineVat } from "@/lib/receipts/line-input-vat";
 import { bookingDateInput } from "@/lib/receipts/reading/booking-date";
 import { formatDocumentDate } from "@/lib/receipts/reading/core";
 import { ActionButton, ActionSubmitButton } from "@/components/ui/ActionForm";
@@ -30,6 +31,7 @@ import {
 } from "@/app/actions/receiptActions";
 
 type Entry = {
+  inputAccount?: string;
   id: number;
   account: string;
   text: string;
@@ -49,6 +51,7 @@ type VatDeduction = {
 type Props = {
   documentId: number;
   entries: Entry[];
+  lineVat?: LineVat[];
   initialRows?: Entry[];
   dueDateSuggestion?: string | null;
   issueDateSuggestion?: string | null;
@@ -62,6 +65,8 @@ type Props = {
     type: string;
     entryRole: string;
     vatTreatment: string | null;
+    vatAccount?: string | null;
+    vatRate?: number | null;
   }[];
 
   vatRegistered: boolean | null;
@@ -85,6 +90,7 @@ export default function DetectedDocumentEntriesEditor({
   documentId,
   entries,
   initialRows = [],
+  lineVat = [],
   dueDateSuggestion,
   issueDateSuggestion,
   contentRevision,
@@ -230,15 +236,27 @@ export default function DetectedDocumentEntriesEditor({
   }
 
   function normalizeEntries(sourceEntries: Entry[]) {
-    return sourceEntries.map((entry) => ({
-      ...entry,
-      account: normalizeAccountValue(entry.account),
-    }));
+    return sourceEntries.filter(e => !lineVat.some(v => v.vatId === e.id)).map(entry => {
+      const source = lineVat.find(v => v.id === entry.id && v.selected);
+      return { ...entry, account: normalizeAccountValue(entry.account),
+        ...(source ? { debit: source.gross, inputAccount: source.selected } : {}) };
+    });
   }
 
   const localDraft = !entries.length && initialRows.length > 0;
   const sourceRows = localDraft ? initialRows : entries;
-  const [rows, setRows] = useState(() => normalizeEntries(sourceRows));
+  const [grossRows, setRows] = useState(() => normalizeEntries(sourceRows));
+  const choices = grossRows.flatMap(row => {
+    if (!row.inputAccount) return [];
+    const line = lineVat.find(o => o.id === row.id);
+    return [{ id: row.id, index: line?.index ?? -1, account: row.inputAccount }];
+  });
+  const manualInput = grossRows.some(e => vatInputAccountNumbers.has(e.account));
+  const invalidSplit = choices.length > 0 && (manualInput || choices.some(c =>
+    !lineVat.some(o => o.id === c.id && o.accounts.includes(c.account) &&
+      grossRows.some(e => e.id === c.id && e.debit === o.gross && !e.credit))));
+  const { costs, tax } = splitInputVat(grossRows, lineVat, invalidSplit ? [] : choices);
+  const rows = [...costs, ...tax];
   const edits = useContext(BookingEdits);
   const [localDirty, setLocalDirty] = useState(false);
   const hasUnsavedChanges = edits?.dirty ?? localDirty;
@@ -441,7 +459,8 @@ const [documentAmount, setDocumentAmount] = useState(
   const parsedInput = bookingDateInput(dateInputValue);
   const missingDate = !parsedInput && (localDraft || manualDraft || !!documentDate || !!dateInputValue.trim());
   const missingAccount = rows.some(row => !row.account && (row.debit || row.credit));
-  const problem = !rows.length ? "Engar bókunarlínur"
+  const problem = invalidSplit ? "Athugaðu innskattsval. Ekki blanda saman handvirkum innskatti og línuvali."
+    : !rows.length ? "Engar bókunarlínur"
     : !balances ? "Debet og kredit stemma ekki"
     : missingAccount ? "Debet og kredit stemma. Veldu reikningslykla."
     : missingDate ? (dateInputValue.trim() ? "Ógild dagsetning. Notaðu dd.mm.áááá." : "Skráðu dagsetningu fyrir vistun.")
@@ -471,7 +490,7 @@ const [documentAmount, setDocumentAmount] = useState(
   const previewNonDeductibleVat = roundVatAmount(
     fullVatAmount - previewDeductibleVat
   );
-  const showVatDeductionPanel = vatRegistered === true && fullVatAmount > 0;
+  const showVatDeductionPanel = !choices.length && vatRegistered === true && fullVatAmount > 0;
 
   async function handleApplyVatDeduction() {
     try {
@@ -513,7 +532,7 @@ const [documentAmount, setDocumentAmount] = useState(
       setMessage("");
       setError("");
 
-     const rowsToSave = rows.filter(
+     const rowsToSave = grossRows.filter(
         (row) => Math.abs(row.debit) > 0 || Math.abs(row.credit) > 0 ||
           (vatDeduction != null && (vatInputAccountNumbers.has(row.account) || /Ófrádráttarbær VSK/i.test(row.text)))
       );
@@ -524,10 +543,11 @@ const [documentAmount, setDocumentAmount] = useState(
 
       await updateDetectedDocumentEntries(
         documentId,
-        rowsToSave,
+        rowsToSave.map(({id,account,text,debit,credit}) => ({id,account,text,debit,credit})),
         parsedInput ?? "",
         documentAmount,
-        localDraft ? contentRevision : undefined
+        localDraft ? contentRevision : undefined,
+        lineVat.length ? { revision: contentRevision, choices } : undefined
       );
 
       setDocumentDate(parsedInput ?? "");
@@ -673,7 +693,7 @@ async function handleMarkDuplicate() {
   </div>
 )}
 
-{vatRegistered === true && (extractedVatAmount ?? 0) > 0 && !showVatDeductionPanel && (
+{!choices.length && vatRegistered === true && (extractedVatAmount ?? 0) > 0 && !showVatDeductionPanel && (
   <div role="status" className="my-3 rounded border border-amber-400 bg-amber-50 p-3 text-amber-950">
     Lesinn VSK er {formatIsNumber(extractedVatAmount!)} kr. en VSK-meðferð og frádráttarhlutfall
     eru ekki afgreidd í bókunartillögunni. Bókari þarf að staðfesta VSK-bókun; jafnvægi debet/kredit nægir ekki.
@@ -788,7 +808,13 @@ async function handleMarkDuplicate() {
         <span>Kredit</span>
       </div>
 
-      {rows.map((entry) => (
+      {costs.map((entry) => {
+        const line = lineVat.find(o => o.id === entry.id);
+        const selected = grossRows.find(row => row.id === entry.id)?.inputAccount;
+        const cost = accounts.find(a => a.number === entry.account);
+        const suggested = line && cost?.vatTreatment === "INPUT" && cost.vatRate &&
+          Math.abs(line.net * cost.vatRate / 100 - line.vat) <= 0.010001 ? cost.vatAccount : null;
+        return (
         <div
           key={entry.id}
           className="grid grid-cols-5 gap-2 border-t py-3 text-sm"
@@ -846,7 +872,7 @@ async function handleMarkDuplicate() {
             step="0.01"
             min="0"
             value={entry.debit}
-            disabled={!canEdit}
+            disabled={!canEdit || !!selected}
             onChange={(e) =>
               updateRow(
                 entry.id,
@@ -863,7 +889,7 @@ async function handleMarkDuplicate() {
             step="0.01"
             min="0"
             value={entry.credit}
-            disabled={!canEdit}
+            disabled={!canEdit || !!selected}
             onChange={(e) =>
               updateRow(
                 entry.id,
@@ -875,7 +901,7 @@ async function handleMarkDuplicate() {
             placeholder="Kredit"
           />
           {canEdit && !reviewedAt && (
-  <ActionButton action={async () => {
+  <ActionButton disabled={!!selected || !!line?.selected} action={async () => {
       if (localDraft) {
         setRows(current => current.filter(row => row.id !== entry.id));
         markDirty();
@@ -890,8 +916,39 @@ async function handleMarkDuplicate() {
       router.refresh();
     }} className="rounded border border-red-300 px-2 py-1 text-red-700">Eyða</ActionButton>
 )}
+          {line && (
+            <label className="col-span-full flex flex-wrap items-center gap-2 text-sm">
+              Innskattur
+              <select aria-label={"Innskattur · " + entry.text}
+                className="rounded border bg-white px-2 py-1 disabled:opacity-60"
+                value={selected ?? ""}
+                disabled={!canEdit || !!approvedAt || voucherNumber != null || saving || (!selected && (manualInput || !line.accounts.length ||
+                  entry.debit !== line.gross || !!entry.credit))}
+                onChange={event => {
+                  const inputAccount = event.target.value;
+                  markDirty();
+                  setRows(old => old.map(e => e.id === entry.id ? { ...e, inputAccount } : e));
+                  setMessage("");
+                  setError("");
+                }}>
+                <option value="">Án innskatts</option>
+                {line.accounts.map(number => <option key={number} value={number}>
+                  {number} · {accounts.find(a => a.number === number)?.name}{number === suggested ? " · tillaga samkvæmt lykli" : ""}
+                </option>)}
+              </select>
+              <span className="text-slate-600">Brúttó {formatIsNumber(line.gross)} · Nettó {formatIsNumber(line.net)} · VSK {formatIsNumber(line.vat)} kr.</span>
+              {!line.accounts.length && <span>Vantar samsvarandi innskattslykil.</span>}
+              {manualInput && <span>Handvirkur innskattur er þegar í drögunum.</span>}
+              {!selected && entry.debit !== line.gross && <span>Fjárhæð er frábrugðin lesinni línu.</span>}
+            </label>
+          )}
         </div>
-      ))}
+        );
+      })}
+      {tax.map(t => <div key={t.id} className="grid grid-cols-5 gap-2 border-t bg-sky-50 py-3 text-sm">
+        <span>{t.account} · {accounts.find(a => a.number === t.account)?.name}</span>
+        <span>{t.text}</span><span>{formatIsNumber(t.debit)} kr.</span>
+      </div>)}
 {canEdit && !reviewedAt && (
   <ActionButton action={async () => {
       if (localDraft) {
