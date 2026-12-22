@@ -2,6 +2,7 @@ import { comparePrintedValue, formatDocumentDate, icelandicNumberPattern, parseD
 import { findDeterministicOccurrenceEvidence } from "../document-instance-reviewed-evidence";
 import { classifyHistoryEvidence } from "../../personal-finance/person-history-review";
 import { extractSourceDocumentTemporalContext } from "../../financial-reconciliation/source-document-temporal";
+import { issuerRegistration } from "./layout";
 
 const labels = {
   principal: /^(?:afborgun á nafnverði|afborgun(?: af)?(?: nafnverðs?| höfuðstóls?)?|höfuðstóll)$/i,
@@ -119,7 +120,7 @@ export function readFinancial(pages:string[]) {
   // A payment claim can identify a collecting creditor separately from the lender.
   const creditor=loan?field("creditor",/^(kröfuhafi)[: ]+(.+)$/i):null;
   const merchantName=loan?field("lender",/^(lánveitandi)[: ]+(.+)$/i)
-    :field("issuer",/^(kröfuhafi|útgefandi)[: ]+(.+)$/i)
+    :field("issuer",/^(kröfuhafi|útgefandi|seljandi)[: ]+(.+)$/i)
       ?? rows.find(s=>/^(ríkissjóður(?: Íslands)?|skatturinn)$/i.test(s)) ?? null;
   const collector=field("collector",/^(innheimtuaðili|innheimtuaðili láns)[: ]+(.+)$/i);
   if(creditor && merchantName && creditor!==merchantName)
@@ -301,7 +302,10 @@ export function readFinancial(pages:string[]) {
   const documentRole=issues.length?"REVIEW":support?"SUPPORTING":"BOOKABLE";
   const confidence=issues.length?0.5:1;
   const common={merchantName,date,receiptNumber,totalAmount,summary};
-  const document={...common,merchantKennitala:null,pageNumber:1,financialEvidence,documentRole,
+  // A collecting creditor's identifier is not proof of the lender's identity.
+  const merchantKennitala=!loan&&merchantName&&!issues.some(issue=>issue.startsWith("Ósamhljóða reitir:"))
+    ?issuerRegistration(null,text,[],merchantName):null;
+  const document={...common,merchantKennitala,pageNumber:1,financialEvidence,documentRole,
     documentType:credit?"CREDIT_NOTE":loan||kind==="NOTICE"?"PAYMENT_NOTICE":
       kind==="CONFIRMATION"?"PAYMENT_CONFIRMATION":support?"UNKNOWN":"ACCOUNTING_DOCUMENT",classificationConfidence:confidence,
     environmentReviewRequired:false,environmentReviewReason:null,

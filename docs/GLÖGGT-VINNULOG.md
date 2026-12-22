@@ -7972,3 +7972,17 @@ Afmörkuð staðfesting með gervigögnum og hermdum færslum í `lib/receipts/r
 
 Staðbundin breyting eingöngu. Eigandi staðfesti LES-08.2 virka í Production. Engin ný Production-tenging, gagnabreyting, AI-kall, migration, commit eða útgáfa í LES-08.3.
 Vinnutími 14:10:03–14:20:16 UTC, 10 mín. 13 sek.
+
+### 22.12.2026 — LES-08.4 · Kennitala útgefanda úr aðilakafla
+
+Eigandapróf LES-08.3 í Production staðfesti réttar fjárhæðir en auða lykla. Skrifvarin athugun á tveimur heimiluðum skjölum staðfesti sama auðkenni í frumtexta og tóma merchantKennitala á báðum stigum. Fjárhagslesarinn skilaði null og LES-08.3 leitaði aðeins að kennitölu með beinni hlutverksmerkingu. ISSUER_UNVERIFIED stöðvaði tillögu áður en leitað var í bókunarsögu.
+
+Í `lib/receipts/reading/layout.ts` nýtir issuerRegistration fyrri identifiers-greiningu, línuröð og vartölu úr `lib/core/kennitala.ts`. Byrja við þekkt nafn útgefanda. Fyrir ómerkt nafn í haus þarf götuheiti og númer, póststað og samskiptaupplýsingar fyrir almenna kennitölulínu í sama afmarkaða kafla. Beint merktur seljandi, útgefandi eða kröfuhafi getur haft kennitölu í næstu línu. Hætta við nýtt hlutverk, rof eða óþekkta línu. Ekki velja fyrstu kennitölu skjals. Ósamhljóða auðkenni eru ekki sameinuð.
+
+`lib/receipts/reading/financial.ts` og `lib/receipts/reading/detailed-reader.ts` skila stöðluðu gildi í merchantKennitala. Fyrirliggjandi vistun í `app/actions/receiptActions.ts` notar gildið í Receipt og AiDetectedDocument. Lánveitandi fær ekki sjálfkrafa auðkenni innheimtuaðila. Fyrri skjöl eru óbreytt.
+
+`lib/receipts/historical-accounting-decisions.ts` vísar financialIssuerId í sömu greiningu. Í `lib/receipts/reading/financial-booking.ts` nota attachFinancial, storedFinancialProposal og financialProposal nafn viðkomandi skjals, auðkenni og varðveittan texta. Við sögulegan samanburð er texti aðeins notaður fyrir eitt skjal á fylgiskjali. Fyrirtækjamörk, staðfest yfirferð, BOOK_RECEIPT, fjárhagslegt hlutverk, bílnúmer, samhljóða virkir lyklar og jafnvægi gilda áfram í BÓKÞ og `lib/receipts/reading/financial-entries.ts`. Engin endurritun eða endurlestur eldri lokabókunar. financialHistory.sources birtist í `components/AccountingRuleDetails.tsx` gegnum `app/fylgiskjol/[id]/page.tsx`. Bókari ræður.
+
+Nýtt afmarkað próf í `lib/receipts/reading/les06.test.ts` stóðst (node --import tsx --test --test-name-pattern=LES-08.4 lib/receipts/reading/les06.test.ts). Aðskilin hermun í minni með staðfestu sniði, fyrri lyklum og fjárhæðum gaf APPLIED, báðar hliðar og tilvísun í eldri bókun. Gerðaskoðun á sex breyttum skrám og receiptActions.ts stóðst. Engin endurkeyrsla fyrri prófasafna. Raunpróf eftir virkjun þarf nýjan lestur breytingarskjalsins sem er í REVIEW. Staðfesta uppruna og báðar hliðar í ritli án sjálfvirkrar bókunar.
+
+Skrifvarin skoðun einskorðaðist við auðkenningu og línuskipan í Supabase. Enginn frumtexti eða raunauðkenni sett í Git. Hermun er ekki staðfesting á keyrslu í Production. AI OFF, engin gagnaskrif í Production, migration, commit eða útgáfa. Mældir vinnukaflar 21.12. kl. 18:46:02–18:51:54 UTC og 22.12. kl. 09:28:17–09:29:52 UTC, samtals að minnsta kosti 00:07:27. Ómælt bil milli athugana er undanskilið.

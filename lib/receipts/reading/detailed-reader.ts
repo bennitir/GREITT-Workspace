@@ -1,5 +1,6 @@
 import { readCardPayment, icelandicNumberPattern as numberPattern, parseIcelandicNumber as number, printedPrecision as precision, parseDocumentDate as date, productTolerance, comparePrintedValue } from "./core";
 import { readSupplier, isOlisText } from "./suppliers";
+import { issuerRegistration } from "./layout";
 import { findDetailedHeader, recognizesDetailedLayout, DETAILED_TEMPLATE, OLIS_TEMPLATE, type NumericColumn } from "./detailed-layout";
 
 function parsePage(text: string, pageNumber: number, templateId: string) {
@@ -112,7 +113,8 @@ function parsePage(text: string, pageNumber: number, templateId: string) {
     : valid ? "Staðbundinn lestur; línur, VSK-fjárhæðir og samtölur stemma. Bókari ákveður bókhaldslega meðferð."
       : "Ófullnægjandi eða ósamræmdur staðbundinn lestur. Bókari þarf að yfirfara frumskjal; engin AI-köll.";
   return {
-    merchantName: supplier.name, merchantKennitala: null,
+    merchantName: supplier.name, merchantKennitala: supplier.name&&!supplier.ambiguous
+      ?issuerRegistration(null,normalized,[],supplier.name):null,
     date: transactionDate, receiptNumber, totalAmount: statement ? null : totalAmount,
     summary, documentType: statement ? "STATEMENT" : header ? "ACCOUNTING_DOCUMENT" : "UNKNOWN",
     documentRole: statement ? "SUPPORTING" : valid ? "BOOKABLE" : "REVIEW",

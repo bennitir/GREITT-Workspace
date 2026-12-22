@@ -1,13 +1,75 @@
 import type { PdfCell } from "../../core/pdf-text";
+import { hasValidKennitalaChecksum, normalizeKennitala } from "../../core/kennitala";
 
 export type Row = { page: number; line: number; cells: PdfCell[] };
 type Table = { page: number; line: number; headers: string[]; rows: string[][] };
 type Block = { page: number; start: number; end: number; lines: string[] };
 type Party = { page: number; line: number; name: string; reason: string; registration?: string; vatId?: string };
 function identifiers(text:string) {
-  const registration=text.match(/(?:Kt\.?|Kennitala)\s*:?\s*(\d{6}-?\d{4})(?!\d)/i)?.[1];
+  const registration=text.match(/(?:Kt\.?|Kennitala)\s*:?\s*(\d{6}[- ]?\d{4})(?!\d)/i)?.[1];
   const vatId=text.match(/VSK\s*(?:nr\.?|númer)?\s*:\s*(\d{3,7})(?!\d)/i)?.[1];
   return {...(registration && {registration}),...(vatId && {vatId})};
+}
+
+const issuerLabel=/^(?:útgefandi|kröfuhafi|seljandi)[: ]+/i;
+const otherParty=/(?:^|[\s:])(?:kaupandi|greiðandi|gjaldandi|móttakandi|viðskiptavinur|innheimtuaðili|þjónustuaðili|lánveitandi|lánþegi|skuldari|eigandi)(?=$|[\s:])/i;
+const registrationLabel=/^(?:kt\.?|kennitala)[: ]+/i;
+const registrationValue=/^\d{6}[- ]?\d{4}$/;
+const issuerIdLabel=/^(?:(?:kennitala|kt\.?)\s+(?:útgefanda|kröfuhafa|seljanda)|(?:útgefandi|kröfuhafi|seljandi)\s+(?:kennitala|kt\.?))(?=$|[\s:])[\s:]*(.*)$/i;
+
+// Historical single-document text retains order but not coordinates. Start at
+// the independently identified party, never at the first number on the page.
+function issuerBlockIds(rows:string[],merchant:string){
+  const values:string[]=[];
+  const name=merchant.normalize("NFC").trim().replace(/\s+/g," ").toLowerCase();
+  if(!name||otherParty.test(name))return values;
+  for(const [i,row] of rows.entries()){
+    const labelled=issuerLabel.test(row);
+    if(row.replace(issuerLabel,"").toLowerCase()!==name)continue;
+    if(!labelled&&(i>10||otherParty.test(rows[i-1]??"")))continue;
+    let address=false,postcode=false,contact=false;
+    for(let j=i+1;j<=i+6&&j<rows.length;j++){
+      const line=rows[j];
+      if(!line||otherParty.test(line)||issuerIdLabel.test(line))break;
+      if(registrationLabel.test(line)){
+        if(!labelled&&!(address&&postcode&&contact))break;
+        const raw=line.replace(registrationLabel,"");
+        const id=identifiers(line).registration;
+        if(!id||raw!==id)return null;
+        values.push(id);
+        if(registrationLabel.test(rows[j+1]??""))return null;
+        break;
+      }
+      // Never cross a free-text line, a second party or an invoice/table field.
+      if(/^\d{3} \p{L}/u.test(line)&&!postcode)postcode=true;
+      else if(/^(?:(?:sími|símanúmer|tel\.?)[: ]+)?(?:\+354 )?\d{3}[- ]?\d{4}$/i.test(line)||
+        /^(?:(?:vefur|vefsíða|netfang)[: ]+)?\S*(?:www\.|https?:\/\/|@|\.[a-z]{2,})\S*$/i.test(line))contact=true;
+      else if(!address&&!postcode&&!contact&&/^[\p{L} .-]+ \d+[a-z]?(?:[-–]\d+)?$/iu.test(line))address=true;
+      else break;
+    }
+  }
+  return values;
+}
+
+export function issuerRegistration(stored:string|null,text:string|null,confirmedIds:string[]=[],merchant?:string|null){
+  const rows=(text??"").normalize("NFC").split(/\r\n?|\n/).map(r=>r.trim().replace(/\s+/g," "));
+  const values=stored?.trim()?[stored.trim()]:[];
+  values.push(...confirmedIds);
+  const blockIds=merchant?issuerBlockIds(rows,merchant):[];
+  if(!blockIds)return null;
+  values.push(...blockIds);
+  for(const [i,row] of rows.entries()){
+    const match=row.match(issuerIdLabel);
+    if(match)values.push(match[1]||rows[i+1]||"");
+  }
+  const ids=new Set<string>();
+  for(const value of values){
+    if(!registrationValue.test(value)||!hasValidKennitalaChecksum(value))return null;
+    const id=normalizeKennitala(value);
+    if(/^0+$/.test(id))return null;
+    ids.add(id);
+  }
+  return ids.size===1?[...ids][0]:null;
 }
 const heading = /^(?:Lýsing|Vara|Magn|Upphæð|Verð|VSK|Afsl\.|Samtals|Heild|Fjárhæð|\(án VSK\))/i;
 

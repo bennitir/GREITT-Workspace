@@ -410,14 +410,7 @@ Samtals til greiðslu án vsk. ${total}`);
   assert.deepEqual(financialEntries(1,d,null,accounts.map(a=>({...a,entryRole:"VAT_INPUT"})),[h]).entries,[]);
   // Simulate a finalized LES-08.1 document, before per-vehicle arrays existed.
   // Product knowledge initializes a client on import. All operations use the fake tx below.
-  const savedEnv=process.env;
-  const {attachFinancial,storedFinancialProposal}=await (async()=>{
-    try{
-      process.env={...savedEnv,DATABASE_URL:"postgresql://127.0.0.1:1/unused"};
-      delete process.env.GLOGGT_PG_CA_PEM_B64;
-      return await import("./financial-booking");
-    }finally{process.env=savedEnv;}
-  })();
+  const {attachFinancial,storedFinancialProposal}=await loadFinancialBooking();
   const approvedAt=new Date("2026-04-10T12:00:00Z");
   const issuerId="410100"+"00"+"2"+"0"; // synthetic issuer, checksum only
   const source={...h,merchantName:d.merchantName,merchantKennitala:null,entityLinks:[] as {entity:{identifierValue:string}}[],
@@ -459,4 +452,57 @@ Samtals til greiðslu án vsk. ${total}`);
   audit.metadata.voucherNumber++;
   await attachFinancial(tx,1,target,d,"Kt. kröfuhafa: "+issuerId);
   assert.equal(proposals.length,0);
+});
+
+async function loadFinancialBooking(){
+  const savedEnv=process.env;
+    try{
+      process.env={...savedEnv,DATABASE_URL:"postgresql://127.0.0.1:1/unused"};
+      delete process.env.GLOGGT_PG_CA_PEM_B64;
+      return await import("./financial-booking");
+    }finally{process.env=savedEnv;}
+}
+
+test("LES-08.4 issuer block connects a new charge to an unchanged final booking",async()=>{
+  const {attachFinancial}=await loadFinancialBooking();
+  const issuer="410100"+"00"+"2"+"0", buyer="410100"+"01"+"0"+"0";
+  const header=["Greiðandi","Kt. "+buyer,"Dæmi","Greiðsluseðilsnr.","","",
+    "Útgefandi: Dæmisjóður","Dæmisgata 1","101 Dæmisbær","Sími 555 0100","www.daemisjodur.is",
+    "Kennitala: "+issuer.slice(0,6)+"-"+issuer.slice(6),"Kaupandi","Dæmisgata 2","102 Dæmisbær"].join("\n");
+  const text=header+"\nReikningsnúmer TEST-B\nDagsetning 12.04.2026\nGjalddagi 01.05.2026\nEindagi 15.05.2026"+
+    "\nSkattkrafa\nHeiti gjalds Fastanúmer Tegund Skýring Fjárhæð"+
+    "\nKílómetragjald TES42 DÆMI 2 6,95 kr/km, breyting 1.200,00 km 8.340\nSamtals til greiðslu án vsk. 8.340";
+  const d=doc(text);
+  assert.equal(d.merchantKennitala,issuer);
+  assert.equal(d.documentRole,"BOOKABLE");
+  for(const role of ["Kaupandi","Greiðandi","Innheimtuaðili","Móttakandi","Þjónustuaðili"])
+    assert.equal(doc(text.replace("Kennitala:",role+"\nKennitala:")).merchantKennitala,null);
+  assert.equal(doc(text+"\nKt. útgefanda: "+buyer).merchantKennitala,null);
+  assert.equal(doc(text.replace("Kennitala:","Kt. kaupanda:")).merchantKennitala,null);
+  const [expense,offset]=accounts.slice(1,3);
+  const approvedAt=new Date("2026-04-10T12:00:00Z");
+  const prior={...previous,receiptId:44,receipt:{companyId:1,documentCount:1,
+    sourceText:header.replace("Útgefandi: ","").replace("Kennitala:","Kt.")},
+    merchantName:d.merchantName,merchantKennitala:null,entityLinks:[],contentRevision:2,reviewedContentRevision:2,
+    approvedAt,totalAmount:8256,bookingEntries:[
+      {account:expense.number,text:"Gjald",debit:8256,credit:0},{account:offset.number,text:"Krafa",debit:0,credit:8256}],
+    extractionMetadata:{canonicalExtraction:{financialEvidence:{kind:"CHARGE",issues:[],check:{matches:true},
+      mileage:{plate:d.financialEvidence.mileage!.plate,amount:8256,withoutVat:true}}}}};
+  const audit={id:9,companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:prior.id,entityType:"Receipt",entityId:prior.receiptId,
+    metadata:{detectedDocumentId:prior.id,receiptId:prior.receiptId,totalAmount:prior.totalAmount,
+      voucherNumber:prior.voucherNumber,bookingEntries:prior.bookingEntries},afterData:{approvedAt:approvedAt.toISOString()}};
+  const before=JSON.stringify(prior);
+  const tx={insightEntity:{findMany:async()=>[]},financialEvent:{findFirst:async()=>null},
+    aiDetectedDocument:{findMany:async()=>[prior],update:async({where,data}:{
+      where:{id:number},data:{extractionMetadata:{financialHistory:{sources:{receiptId:number}[]}}}
+    })=>{
+      assert.equal(where.id,50);
+      assert.equal(data.extractionMetadata.financialHistory.sources[0].receiptId,prior.receiptId);
+    }},auditEvent:{findMany:async()=>[audit]},account:{findMany:async()=>accounts},
+    aiDetectedDocumentEntry:{createMany:async({data}:{data:typeof prior.bookingEntries})=>rows.push(...data)}
+  } as unknown as Parameters<typeof attachFinancial>[0];
+  const rows:typeof prior.bookingEntries=[];
+  await attachFinancial(tx,1,{id:50,receiptId:55,extractionMetadata:{}},d,text);
+  assert.deepEqual(rows.map(e=>[e.account,e.debit,e.credit]),[[expense.number,8340,0],[offset.number,0,8340]]);
+  assert.equal(JSON.stringify(prior),before);
 });

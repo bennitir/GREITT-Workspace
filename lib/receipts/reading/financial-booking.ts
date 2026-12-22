@@ -53,7 +53,7 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
     if(!f.mileage&&(!Array.isArray(old.parts)||old.parts.map(p=>ruleRecord(p).role).sort().join(",")!==
       f.parts.map(p=>p.role).sort().join(",")))return false;
     return financialIssuerId(doc.merchantKennitala,doc.receipt.documentCount===1?doc.receipt.sourceText:null,
-      doc.entityLinks.map(link=>link.entity.identifierValue??""))===issuerId;
+      doc.entityLinks.map(link=>link.entity.identifierValue??""),doc.merchantName)===issuerId;
   });
   const audits=eligible.length?await tx.auditEvent.findMany({where:{companyId,source:"USER",userId:{not:null},action:"BOOK_RECEIPT",
     parentEntityType:"AiDetectedDocument",parentEntityId:{in:eligible.map(doc=>doc.id)}}}):[];
@@ -86,7 +86,7 @@ export async function storedFinancialProposal(tx:Tx,doc:Prisma.AiDetectedDocumen
   const links=await tx.documentEntityLink.findMany({where:{...confirmedIssuerLink(receipt.companyId),
     documentId:doc.id,receiptId:doc.receiptId},select:{entity:{select:{identifierValue:true}}}});
   const issuer=financialIssuerId(doc.merchantKennitala,receipt.documentCount===1?receipt.sourceText:null,
-    links.map(link=>link.entity.identifierValue??""));
+    links.map(link=>link.entity.identifierValue??""),doc.merchantName);
   return financialProposal(tx,receipt.companyId,doc.receiptId,{
     merchantName:doc.merchantName,documentRole:doc.documentRole,documentType:doc.documentType,
     totalAmount:doc.totalAmount,loanInfo:null,financialEvidence:f as FinancialDocument["financialEvidence"]
@@ -99,7 +99,7 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
   const f=d.financialEvidence;
   const loan=!!d.loanInfo;
   const ordinary=ordinaryKinds.includes(f.kind);
-  const issuerId=ordinary?financialIssuerId(d.merchantKennitala,sourceText):null;
+  const issuerId=ordinary?financialIssuerId(d.merchantKennitala,sourceText,[],d.merchantName):null;
   const candidates=await tx.insightEntity.findMany({where:{companyId,status:"ACTIVE",
     ...(loan?{entityType:"LOAN",identifierType:"LOAN_NUMBER",identifierValue:d.receiptNumber,relationshipStatus:"CONFIRMED"}
       :{entityType:"ORGANIZATION",name:{equals:d.merchantName,mode:"insensitive" as const}})},
