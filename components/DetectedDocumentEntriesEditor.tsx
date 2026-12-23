@@ -55,6 +55,7 @@ type Props = {
   initialRows?: Entry[];
   dueDateSuggestion?: string | null;
   issueDateSuggestion?: string | null;
+  runDateSuggestion?: string | null;
   contentRevision?: number;
   manualDraft?: boolean;
   financialDraft?: boolean;
@@ -93,6 +94,7 @@ export default function DetectedDocumentEntriesEditor({
   lineVat = [],
   dueDateSuggestion,
   issueDateSuggestion,
+  runDateSuggestion,
   contentRevision,
   manualDraft = false,
   financialDraft = false,
@@ -602,7 +604,7 @@ async function handleMarkDuplicate() {
         Óvistuð drög úr sundurliðun. Veldu einnig mótreikning. Greiðsla er óstaðfest.
       </p>}
       {canEdit && !date && !documentDate && !dateInputValue.trim() && (
-        [["gjalddaga",dueDateSuggestion],["útgáfudag",issueDateSuggestion]] as const
+        [["keyrsludag",runDateSuggestion],["gjalddaga",dueDateSuggestion],["útgáfudag",issueDateSuggestion]] as const
       ).map(([label,value]) => value && (
         <button key={label} type="button" className="mr-2 rounded border border-blue-300 px-3 py-2 text-sm text-blue-800"
           onClick={() => {

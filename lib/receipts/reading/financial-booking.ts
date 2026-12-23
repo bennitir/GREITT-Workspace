@@ -34,10 +34,15 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
   if(!ordinary&&!entityId)return empty("ISSUER_UNVERIFIED");
   const confirmedIssuer=confirmedIssuerLink(companyId);
   const ids=issuerId?["","-"," "].map(sep=>issuerId.slice(0,6)+sep+issuerId.slice(6)):[];
+  const settlement=f.vehicleSettlement;
+  const root=settlement && (f.original || settlement.series);
   const docs=await tx.aiDetectedDocument.findMany({where:{receipt:{companyId},receiptId:{not:receiptId},
     documentRole:"BOOKABLE",approvedAt:{not:null},reviewedAt:{not:null},voucherNumber:{not:null},disposedAt:null,duplicateMarkedAt:null,
     ...(ordinary?{
-      ...(correction ? (claimDocumentId ? {id:claimDocumentId} : {receiptNumber:f.original ?? ""})
+      ...(settlement ? {AND:[{OR:[
+        {extractionMetadata:{path:["canonicalExtraction","financialEvidence","kind"],equals:"CHARGE"}},
+        ...(root?[{receiptNumber:root},{receiptNumber:{startsWith:root+"-"}}]:[]),
+      ]}]} : correction ? (claimDocumentId ? {id:claimDocumentId} : {receiptNumber:f.original ?? ""})
         : {extractionMetadata:{path:["canonicalExtraction","financialEvidence","kind"],equals:f.kind}}),
       OR:[{merchantKennitala:{in:ids}},
         {entityLinks:{some:{...confirmedIssuer,entity:{...confirmedIssuer.entity,identifierValue:{in:ids}}}}},
@@ -50,6 +55,19 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
     if(doc.receipt.companyId!==companyId||doc.receiptId===receiptId||doc.reviewedContentRevision!==doc.contentRevision)return false;
     if(!ordinary)return true;
     const old=ruleRecord(ruleRecord(ruleRecord(doc.extractionMetadata).canonicalExtraction).financialEvidence);
+    if(settlement){
+      if(!doc.totalAmount || doc.receiptNumber===ruleRecord(ruleRecord(f.fields).reference).value ||
+          financialIssuerId(doc.merchantKennitala,doc.receipt.documentCount===1?doc.receipt.sourceText:null,
+            doc.entityLinks.map(link=>link.entity.identifierValue??""),doc.merchantName)!==issuerId)return false;
+      const plate=settlement.vehicleTable?.plate;
+      const priorPlate=ruleRecord(ruleRecord(old.vehicleCredit??old.vehicleSettlement).vehicleTable).plate;
+      if(plate && priorPlate && plate!==priorPlate)return false;
+      if(root && doc.receiptNumber===root && doc.totalAmount>0 && doc.documentType!=="CREDIT_NOTE")return true;
+      if(!Array.isArray(old.issues)||old.issues.length||ruleRecord(old.check).matches!==true)return false;
+      if(old.kind==="CREDIT")return !!root && old.original===root && !!old.vehicleCredit &&
+        doc.documentType==="CREDIT_NOTE" && doc.totalAmount<0;
+      return old.kind==="CHARGE" && !!old.vehicleSettlement && !!plate && plate===priorPlate && doc.totalAmount>0;
+    }
     if(correction){
       if(!f.original || (claimDocumentId ? doc.id!==claimDocumentId : doc.receiptNumber!==f.original) ||
           doc.documentType==="CREDIT_NOTE" || !doc.totalAmount || doc.totalAmount<=0)return false;
@@ -68,7 +86,14 @@ async function financialProposal(tx:Tx,companyId:number,receiptId:number,d:Finan
     parentEntityType:"AiDetectedDocument",parentEntityId:{in:eligible.map(doc=>doc.id)}}}):[];
   const history=eligible.flatMap(doc=>{
     const audit=verifiedBooking(doc,audits,companyId);
-    return audit?[{...doc,companyId,bookAuditId:audit.id}]:[];
+    if(!audit)return [];
+    // Verify the original signed booking first. Reverse only the in-memory
+    // comparison view of a linked credit, never the stored entries.
+    const source={...doc,companyId,bookAuditId:audit.id};
+    if(settlement && doc.totalAmount && doc.totalAmount<0)
+      return [{...source,totalAmount:-doc.totalAmount,bookingEntries:doc.bookingEntries.map(e=>
+        ({...e,debit:e.credit,credit:e.debit}))}];
+    return [source];
   });
   const accounts=await tx.account.findMany({where:{companyId,isActive:true},select:{companyId:true,number:true,type:true,isActive:true,entryRole:true}});
   const {entries,sources}=financialEntries(companyId,d,principal,accounts,history);
@@ -118,7 +143,7 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
     include:{accountLinks:{where:{role:"LIABILITY_PRINCIPAL",status:"CONFIRMED",account:{companyId,isActive:true,type:{in:liability}}},
       select:{account:{select:{number:true}}}}},take:2});
   const candidate=candidates.length===1?candidates[0]:null;
-  const entity=f.vehicleCredit&&(!issuerId||candidate?.identifierType!=="KENNITALA")?null:
+  const entity=(f.vehicleCredit||f.vehicleSettlement)&&(!issuerId||candidate?.identifierType!=="KENNITALA")?null:
     issuerId&&candidate?.identifierType==="KENNITALA"&&
     financialIssuerId(candidate.identifierValue,null)!==issuerId?null:candidate;
   const lender=String(ruleRecord(entity?.metadata).lenderName??entity?.name.split(" – ")[0]??"");
@@ -141,14 +166,23 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
     await tx.aiDetectedDocument.update({where:{id:documentId},data:{documentRole:"REVIEW",summary:d.summary+" · Númer þegar skráð. Athugaðu eldri kröfu."}});
     return;
   }
+  const series=f.vehicleSettlement && (f.original||f.vehicleSettlement.series);
+  const related=series && issuerId ? (await tx.aiDetectedDocument.findMany({
+    where:{receipt:{companyId},receiptId:{not:receiptId},disposedAt:null,duplicateMarkedAt:null,
+      OR:[{receiptNumber:series},{receiptNumber:{startsWith:series+"-"},documentType:"CREDIT_NOTE"}]},
+    select:{id:true,receiptId:true,receiptNumber:true,merchantKennitala:true},take:12,
+  })).filter(prior=>prior.receiptNumber!==d.receiptNumber &&
+    financialIssuerId(prior.merchantKennitala,null)===issuerId)
+    .map(({id,receiptId,receiptNumber})=>({documentId:id,receiptId,receiptNumber})) : [];
   const {entries,sources,historyInfo}=await financialProposal(tx,companyId,receiptId,d,issuerId,principal,entity?.id,claim?.documentLinks[0].documentId);
   const metadata=ruleRecord(created.extractionMetadata);
-  const evidence={...f,sources,entityId:entity?.id??null,claimId:claim?.id??null,reference:d.receiptNumber,amount:d.totalAmount,issuer:d.merchantName};
+  const evidence={...f,...(series?{possibleRelated:related}:{}),sources,entityId:entity?.id??null,claimId:claim?.id??null,reference:d.receiptNumber,amount:d.totalAmount,issuer:d.merchantName};
   await tx.aiDetectedDocument.update({where:{id:documentId},data:{
     ...(!entity&&!issuerId?{documentRole:"REVIEW"}:{}),
     summary:[d.summary,loan&&"Staðfestur skuldareikningur "+principal,
       !entity&&!issuerId&&"Staðfesta þarf kröfuhafa.",
       sources.length?"Eldri bókunarskjöl: "+historyInfo.sources.map(h=>h.voucherNumber).join(", "):null,
+      related.length?"Möguleg tengsl, óafstemmt: "+related.map(r=>r.receiptNumber+" (fylgiskjal "+r.receiptId+")").join(", "):null,
       correction&&!claim&&"Tenging við fyrri kröfu óstaðfest"].filter(Boolean).join(" · "),
     extractionMetadata:{...metadata,financialHistory:historyInfo,canonicalExtraction:{...ruleRecord(metadata.canonicalExtraction),financialEvidence:evidence,
       bookingEntries:entries}} as Prisma.InputJsonValue}});
@@ -159,6 +193,8 @@ export async function attachFinancial(tx:Tx,companyId:number,created:Target,d:Fi
 export async function allowFinancialEvent(tx:Tx,companyId:number,d:Prisma.AiDetectedDocumentGetPayload<true>){
   const f=ruleRecord(ruleRecord(ruleRecord(d.extractionMetadata).canonicalExtraction).financialEvidence);
   if(!f.kind)return true;
+  // The offset is not evidence of a new open liability or a bank transaction.
+  if(f.vehicleSettlement)return false;
   if(!["ASSESSMENT","CHARGE","PAYROLL","VAT","CREDIT"].includes(String(f.kind))||
     d.documentRole!=="BOOKABLE"||d.classificationSource==="MANUAL"||!d.receiptNumber||
     f.reference!==d.receiptNumber||f.amount!==d.totalAmount||f.issuer!==d.merchantName||

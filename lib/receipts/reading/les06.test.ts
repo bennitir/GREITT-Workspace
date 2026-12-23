@@ -509,6 +509,64 @@ test("LES-09 vehicle fee cancellation reverses only a verified claim without pay
   assert.equal(JSON.stringify(prior),before);
 });
 
+test("LES-09.1 zero payable preserves both fees, a separate offset and audited account hints",async()=>{
+  const {attachFinancial,allowFinancialEvent}=await loadFinancialBooking();
+  const issuer="410100"+"00"+"2"+"0", payer="410100"+"01"+"0"+"0";
+  const text=["Greiðandi Dæmisgreiðandi","Kennitala "+payer,"Greiðsluháttur Greiðsluseðill",
+    "Tegund Fastanúmer Árgerð/Ár Eiginþyngd CO2 losun Eldsneyti",
+    "DÆMI DÆMI 2 ZZ999 Óskilgreint 2217 kg 1 g/km Rafmagn","Heiti gjalds Skýring Fjárhæð",
+    "Skilagjald 756","Bifreiðagjald 17.854","Samtals 18.610","Innborgun/skuldajöfnun -18.610",
+    "Samtals til greiðslu án vsk. 0","Sýslumaðurinn í Dæmishéraði","Dæmisgata 1","101 Dæmisbær",
+    "Sími 555 0100","postur@example.invalid","Kennitala "+issuer,"Reikningsnúmer DEMO123-3",
+    "Seðilnúmer 123456","Keyrsludagur 03.06.2026","Gjalddagi 01.01.2026","Eindagi 16.02.2026",
+    "Til greiðslu á gjalddaga 0","Bls. 1 af 1"].join("\n");
+  const d=doc(text),f=d.financialEvidence,s=f.vehicleSettlement!;
+  assert.equal(d.documentRole,"BOOKABLE",d.summary);
+  assert.equal(d.merchantKennitala,issuer);
+  assert.equal(d.paymentInfo,null);
+  assert.deepEqual([d.totalAmount,s.amounts.offset?.amount,s.amounts.payable?.amount,s.amounts.atDue?.amount],[18610,-18610,0,0]);
+  assert.deepEqual([d.date,s.runDate,f.dueDate,f.finalDueDate],[null,"2026-06-03","2026-01-01","2026-02-16"]);
+  assert.equal(s.series,"DEMO123");
+  assert.equal(f.original,null);
+  const facts=financialFacts(f);
+  assert.deepEqual(facts.filter(x=>x.factType==="VEHICLE_FEE_PAYABLE").map(x=>x.numberValue),[0]);
+  assert.equal(facts.find(x=>x.factType==="VEHICLE_FEE_OFFSET")?.numberValue,-18610);
+  for(const value of ["ZZ999","Óskilgreint","Rafmagn","DÆMI DÆMI 2","123456"])
+    assert.ok(facts.some(x=>x.textValue===value),value);
+  assert.equal(s.vehicleTable?.year,null);
+  assert.equal(s.vehicleTable?.weightKg,2217);
+  assert.equal(s.vehicleTable?.co2GramsPerKm,1);
+  const metadata={canonicalExtraction:d};
+  const blank=initialBookingRows({...d,extractionMetadata:metadata});
+  assert.deepEqual(blank.map(e=>[e.account,e.debit,e.credit]),[["",756,0],["",17854,0],["",0,18610]]);
+  assert.throws(()=>assertMileageAccounts(metadata,[{account:"X"}],[{number:"X",type:"VAT_INPUT"}]),/innskatt/i);
+  const approvedAt=new Date("2026-05-02T12:00:00Z");
+  const prior={...previous,receiptId:44,receiptNumber:"DEMO123-2",receipt:{companyId:1,documentCount:1,sourceText:null},
+    merchantName:d.merchantName,merchantKennitala:issuer,entityLinks:[],contentRevision:2,reviewedContentRevision:2,
+    documentType:"CREDIT_NOTE",extractionMetadata:{canonicalExtraction:{financialEvidence:{
+      kind:"CREDIT",original:"DEMO123",vehicleCredit:{withoutVat:true},issues:[],check:{matches:true}}}},
+    approvedAt,totalAmount:-22160,bookingEntries:[
+      {account:"1",text:"Bifreiðagjald",debit:0,credit:21260},{account:"1",text:"Skilagjald",debit:0,credit:900},
+      {account:"2",text:"Krafa",debit:22160,credit:0}]};
+  const audit={id:9,companyId:1,action:"BOOK_RECEIPT",userId:7,parentEntityId:prior.id,entityType:"Receipt",entityId:prior.receiptId,
+    metadata:{detectedDocumentId:prior.id,receiptId:prior.receiptId,totalAmount:prior.totalAmount,
+      voucherNumber:prior.voucherNumber,bookingEntries:prior.bookingEntries},afterData:{approvedAt:approvedAt.toISOString()}};
+  const before=JSON.stringify(prior);
+  const rows:typeof prior.bookingEntries=[];
+  const tx={insightEntity:{findMany:async()=>[]},financialEvent:{findFirst:async()=>null},
+    aiDetectedDocument:{findMany:async()=>[prior],update:async({data}:{data:{summary:string,extractionMetadata:{
+      financialHistory:{sources:{documentId:number}[]}}}})=>{
+      assert.equal(data.extractionMetadata.financialHistory.sources[0].documentId,prior.id);
+      assert.match(data.summary,/DEMO123-2/);
+    }},auditEvent:{findMany:async()=>[audit]},account:{findMany:async()=>accounts},
+    aiDetectedDocumentEntry:{createMany:async({data}:{data:typeof rows})=>rows.push(...data)}
+  } as unknown as Parameters<typeof attachFinancial>[0];
+  await attachFinancial(tx,1,{id:50,receiptId:55,extractionMetadata:metadata},d,text);
+  assert.deepEqual(rows.map(e=>[e.account,e.debit,e.credit]),[["1",756,0],["1",17854,0],["2",0,18610]]);
+  assert.equal(await allowFinancialEvent(tx,1,{extractionMetadata:metadata} as unknown as Parameters<typeof allowFinancialEvent>[2]),false);
+  assert.equal(JSON.stringify(prior),before);
+});
+
 async function loadFinancialBooking(){
   const savedEnv=process.env;
     try{

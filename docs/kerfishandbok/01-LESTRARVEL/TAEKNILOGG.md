@@ -81,3 +81,6 @@ Eitt afmarkað hreinsað dæmi í minni stóðst með jákvæðri prentun, neikv
 
 ## LES-09 · Frumtexti eiganda 22.12.2026
 Fyrsta útgáfa 3946d84 var komin í rekstur þegar hreinsuð uppbygging barst. Bætt við „Kröfunúmer kerfis“, mánaðarnöfnum og sjálfstæðri ökutækjatöflu. Sama próf í lib/receipts/reading/les06.test.ts aðlagað nýju sniði með tilbúnum auðkennum. Stóðst með réttri kennitölu útgefanda, engri ágiskun um fastanúmer, óbreyttri frumheild, réttum formerkjum og heimild lokabókunar. TypeScript á fjórum breyttum skrám án villna. Raunverulegt PDF-línubrot enn óstaðfest.
+
+## LES-09.1 · 22.12.2026 · Jöfnun ökutækjagjalda
+LES-09 tók aðeins við gjaldaliðum vegna niðurfellingar. Nýr lestur í sama kjarna greinir gjöld, jöfnun og greiðslustöðu sérstaklega, heldur síðarnefndu núlli utan bókunar og staðfestir gjaldalínur á móti gjaldheild. Sameiginleg ökutækjatafla styður eldsneyti og ótilgreinda árgerð. Sjá README.md fyrir gagnasnið og slóðir. Eitt hreinsað próf stóðst með og án fyrri heimildar, innskattsvörn, varðveislu heimildar, engri stofnun kröfu og aðgreindum dagsetningum. TypeScript á níu skrám án villna. Fyrri próf varðveitt. Raunbókunarsaga og PDF-línuskipan bíða eigandaprófs.

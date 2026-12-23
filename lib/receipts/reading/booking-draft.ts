@@ -36,7 +36,9 @@ export function isVehicleCredit(metadata: unknown) {
 }
 
 export function excludesInputVat(metadata: unknown) {
-  return isMileageCharge(metadata) || isVehicleCredit(metadata);
+  const f=record(record(record(metadata).canonicalExtraction).financialEvidence);
+  return isMileageCharge(metadata) || isVehicleCredit(metadata) ||
+    (f.kind==="CHARGE" && record(f.vehicleSettlement).withoutVat===true);
 }
 
 type PostingAccount = {number:string; type?:string|null; entryRole?:string|null};
@@ -110,8 +112,10 @@ export function initialBookingRows(d: Source): DraftRow[] {
   if (d.totalAmount < 0) return [];
   const mileage = f.kind === "CHARGE" && verifiedTotal && record(f.mileage).amount === d.totalAmount &&
     f.parts.length > 0 && !f.issues.length;
-  if (!mileage && (f.kind !== "LOAN" || f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)))) return [];
-  const roles = mileage ? ["mileage"] : ["principal","index","interest","interestIndex","fee","collection"];
+  const settlement = f.kind === "CHARGE" && verifiedTotal && !f.issues.length &&
+    record(f.vehicleSettlement).withoutVat === true;
+  if (!settlement && !mileage && (f.kind !== "LOAN" || f.issues.some(issue => !allowsLoanDraft(issue,verifiedTotal)))) return [];
+  const roles = settlement ? ["vehicleTax","recyclingFee"] : mileage ? ["mileage"] : ["principal","index","interest","interestIndex","fee","collection"];
   const rows: DraftRow[] = [];
   let sum = 0;
   for (const part of f.parts) {
@@ -123,6 +127,6 @@ export function initialBookingRows(d: Source): DraftRow[] {
     rows.push({id: -(rows.length+1), account:"", text:label, debit:amount, credit:0});
   }
   if (!rows.length || Math.abs(sum-d.totalAmount) > 0.001) return [];
-  rows.push({id: -(rows.length+1), account:"", text:"Mótbókun", debit:0, credit:d.totalAmount});
+  rows.push({id: -(rows.length+1), account:"", text:settlement?"Mótbókun gjalda · óafstemmt":"Mótbókun", debit:0, credit:d.totalAmount});
   return rows;
 }

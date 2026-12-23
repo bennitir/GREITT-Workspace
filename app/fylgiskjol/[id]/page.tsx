@@ -1213,6 +1213,8 @@ perf("next review lookup / ready to render");
                       : bookingReviewProblem(document.bookingEntries, purchaseReviewTotal(document.extractionMetadata, document.totalAmount),
                           new Set(accounts.map(a => a.number)));
                     const source = ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).purchaseLines;
+                    const finance = ruleRecord(ruleRecord(document.extractionMetadata).canonicalExtraction).financialEvidence;
+                    const settlement = ruleRecord(ruleRecord(finance).vehicleSettlement);
                     return (
                     <BookingEditGuard key={document.id}>
                     <div className="rounded border p-3">
@@ -2337,6 +2339,7 @@ perf("next review lookup / ready to render");
       key={document.id}
       dueDateSuggestion={proposedDueDate(document.extractionMetadata)}
       issueDateSuggestion={proposedLoanIssueDate(document.extractionMetadata)}
+      runDateSuggestion={typeof settlement.runDate==="string" ? settlement.runDate : null}
       initialRows={!document.bookingEntries.length && canPrepare ? initialBookingRows(document) : []}
       contentRevision={document.contentRevision}
       manualDraft={document.documentRole !== "BOOKABLE"}

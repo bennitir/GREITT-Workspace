@@ -8000,3 +8000,6 @@ Bætt við þekkingu á niðurfellingu bifreiðagjalds og skilagjalds í sameigi
 
 ### LES-09 · Frumtexti og fyrri virkjun 22.12.2026
 3946d84 staðfest á www.gloggt.is 13:46:04 UTC. Fyrri lota frá 13:26:10 til virkjunar 00:19:54 með bið. Eftir móttöku hreinsaðs dæmis var „Kröfunúmer kerfis“ tengt við upprunalega kröfu, lesið tímabil með mánaðarheitum og aðskilin ökutækjatafla. Afmarkað próf uppfært vegna nýs sniðs og stóðst. TypeScript á fjórum breyttum skrám án villna. Engin ný tilraun á raunskjali. Síðari lota frá 14:28:58 UTC.
+
+### LES-09.1 · 22.12.2026 · Ökutækjagjöld
+Sameiginlegur fjármálalesari, Innsýn og ritill aðgreina gjöld 18.610, innborgun/skuldajöfnun −18.610 og 0 kr. til greiðslu. Bókunardrög 756 + 17.854 á móti 18.610. Enginn innskattur. Aðeins heimild úr sannprófaðri lokabókun getur gefið lykla. Engin sjálfvirk afstemming eða bókun. Eitt hreinsað próf og TypeScript á níu skrám stóðust. Sjá docs/kerfishandbok/01-LESTRARVEL/README.md og TAEKNILOGG.md. Tími fyrir frágang 00:04:38 frá 18:42:01 UTC.

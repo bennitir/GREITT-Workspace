@@ -26,8 +26,8 @@ function issuerBlockIds(rows:string[],merchant:string){
   for(const [i,row] of rows.entries()){
     const labelled=issuerLabel.test(row);
     if(row.replace(issuerLabel,"").toLowerCase()!==name)continue;
-    const afterCancellation=/^samtals niðurfellt\s*:?\s*[-−]?[\d.,]+(?: kr\.?)?$/i.test(
-      rows.slice(Math.max(0,i-3),i).filter(Boolean).slice(-2).join(" ").replace(/^.*?(?=samtals niðurfellt)/i,""));
+    const afterCancellation=/^samtals (?:niðurfellt|til greiðslu án vsk\.?)\s*:?\s*[-−]?[\d.,]+(?: kr\.?)?$/i.test(
+      rows.slice(Math.max(0,i-3),i).filter(Boolean).slice(-2).join(" ").replace(/^.*?(?=samtals (?:niðurfellt|til greiðslu án vsk))/i,""));
     if(!labelled&&((i>10&&!afterCancellation)||otherParty.test(rows[i-1]??"")))continue;
     let address=false,postcode=false,contact=false;
     for(let j=i+1;j<=i+6&&j<rows.length;j++){

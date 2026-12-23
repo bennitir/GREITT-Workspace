@@ -25,6 +25,26 @@ export function financialEntries(companyId:number,d:FinancialTarget,principal:st
     rows.forEach(r=>sources.add(r.id));
     return number;
   }
+  if(d.financialEvidence.vehicleSettlement){
+    const none={entries:[],sources:[]};
+    const parts=d.financialEvidence.parts;
+    const roles=parts.map(p=>p.role).sort().join(",");
+    if(credit||!d.totalAmount||d.totalAmount<=0||!d.financialEvidence.check?.matches||
+       parts.some(p=>!["vehicleTax","recyclingFee"].includes(p.role)||p.amount<=0)||
+       parts.reduce((s,p)=>s+p.amount,0)!==d.totalAmount)return none;
+    const comparable=eligible.filter(h=>h.bookingEntries.filter(e=>e.debit>0)
+      .map(e=>financialRole(e.text)).sort().join(",")===roles);
+    if(!comparable.length||comparable.some(h=>h.bookingEntries.some(e=>!active(e.account)||isInputVatAccount(active(e.account)!))))return none;
+    for(const part of parts){
+      const account=consensus(e=>e.debit>0 && financialRole(e.text)===part.role,["EXPENSE","OPERATING_EXPENSE"],comparable);
+      if(!account)return none;
+      entries.push({account,text:part.label,entryRole:part.role.toUpperCase(),debit:part.amount,credit:0});
+    }
+    const contra=consensus(e=>e.credit>0,["ACCOUNTS_PAYABLE","SHORT_TERM_LIABILITY"],comparable);
+    if(!contra||comparable.some(h=>h.bookingEntries.filter(e=>e.credit>0).length!==1))return none;
+    entries.push({account:contra,text:"Mótbókun gjalda · óafstemmt",entryRole:"LIABILITY",debit:0,credit:d.totalAmount});
+    return {entries,sources:[...sources]};
+  }
   if(d.financialEvidence.vehicleCredit){
     const none={entries:[],sources:[]};
     if(!credit||!d.totalAmount||d.totalAmount>=0||eligible.length!==1||!d.financialEvidence.original||

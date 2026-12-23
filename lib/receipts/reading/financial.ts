@@ -75,18 +75,25 @@ const loanMarker=/lánsnúmer|láns?nr\.|afborgun (?:nafnverðs|á nafnverði)|l
 // This table describes a vehicle, not kilometres driven. The plate may be
 // absent from the extracted text; never infer one from the model or year.
 function readVehicleTable(text:string) {
-  const raw=text.replace(/\s+/g," ").match(/tegund fastanúmer árgerð\s*\/\s*ár eiginþyngd co[₂2] losun (.{1,180}?) (?=heiti gjalds)/i)?.[1];
-  const m=raw?.match(/^(.+?) ((?:19|20)\d{2}) ([\d.,]+) kg ([\d.,]+) g\s*\/\s*km$/i);
+  const raw=text.replace(/\s+/g," ").match(/tegund fastanúmer árgerð\s*\/\s*ár eiginþyngd co[₂2] losun(?: eldsneyti)? (.{1,180}?) (?=heiti gjalds)/i)?.[1];
+  const m=raw?.match(/^(.+?) ((?:19|20)\d{2}|óskilgreint) ([\d.,]+) kg ([\d.,]+) g\s*\/\s*km(?: (.+))?$/i);
   if(!m)return null;
   const id=m[1].match(/^(.+) ([a-z]{2,3}-?\d{2,4})$/i);
   return {raw,model:id?.[1]??m[1],plate:id?.[2].toUpperCase().replace("-","")??null,
-    year:Number(m[2]),weightKg:parseIcelandicNumber(m[3]),co2GramsPerKm:parseIcelandicNumber(m[4])};
+    year:/^\d{4}$/.test(m[2])?Number(m[2]):null,yearPrinted:m[2],fuel:m[5]??null,
+    weightKg:parseIcelandicNumber(m[3]),co2GramsPerKm:parseIcelandicNumber(m[4])};
 }
 function vehicleCorrection(text:string) {
   return /kreditreikningur/i.test(text) && /(?:bifreiðagjald|skilagjald)/i.test(text) && /samtals\s+niðurfellt/i.test(text);
 }
+const offsetLabel=/^innborgun\s*\/\s*skuldajöfnun$/i;
+function vehicleOffset(text:string) {
+  return /(?:bifreiðagjald|skilagjald)/i.test(text) && /innborgun\s*\/\s*skuldajöfnun/i.test(text)
+    && /samtals\s+til\s+greiðslu\s+án\s+vsk/i.test(text);
+}
 export function recognizesFinancial(text:string) {
-  if(vehicleCorrection(text.normalize("NFC").replace(/\u00ad/g,"")))return true;
+  const normalized=text.normalize("NFC").replace(/\u00ad/g,"");
+  if(vehicleCorrection(normalized)||vehicleOffset(normalized))return true;
   return loanMarker.test(text) || /skattkrafa|skatturinn|ríkissjóður|staðgreiðsla|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör/i.test(text);
 }
 
@@ -96,9 +103,11 @@ export function readFinancial(pages:string[]) {
   const rows=text.split(/\r?\n/).map(s=>s.trim().replace(/\s+/g," "));
   const loan=loanMarker.test(text);
   const cancellation=!loan && vehicleCorrection(text);
-  if(!loan && !cancellation && !/skattkrafa|skatturinn|ríkissjóður|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör|staðgreiðsla launa/im.test(text)
+  const offset=!loan && !cancellation && vehicleOffset(text);
+  const vehicleDocument=cancellation||offset;
+  if(!loan && !vehicleDocument && !/skattkrafa|skatturinn|ríkissjóður|tryggingagjald|álagning|(?:vsk|virðisaukaskatts?)[ -]uppgjör|staðgreiðsla launa/im.test(text)
     && !/^staðgreiðsla[: ]+[\d.-]+/im.test(text))return null;
-  const vehicleTable=cancellation?readVehicleTable(text):null;
+  const vehicleTable=vehicleDocument?readVehicleTable(text):null;
   const headings: [Kind,RegExp][]=[
     ["CREDIT",/^kreditreikningur\b/i],["REFUND",/^endurgreiðsla(?: |$)/i],
     ["CONFIRMATION",/^(greiðslustaðfesting|staðfesting greiðslu)/i],
@@ -109,7 +118,8 @@ export function readFinancial(pages:string[]) {
   ];
   const found=headings.filter(([,re])=>rows.some(s=>re.test(s)));
   if(cancellation&&!found.some(([k])=>k==="CREDIT"))found.unshift(["CREDIT",/kreditreikningur/i]);
-  const mileageInvoice=!loan && !cancellation && /(?:\bkm\b|akstur)/i.test(text)
+  if(offset)found.unshift(["CHARGE",offsetLabel]);
+  const mileageInvoice=!loan && !vehicleDocument && /(?:\bkm\b|akstur)/i.test(text)
     && (classifyHistoryEvidence({text},"").includes("MILEAGE_FEE") ||
       (/^ökutæki[: ]/im.test(text) && /^akstur[: ]/im.test(text) && /kr\.? *\/ *km/i.test(text)));
   // A notice, correction or refund retains its original role.
@@ -119,7 +129,7 @@ export function readFinancial(pages:string[]) {
   const issues:string[]=[];
   const support=["NOTICE","REFUND","CONFIRMATION"].includes(kind);
   const credit=kind==="CREDIT";
-  if(loan ? found.some(([k])=>k!=="NOTICE") : found.filter(([k])=>k!=="VAT"&&k!=="PAYROLL").length>1)
+  if(loan ? found.some(([k])=>k!=="NOTICE") : found.filter(([k],i)=>k!=="VAT"&&k!=="PAYROLL"&&!(offset&&(k==="NOTICE"||(i>0&&k==="CHARGE")))).length>1)
     issues.push("Óljóst hlutverk skjals");
   const fields:Record<string,{line:number,label:string,value:string}>={};
   function remember(key:string,line:number,label:string,value:string){
@@ -128,7 +138,7 @@ export function readFinancial(pages:string[]) {
   }
   function field(key:string,re:RegExp){
     rows.forEach((row,i)=>{
-      const split=cancellation && /^(?:útgefandi|kröfuhafi|greiðandi|gjaldandi|dagsetning|reikningsdagur|(?:kredit)?reikningsnúmer|(?:upprunalegt |upphaflegt )?kröfunúmer(?: kerfis)?|ökutæki|fastanúmer|tímabil):?$/i.test(row)
+      const split=vehicleDocument && /^(?:keyrsludagur|gjalddagi|eindagi|seðilnúmer|útgefandi|kröfuhafi|greiðandi|gjaldandi|dagsetning|reikningsdagur|(?:kredit)?reikningsnúmer|(?:upprunalegt |upphaflegt )?kröfunúmer(?: kerfis)?|ökutæki|fastanúmer|tímabil):?$/i.test(row)
         ? rows[i+1] : mileageInvoice && /^(?:gjalddagi|eindagi|dagsetning|reikningsnúmer|ökutæki|tímabil|akstur|gjald|taxti):?$/i.test(row)
         && rows[i+1];
       const m=(split?row+" "+split:row).match(re);
@@ -139,8 +149,8 @@ export function readFinancial(pages:string[]) {
   }
   // A payment claim can identify a collecting creditor separately from the lender.
   const creditor=loan?field("creditor",/^(kröfuhafi)[: ]+(.+)$/i):null;
-  const payer=cancellation?field("payer",/^(greiðandi|gjaldandi|kaupandi)[: ]+(.+)$/i):null;
-  const authority=cancellation?rows.find((r,i)=>/^(?:sýslumaður(?:inn)? |sveitarfélagið |ríki(?:ssjóður)? |skatturinn$)/i.test(r)
+  const payer=vehicleDocument?field("payer",/^(greiðandi|gjaldandi|kaupandi)[: ]+(.+)$/i):null;
+  const authority=vehicleDocument?rows.find((r,i)=>/^(?:sýslumaður(?:inn)? |sveitarfélagið |ríki(?:ssjóður)? |skatturinn$)/i.test(r)
     && !/^(?:greiðandi|gjaldandi|kaupandi)/i.test(rows[i-1]??"")):null;
   const merchantName=loan?field("lender",/^(lánveitandi)[: ]+(.+)$/i)
     :field("issuer",/^(kröfuhafi|útgefandi|seljandi)[: ]+(.+)$/i)
@@ -149,10 +159,10 @@ export function readFinancial(pages:string[]) {
   if(creditor && merchantName && creditor!==merchantName)
     issues.push("Tengsl kröfuhafa og lánveitanda óstaðfest");
   const receiptNumber=loan?field("loan",/^(láns? ?(?:númer|nr\.?))[: ]+([\w./-]+)$/i)
-    :cancellation?field("reference",/^((?:kredit)?reiknings ?(?:númer|nr\.?)|kreditreikningur(?: nr\.?)?)[: ]+([\w./-]*\d[\w./-]*)$/i)
+    :vehicleDocument?field("reference",/^((?:kredit)?reiknings ?(?:númer|nr\.?)|kreditreikningur(?: nr\.?)?)[: ]+([\w./-]*\d[\w./-]*)$/i)
     :field("reference",/^((?:kröfu|reiknings|kreditreiknings|skjals?) ?(?:númer|nr\.?))[: ]+([\w./-]+)$/i);
   const letter=field("letter",/^(innheimtubréfs? ?(?:nr\.?|númer))[: ]+([\w./-]+)$/i);
-  const original=cancellation?field("original",/^((?:(?:upprunalegt|upphaflegt) )?kröfu ?(?:númer|nr\.?)(?: kerfis)?|(?:upprunaleg |upphafleg )?krafa(?: nr\.?)?|tilvísun í kröfu|vegna kröfu(?: nr\.?)?|(?:upprunalegt|upphaflegt) reikningsnúmer)[: ]+([\w./-]+)$/i)
+  const original=vehicleDocument?field("original",/^((?:(?:upprunalegt|upphaflegt) )?kröfu ?(?:númer|nr\.?)(?: kerfis)?|(?:upprunaleg |upphafleg )?krafa(?: nr\.?)?|tilvísun í kröfu|vegna kröfu(?: nr\.?)?|(?:upprunalegt|upphaflegt) reikningsnúmer)[: ]+([\w./-]+)$/i)
     :field("original",/^(upprunaleg krafa|tilvísun í kröfu|upphaflegt kröfunúmer|vegna kröfu)[: ]+([\w./-]+)$/i);
   // An unqualified issue date on a loan may describe the bond itself.
   const date=parseDocumentDate(field("date",loan
@@ -164,7 +174,9 @@ export function readFinancial(pages:string[]) {
     ? /^(?:skuldabréf +)?(gjalddagi)[: ]+(\S+)$/i
     : /^(gjalddagi)[: ]+(\S+)$/i));
   const occurrence=loan?findDeterministicOccurrenceEvidence(text):null;
-  const finalDueDate=mileageInvoice?parseDocumentDate(field("finalDue",/^(eindagi)[: ]+(\S+)$/i)):null;
+  const runDate=offset?parseDocumentDate(field("runDate",/^(keyrsludagur)[: ]+(\S+)$/i)):null;
+  const slipNumber=offset?field("slip",/^(seðilnúmer)[: ]+([\w./-]+)$/i):null;
+  const finalDueDate=mileageInvoice||offset?parseDocumentDate(field("finalDue",/^(eindagi)[: ]+(\S+)$/i)):null;
   const sequence=occurrence?.sequenceText??null;
   const printed:Partial<Record<Role,Amount>>={};
   const stocks:Partial<Record<Stock,Amount>>={};
@@ -175,8 +187,9 @@ export function readFinancial(pages:string[]) {
   const pattern=new RegExp("^(.+?)[: ]+("+icelandicNumberPattern+")(?: *kr\\.?)?$","i");
   const lines:NonNullable<ReturnType<typeof mileageLine>>[]=[];
   const vehicleLines: (Amount & {role:"vehicleTax"|"recyclingFee";plate:string|null;model:string|null;period:string|null})[]=[];
-  const vehicle=cancellation&&!vehicleTable?field("vehicle",/^(ökutæki|bílnúmer|skráningarnúmer|fastanúmer)[: ]+(.+)$/i):null;
-  const period=cancellation?field("period",/^(tímabil|gjaldtímabil)[: ]+(.+)$/i):null;
+  const amounts:Partial<Record<"offset"|"payable"|"atDue",Amount>>={};
+  const vehicle=vehicleDocument&&!vehicleTable?field("vehicle",/^(ökutæki|bílnúmer|skráningarnúmer|fastanúmer)[: ]+(.+)$/i):null;
+  const period=vehicleDocument?field("period",/^(tímabil|gjaldtímabil)[: ]+(.+)$/i):null;
   const mileageTotal=/^(?:samtals )?til greiðslu án vsk\.?$/i;
   const mileageTable=mileageInvoice && rows.some(row=>/^heiti gjalds fastanúmer tegund skýring fjárhæð$/i.test(row));
   rows.forEach((row,i)=>{
@@ -188,7 +201,7 @@ export function readFinancial(pages:string[]) {
     let raw=row;
     let m=clean(row).match(pattern);
     // A PDF may wrap a label or place its amount on the next line.
-    if(cancellation && /^(?:bifreiðagjald|skilagjald)(?: |$)/i.test(row) &&
+    if(vehicleDocument && /^(?:bifreiðagjald|skilagjald)(?: |$)/i.test(row) &&
        new RegExp("^"+icelandicNumberPattern+"(?: *kr\\.?)?$","i").test(rows[i+1]??"")){
       raw=row+"\n"+rows[i+1];
       m=clean(row+" "+rows[i+1]).match(pattern);
@@ -214,6 +227,15 @@ export function readFinancial(pages:string[]) {
       return;
     }
     const label=m[1];
+    if(offset){
+      const component=offsetLabel.test(label)?"offset":mileageTotal.test(label)?"payable":
+        /^til greiðslu á gjalddaga$/i.test(label)?"atDue":null;
+      if(component){
+        if(amount===null||amounts[component])issues.push("Athuga þarf "+label);
+        else amounts[component]={line:i+1,label,raw,amount};
+        return;
+      }
+    }
     const stock=loan && (Object.keys(stockLabels) as Stock[]).find(k=>stockLabels[k].test(label));
     const key=cancellation && /^samtals niðurfellt(?: án vsk\.?)?$/i.test(label)?"total":mileageInvoice && (mileageTotal.test(label)||/^til greiðslu á gjalddaga$/i.test(label))
       ?"total":financialRole(label);
@@ -222,7 +244,7 @@ export function readFinancial(pages:string[]) {
     if(amount===null){issues.push("Athuga þarf "+label);return;}
     const evidence={line:i+1,label,raw,amount};
     if(key==="vehicleTax"||key==="recyclingFee"){
-      if(!cancellation)return;
+      if(!vehicleDocument)return;
       const detail=label.replace(/^\S+\s*/,"").trim();
       const range=detail.match(/(?:\d{1,2}\. *\p{L}+\.?(?: \d{4})? *[-–—] *\d{1,2}\. *\p{L}+\.? \d{4}|\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s*[-–]\s*\d{1,2}\.\d{1,2}\.\d{2,4}|(?:fyrri|seinni|[12]\.?) +(?:hluti|helmingur|misseri) +\d{4}|\d{4}[-/]\d{1,2}|[a-záéíóúýþæö]{3,9}\.? +\d{4})$/iu)?.[0];
       const spec=detail.slice(0,range?-range.length:undefined).trim()||vehicle||"";
@@ -291,8 +313,15 @@ export function readFinancial(pages:string[]) {
   const mileage=mileageInvoice?mileageDetails():null;
   const parts=(Object.keys(printed) as Role[]).filter(k=>k!=="balance"&&k!=="total")
     .map(role=>({...printed[role]!,role}));
+  if(vehicleDocument)parts.push(...vehicleLines);
+  if(offset){
+    const paid=amounts.offset?.amount, remaining=amounts.payable?.amount, gross=printed.total?.amount;
+    if(!vehicleLines.length||parts.length!==vehicleLines.length||!gross||gross<=0||paid==null||paid>=0||
+       remaining==null||remaining<0||gross+paid!==remaining||(amounts.atDue && amounts.atDue.amount!==remaining)||
+       payer===merchantName||!/^samtals$/i.test(printed.total?.label??""))
+      issues.push("Athuga þarf gjöld, skuldajöfnun og eftirstöðvar");
+  }
   if(cancellation){
-    parts.push(...vehicleLines);
     if(!vehicleLines.length||parts.length!==vehicleLines.length||!original||original===receiptNumber||
        !/^samtals niðurfellt/i.test(printed.total?.label??"")||payer===merchantName)
       issues.push("Athuga þarf niðurfellingu og tilvísun í kröfu");
@@ -321,7 +350,7 @@ export function readFinancial(pages:string[]) {
     issues.push("Óljósir fjárhæðarliðir");
   if(/\b(?:EUR|USD|GBP|DKK)\b/i.test(text))issues.push("Gjaldmiðill óstaðfestur");
   const reconciled=check?.matches && !issues.length;
-  if(!date)issues.push("Dagsetning skjals óstaðfest");
+  if(!date&&!runDate)issues.push("Dagsetning skjals óstaðfest");
   const installments=rows.filter(r=>/^Gjalddagi \d+[: ]/i.test(r) &&
     !(loan && /^Gjalddagi \d+ (?:af|of) \d+(?: |$)/i.test(r))).map(row=>{
     const m=row.match(/^Gjalddagi (\d+)[: ]+(\S+) +([\d.,]+)(?: kr\.?)?$/i);
@@ -334,7 +363,11 @@ export function readFinancial(pages:string[]) {
   const loanInfo=loan?{lenderName:merchantName,loanNumber:receiptNumber,loanNumberSourceLabel:fields.loan?.label??null,
     collectionLetterNumber:letter,collectionLetterNumberSourceLabel:fields.letter?.label??null,principalAmount:printed.principal?.amount??null}:null;
   const balance=printed.balance?.amount??null;
-  const financialEvidence={version:cancellation?5:loan||mileage?4:3,kind,fields,parts,
+  // A shared series is a search hint, never a verified claim or payment.
+  const series=offset?receiptNumber?.match(/^([a-z]+[0-9]+)-[0-9]+$/i)?.[1]??null:null;
+  const financialEvidence={version:offset?6:cancellation?5:loan||mileage?4:3,kind,fields,parts,
+    ...(offset?{vehicleSettlement:{lines:vehicleLines,withoutVat:true,payer,vehicle,vehicleTable,period,
+      runDate,slipNumber,series,amounts}}:{}),
     ...(cancellation?{vehicleCredit:{lines:vehicleLines,withoutVat:true,payer,vehicle,vehicleTable,period}}:{}),balance,printed,stocks,capitalMovements,sum,check,collector,sequence,occurrence,bondDate,issueDate,dueDate,finalDueDate,mileage,original,issues};
   const summary=[titles[kind],collector&&"Innheimta: "+collector,letter&&"Innheimtubréf "+letter,
     issueDate&&"Útgáfudagur: "+formatDocumentDate(issueDate),
@@ -344,7 +377,13 @@ export function readFinancial(pages:string[]) {
       l.distance+" km × "+l.rate+" kr./km = "+l.amountKr.toLocaleString("is-IS")+" kr."].filter(Boolean).join(" ")),
     mileage&&!lines.length&&["Kílómetragjald",mileage.plate,mileage.model,mileage.period].filter(Boolean).join(" · "),
     mileage&&!lines.length&&fields.distance&&fields.rate&&fields.distance.value+" km × "+fields.rate.value+" kr./km",
-    vehicleTable&&[vehicleTable.model,vehicleTable.plate,vehicleTable.year].filter(Boolean).join(" · "),
+    vehicleTable&&[vehicleTable.model,vehicleTable.plate,vehicleTable.yearPrinted,vehicleTable.fuel,
+      vehicleTable.weightKg!=null&&vehicleTable.weightKg+" kg",
+      vehicleTable.co2GramsPerKm!=null&&vehicleTable.co2GramsPerKm+" g/km"].filter(Boolean).join(" · "),
+    offset&&"Gjöld "+total?.toLocaleString("is-IS")+" kr. · Innborgun/skuldajöfnun "+amounts.offset?.amount.toLocaleString("is-IS")+
+      " kr. · Til greiðslu "+amounts.payable?.amount.toLocaleString("is-IS")+" kr. · Án innskatts · Bankagreiðsla og endurgreiðsla óstaðfestar",
+    runDate&&"Keyrsludagur "+formatDocumentDate(runDate),slipNumber&&"Seðilnúmer "+slipNumber,
+    offset&&series&&"Möguleg kröfuröð "+series+" · óafstemmt",
     cancellation&&"Niðurfelling kröfu · án innskatts · endurgreiðsla óstaðfest",
     mileage?.withoutVat&&"Án VSK",
     original&&"Vegna kröfu "+original,...parts.filter(p=>!lines.length||p.role!=="mileage").map(p=>(p.role==="mileage"?"Gjald":p.label)+" "+(credit?-Math.abs(p.amount):p.amount).toLocaleString("is-IS")+" kr."),

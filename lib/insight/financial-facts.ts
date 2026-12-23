@@ -21,23 +21,49 @@ function object(value:unknown):Record<string,unknown> {
 export function financialFacts(input:unknown):SourceFact[] {
   const f=object(input);
   const facts:SourceFact[]=[];
+  const vehicle=f.vehicleCredit??f.vehicleSettlement;
   if(!Array.isArray(f.parts))return facts;
   for(const item of f.parts){
     const part=object(item);
     const factType=partTypes.get(String(part.role));
     if(!factType || typeof part.amount!=="number" || !Number.isFinite(part.amount) || typeof part.label!=="string")continue;
     facts.push({factType,label:part.label,numberValue:f.kind==="CREDIT"?-Math.abs(part.amount):part.amount,
-      metadata:{line:part.line,role:part.role,kind:f.kind,...(f.vehicleCredit?{
+      metadata:{line:part.line,role:part.role,kind:f.kind,...(vehicle?{
         printedAmount:part.amount,original:f.original,plate:part.plate,model:part.model,period:part.period}: {})}});
-    if(f.vehicleCredit)for(const [key,type,title] of [["plate","VEHICLE_PLATE","Ökutækisnúmer"],
+    if(vehicle)for(const [key,type,title] of [["plate","VEHICLE_PLATE","Ökutækisnúmer"],
       ["model","VEHICLE_MODEL","Tegund ökutækis"],["period","VEHICLE_TAX_PERIOD","Gjaldtímabil"]]){
       const value=part[key];
       if(typeof value==="string" && value && !facts.some(x=>x.factType===type&&x.textValue===value))
         facts.push({factType:type,label:title,textValue:value,metadata:{line:part.line,original:f.original}});
     }
   }
-  if(f.kind==="CREDIT" && f.vehicleCredit){
-    const table=object(object(f.vehicleCredit).vehicleTable);
+  if(f.vehicleSettlement){
+    const settlement=object(f.vehicleSettlement);
+    const amounts=object(settlement.amounts);
+    const verified=Array.isArray(f.issues)&&!f.issues.length&&object(f.check).matches===true;
+    // DOCUMENT_TOTAL already holds the gross fees. Repeated due-day zero is evidence only.
+    for(const [key,factType,label] of [["offset","VEHICLE_FEE_OFFSET","Innborgun/skuldajöfnun"],
+        ["payable","VEHICLE_FEE_PAYABLE","Til greiðslu án VSK"]]){
+      const item=object(amounts[key]);
+      if(typeof item.amount==="number" && Number.isFinite(item.amount))
+        facts.push({factType,label,numberValue:item.amount,metadata:{line:item.line,verified,bankPaymentConfirmed:false}});
+    }
+    for(const [value,factType,label] of [[settlement.runDate,"VEHICLE_FEE_RUN_DATE","Keyrsludagur"],
+        [f.dueDate,"VEHICLE_FEE_DUE_DATE","Gjalddagi"],[f.finalDueDate,"VEHICLE_FEE_FINAL_DATE","Eindagi"]] as const){
+      const date=typeof value==="string"?parseDocumentDate(value):null;
+      if(date)facts.push({factType,label,dateValue:new Date(date)});
+    }
+    if(typeof settlement.slipNumber==="string")
+      facts.push({factType:"VEHICLE_FEE_SLIP",label:"Seðilnúmer",textValue:settlement.slipNumber});
+    if(typeof settlement.series==="string")
+      facts.push({factType:"VEHICLE_FEE_SERIES",label:"Möguleg kröfuröð",textValue:settlement.series,
+        metadata:{reconciled:false,possibleRelated:f.possibleRelated??[]}});
+  }
+  if(vehicle){
+    const table=object(object(vehicle).vehicleTable);
+    if(typeof table.fuel==="string")facts.push({factType:"VEHICLE_FUEL",label:"Eldsneyti",textValue:table.fuel});
+    if(table.year==null && typeof table.yearPrinted==="string")
+      facts.push({factType:"VEHICLE_YEAR",label:"Árgerð",textValue:table.yearPrinted});
     for(const [key,factType,label] of [["year","VEHICLE_YEAR","Árgerð"],
       ["weightKg","VEHICLE_WEIGHT_KG","Eiginþyngd (kg)"],
       ["co2GramsPerKm","VEHICLE_CO2_G_KM","CO₂ losun (g/km)"]]){
